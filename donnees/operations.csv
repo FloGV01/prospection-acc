@@ -1,0 +1,19 @@
+operation,type,id,nom,note,source,vu
+Astrée Solar,centrale,17W000002433670C,Astrée Solar tranche A,"très probable : deux tranches égales à Blyes, 2026, sans nom au registre",article public,2026-12-23
+Astrée Solar,centrale,17W000002442997G,Astrée Solar tranche B,"très probable : deux tranches égales à Blyes, 2026, sans nom au registre",article public,2026-12-23
+Astrée Solar,siret,35020108300028,Actiserve,,article public,2026-12-23
+Astrée Solar,siret,84054058700028,Soverglass,,article public,2026-12-23
+Astrée Solar,siret,38921885000037,Speichim Processing,,article public,2026-12-23
+Astrée Solar,siret,33818576200055,Trédi,,article public,2026-12-23
+Astrée Solar,siret,33818576200162,Trédi allée des Pins,centre de recherche du groupe Séché : établissement supposé,article public,2026-12-23
+Astrée Solar,siret,92184704200014,Falabella,,article public,2026-12-23
+Astrée Solar,siret,82898815400013,Astr'idm,,article public,2026-12-23
+Astrée Solar,siret,84366183600026,Allée des Pins 2,,article public,2026-12-23
+Astrée Solar,siret,80146481900029,Astr'immo,,article public,2026-12-23
+Astrée Solar,siret,68203122400087,Lab GPO,,article public,2026-12-23
+Astrée Solar,siret,39211807100019,Astr'in Logistique,,article public,2026-12-23
+Astrée Solar,siret,44031947300524,Orapi Hygiène,,article public,2026-12-23
+Astrée Solar,consommateur,m-286649330ddb,Orapi 5 allée des Cèdres,adresse mesurée où seules deux sociétés Orapi sont possibles,article public,2026-12-23
+Astrée Solar,consommateur,m-cc2cd67ec44c,Trédi compteur principal,"supposé : seule entreprise de cette activité (38) à Saint-Vulbas, adresse Enedis sans numéro",article public,2026-12-23
+Astrée Solar,consommateur,m-e089e80700e0,Soverglass compteur principal,"supposé : seule entreprise de cette activité (23) allée des Cèdres",article public,2026-12-23
+Astrée Solar,siret,84929170300015,Exal,,article public,2026-12-23

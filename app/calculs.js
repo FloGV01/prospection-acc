@@ -1,0 +1,103 @@
+/* Règles et calculs de l'app, sans écran : testés par tests/test_app.py. Aucun chiffre n'est calculé ailleurs. */
+const Calculs = (() => {
+  const NOTES = "ABCD";
+  const placee = c => c.localisation !== "à localiser";
+  /* Tout ce qui n'est ni mesuré ni confirmé est estimé : dans le doute, l'app ne promet rien. */
+  const production = c => ({ registre: "mesurée", "confirmée par toi": "confirmée par toi", "mesurée sur sa courbe": "mesurée sur sa courbe" })[c.origine_production] || "estimée", estimee = c => production(c) === "estimée";
+  /* Un exploitant lu au cadastre n'est jamais sûr : le locataire d'un terrain, ou son propriétaire. */
+  const probable = c => c.exploitant ? `${c.exploitant.nom} (probable)` : "";
+  const nom = c => c.nom || c.proprietaire || probable(c) || `Sans nom, ${nb(c.kw)} kW`;
+  /* Quand la puissance est écrite juste à côté. */
+  const titre = c => c.nom || c.proprietaire || probable(c) || "Sans nom";
+  const lieu = m => m.mention_nom === "inconnue" ? "Site à identifier" : m.nom + (m.mention_nom === "probable" ? " (nom probable)" : "");
+  const minus = s => s.toLowerCase().replace(/(^|\s|-|')(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/ (De|Du|Des|La|Le|Les|Et|D'|L')(?=[\s'])/g, s => s.toLowerCase());
+  const MOTS = { A: "consommation mesurée", B: "consommation relevée sur un DPE", C: "estimée, ou position approximative", D: "douteuse" };
+
+  const nb = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d }).replace("-", "−");
+  /* À la centaine : au-delà, la précision serait fausse. */
+  const euro = v => { const r = Math.round(v / 100) * 100; return r === 0 ? "0 €" : (r > 0 ? "+" : "") + nb(r) + " €"; };
+
+  /* La couleur suit le montant affiché : un gain arrondi à 0 € n'est ni vert ni rouge. */
+  const couleur = v => { const r = Math.round(v / 100); return r > 0 ? "pos" : r < 0 ? "neg" : ""; };
+
+  /* Déplace une fourchette autour d'un nouveau prix central, en gardant les écarts. */
+  const decaler = (fourchette, central) => fourchette.map(v => Math.max(0, v + central - fourchette[1]));
+
+  /* Prix réglés à la main : gardés seulement s'ils ont bougé, et oubliés dès que ceux de config.toml changent. */
+  const prixAGarder = (prix, base) => {
+    const touches = Object.keys(base).filter(k => JSON.stringify(prix[k]) !== JSON.stringify(base[k]));
+    return touches.length ? { base: JSON.stringify(base), prix: Object.fromEntries(touches.map(k => [k, prix[k]])) } : null;
+  };
+  const prixGardes = (garde, base) => garde?.prix && garde.base === JSON.stringify(base) ? { ...base, ...garde.prix } : { ...base };
+
+  /* Plus grand d'abord, puis le rang du classement en cas d'égalité. */
+  const TRIS = {
+    rang: ["Classement", () => 0],
+    gain: ["Gain du producteur", c => c.e?.prod?.[1] ?? -Infinity],
+    energie: ["Énergie partageable", c => c.si_garde?.kwh ?? c.kwh ?? c.partage_kwh],
+    puissance: ["Puissance", c => c.kw],
+    confiance: ["Confiance", c => -NOTES.indexOf(c.confiance)],
+  };
+  const trier = (liste, tri) => [...liste].sort((a, b) => (TRIS[tri][1](b) - TRIS[tri][1](a)) || (a.place ?? a.rang) - (b.place ?? b.rang));
+
+  /* L'ordre du classement, refait quand une centrale est placée. Portage de classement.trier : tranche d'énergie, contrat, confiance, énergie.
+     Tant qu'une énergie n'est pas recalculée, l'ordre de départ reste. */
+  function classer(centrales, tranches) {
+    const depart = [...centrales].sort((a, b) => a.rang - b.rang); if (centrales.some(c => c.partage_kwh === null)) return depart;
+    const t = c => tranches.filter(b => c.partage_kwh >= b * 1000).length;
+    return depart.sort((a, b) => t(b) - t(a) || b.interet - a.interet || NOTES.indexOf(a.confiance) - NOTES.indexOf(b.confiance) || b.partage_kwh - a.partage_kwh);
+  }
+
+  /* e : le calcul de la fiche (affinage.js), dont on lit le verdict, le nombre de voisins et les cas de prix. */
+  function prochaineAction(c, { verdict, nombre, cas = [], euros, hors = [] }) {
+    if (!placee(c)) return "Placer la centrale sur la photo : le calcul se refait tout seul.";
+    if (euros && !euros.prod && (c.nom || c.proprietaire)) return "Demander au producteur son prix de vente actuel : il n'est dans aucun barème connu.";
+    if (nombre === 0 && !hors.some(v => v.etat === "prix")) return "Trouver des voisins : aucun n'est retenu pour cette centrale.";
+    if (verdict === "non") return "Ne pas appeler le producteur pour l'instant : aux prix estimés, il y gagne moins qu'avec son contrat actuel. Une vraie facture de voisin peut tout changer.";
+    if (!c.nom && !c.proprietaire && c.exploitant) return `Vérifier que ${c.exploitant.nom} exploite bien la centrale.`;
+    if (!c.nom && !c.proprietaire) return "Trouver le propriétaire de la centrale.";
+    if (cas[1]?.euros.prod?.[1] > 0) return "Demander au producteur s'il garde son complément de rémunération sur l'énergie vendue à ses voisins.";
+    if (verdict === "creuser") return "Demander au producteur son prix de vente actuel : c'est lui qui fait basculer le résultat.";
+    if (c.acc !== "oui") return c.origines?.contrat ? "Demander au producteur si son contrat autorise l'ACC." : "Demander au producteur son contrat de vente, et s'il autorise l'ACC.";
+    return "Appeler le producteur.";
+  }
+
+  /* Ce que le site consommait avant, mesuré à la même adresse. L'écart se lit contre la moyenne d'avant : une seule année chaude ou froide ne suffit pas. */
+  function tendance(v, seuil) {
+    const annees = Object.entries(v.annees || {}).sort(([a], [b]) => a - b), avant = annees.slice(0, -1); if (!avant.length) return null;
+    const ecart = annees[annees.length - 1][1] / (avant.reduce((s, [, k]) => s + k, 0) / avant.length) - 1;
+    return { annees, ecart, de: avant[0][0], a: avant[avant.length - 1][0], alerte: ecart <= -seuil };
+  }
+  const periode = t => t.de === t.a ? t.de : `${t.de} à ${t.a}`;
+
+  /* Obligation d'achat, complément de rémunération : 20 ans dans les deux cas. Toujours une estimation, la vraie date est dans le contrat. */
+  const finContrat = c => { const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(c.date_service || ""); return m && c.contrat !== "Vente libre" ? `${m[2]}/${+m[1] + 20}` : null; };
+
+  /* Distance maximale entre deux participants : 2 km, ou 10 ou 20 km quand Florent l'a choisi, sur dérogation. */
+  const km = c => c.perimetre || 2;
+
+  /* Une position prise au milieu d'une rue, d'une zone ou d'une commune ne donne qu'une distance approchée. */
+  const distance = (v, c) => typeof v.distance_m !== "number" ? "" : `${v.precision === "numéro" && placee(c) ? "" : "environ "}${nb(v.distance_m / 1000, 1)} km`;
+
+  const ORIGINES = { A: "mesurés", B: "relevés sur un DPE", C: "estimés", D: "estimés, très incertain" };
+  const origine = note => ORIGINES[note];
+
+  /* D'où vient la forme des courbes du calcul : types partout, ou vraies pour certains. */
+  const courbes = c => { const n = (c.rangs || []).filter(r => r.courbe).length, vraies = [c.courbe && "la centrale", n && `${n} ${n > 1 ? "voisins" : "voisin"}`].filter(Boolean).join(" et "); return "des courbes types" + (vraies ? `, avec de vraies courbes pour ${vraies}` : ""); };
+
+  /* Noms possibles d'un voisin, avec leur raison, sans doublon. Rien n'est sûr tant que Florent n'a pas confirmé. */
+  function possibles(v, max = 6) {
+    if (v.ajoute || v.mention_nom === "confirmée") return [];
+    const cle = t => t.toLowerCase(), indice = new Map((v.pistes || []).map(p => [cle(p.nom), p.indice])), ici = v.precision === "rue" ? "SIRENE, même rue" : "SIRENE, même adresse", non = new Set((v.ecartes || []).map(cle));
+    const noms = [...indice.keys()], rang = n => indice.has(cle(n)) ? noms.indexOf(cle(n)) : noms.length;
+    const candidats = [...(v.candidats || [])].sort((a, b) => rang(a) - rang(b));      // retrouvé par deux chemins : d'abord, avec sa raison la plus précise
+    const l = [...(v.mention_nom === "inconnue" ? [] : [[v.nom, v.preuve || "registre"]]), ...(v.pistes || []).filter(p => p.forte).map(p => [p.nom, p.indice]), ...candidats.map(n => [n, indice.get(cle(n)) || ici]),
+      ...(v.lieux || []).map(l => [l.nom, `IGN, à ${l.distance_m} m`]), ...(v.pistes || []).map(p => [p.nom, p.indice])];
+    return l.filter(([n], i) => !non.has(cle(n)) && l.findIndex(x => cle(x[0]) === cle(n)) === i).slice(0, max);
+  }
+  /* Assez probable pour le dire dans la liste : loin devant les autres. */
+  const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
+
+  return { possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, estimee, production, nom, titre, lieu, minus, MOTS };
+})();
+if (typeof module !== "undefined") module.exports = Calculs;

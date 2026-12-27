@@ -1,0 +1,37 @@
+# Prospection ACC
+
+Voir `CLAUDE.md` et `docs/specs/`.
+
+## Refaire le classement
+```bash
+uv run python -m prospection.run telecharger preparer calculer exporter app
+```
+Les résultats sont dans `donnees/sortie/` (`classement.csv`, `rapport.md`), la version d'avant dans `donnees/sortie.precedent/`.
+
+- Retirer une opération qui existe déjà (centrales et participants) : ajouter ses lignes à `donnees/operations.csv`, avec la source, puis relancer `preparer calculer exporter app`.
+- Donner son nom à un voisin mesuré, une fois confirmé par Florent : ajouter une ligne à `donnees/noms.csv`, avec la preuve, puis relancer `preparer calculer exporter app`.
+- Placer une centrale à la main : ajouter une ligne à `donnees/corrections.csv`, puis relancer `preparer calculer exporter app`.
+  Sans latitude ni longitude, la ligne refuse l'adresse trouvée par le nom (siège social sans panneaux).
+- Changer une règle de prix : `config.toml`, section `[prix]`. Changer un tarif officiel ou un lauréat : `tarifs.toml`. Puis relancer `calculer exporter app`.
+  Sources et règles : `docs/prix-2026-12.md`, contrats des voisins : `docs/contrats-2026-12.md`.
+- Données sources : `donnees/brut` est un lien vers `~/Desktop/Prospection ACC/Données sources`, synchronisé par iCloud. Sur un autre Mac, recréer le lien : `ln -s "$HOME/Desktop/Prospection ACC/Données sources" donnees/brut`.
+- Rafraîchir une source : mettre son dossier de `donnees/brut/` à la Corbeille, puis tout relancer. Garder `simulateur/` (météo).
+
+## L'app
+`app/` : page web. `index.html` l'écran, `app.js` les gestes, et trois fichiers testés : `calculs.js` les règles, `prix.js` les 5 règles de prix,
+`garde.js` le tri enregistré, `analyse.js` ce que Claude lit et le contrôle de ses chiffres,
+`contacts.js` les contacts des retenues et le premier message.
+L'étape `app` écrit ses données dans `app/donnees/`, jamais versionnées. Elle doit être servie, pas ouverte en double-cliquant :
+```bash
+python3 -m http.server 5391 --bind 127.0.0.1 --directory app
+```
+Publication : artefact privé « Prospection ACC » (<https://claude.ai/artifact/4CCEpsUXoEgcFPd58DC1bD>), republié à la main
+après chaque calcul. Toute personne qui ouvre la page peut lire tous ses fichiers.
+
+- Tri « retenue / écartée » : base de la page, collection `tri`, un document par centrale. Republier ne l'efface pas,
+  supprimer l'artefact l'efface. En local, sans base, le tri reste dans le navigateur.
+- Analyse par Claude : sur clic, avec le forfait de la personne connectée. Absente en local.
+
+## Sources et licences
+- Calculs repris de [acc-simulator](https://github.com/gabrielkasmi/acc-simulator), licence MIT.
+- Données publiques : Enedis, ODRÉ, ADEME, IGN, INSEE, SIRENE, OpenPVMapper (ODbL), OpenStreetMap (ODbL), ERA5 (CC BY 4.0).

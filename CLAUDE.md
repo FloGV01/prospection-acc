@@ -1,0 +1,34 @@
+# Prospection ACC
+
+Outil interne Green01 : trouver les centrales solaires autour desquelles une opération d'autoconsommation
+collective a du sens, dans la Plaine de l'Ain d'abord.
+
+- Spec : `docs/specs/2026-12-23-prospection-acc-design.md`
+- Plan : `docs/plans/`
+
+## Périmètre (Florent, 26/12/2026)
+- L'outil sert à prospecter : repérer une centrale, trouver et classer les voisins à recruter, estimer ce que chacun y gagne.
+- Hors de l'outil : créer et gérer une boucle (personne morale organisatrice, convention Enedis, clés de répartition, facturation, suivi mensuel).
+- Les API d'Enedis restent au projet, y compris « Autoconsommation collective » (Florent, 26/12/2026) : pour lire des données utiles à la prospection, jamais pour gérer une boucle.
+
+## Règles
+- Année 2025, pas de 15 min (35 040 valeurs), heure de découpage `Europe/Paris`.
+- Unités internes : kWh par quart d'heure, kW, mètres en Lambert 93. MWh et euros seulement en sortie.
+- Texte affiché ou exporté : français, sans tiret long. Une valeur estimée porte toujours son origine.
+- Valeurs réglementaires, seuils et règles de prix : dans `config.toml`. Tarifs officiels et lauréats : dans `tarifs.toml`. Toujours avec source et date.
+- Aucune donnée d'une autre entreprise sans son accord. Aucun établissement SIRENE en diffusion restreinte. Aucun secret.
+- Pas d'API gratuite Open-Meteo (réservée au non commercial). Météo : archive du simulateur (CC BY 4.0).
+- Code repris de `gabrielkasmi/acc-simulator` : licence MIT, voir `LICENSE-acc-simulator`.
+- `donnees/brut`, `travail`, `sortie` et `app/donnees` ne sont jamais versionnés.
+- App : tout calcul et toute règle dans `app/calculs.js`, `app/moteur.js` (partage), `app/prix.js` (les 5 règles de prix, `docs/prix-2026-12.md`), `app/onglets.js` (les trois onglets de la fiche), `app/bp.js` (business plan, `docs/bp-2026-12.md`), `app/contrat.js` (contrat probable d'un voisin, `docs/contrats-2026-12.md`), `app/affinage.js` (corrections), `app/liste.js` (CSV), `app/autres.js` (immeubles et bornes) et `app/document.js` (fiche PDF, écrite par `app/pdf.js`), `app/bp-pdf.js` (business plan en PDF pour le producteur : aucun voisin nommé, et sous trois voisins rien qui trahisse leur prix), testés contre Python. Claude ne calcule jamais : `app/analyse.js` retire ses chiffres absents de la fiche.
+- Contacts : dans la base de la page (collection `contacts`, un document par centrale), jamais dans git. Chaque contact a une source en https et une date, sinon il n'est pas montré. Un propriétaire sans preuve reste « probable ». Rien n'est envoyé par l'app.
+- Facture lue par Claude (`app/lecture.js`) : seulement avec l'accord écrit du voisin pour cette lecture, daté. Le fichier n'est jamais gardé, Claude recopie sans calculer, l'app vérifie quantité × prix = montant, Florent valide. Une courbe ne part jamais chez Claude.
+- Noms : proposés avec leur preuve, jamais confirmés seuls. `src/prospection/icpe.py` (sites classés, BRGM) et `src/prospection/proprietaires.py` (cadastre des personnes morales, DGFiP) ne gardent que la zone, ni SIREN ni personne physique ne sort dans la page. L'exploitant d'une centrale lu au cadastre reste « probable » et suit la position de la centrale.
+- Séance de noms (`app/seance.js`) : réponses `f_<voisin>_nom`, `q_<voisin>_ecartes` et `q_<voisin>_passe`. Un nom écarté disparaît partout, tout s'annule.
+- L'écran suit la charte de Zénith (`centrales-green01/docs/charte-ui.md`).
+- Commits locaux en français. Jamais de `git push` sans demande de Florent.
+
+## Commandes
+```bash
+uv run pytest -q
+```

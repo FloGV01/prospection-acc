@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.superpowers/
+donnees/brut
+donnees/travail/
+donnees/sortie/
+donnees/sortie.nouveau/
+donnees/sortie.precedent/
+.env
+.DS_Store
+app/donnees/

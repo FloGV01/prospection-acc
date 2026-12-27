@@ -1,0 +1,56 @@
+[
+ {
+  "codeeicresourceobject": "17W0000013519648",
+  "nominstallation": "GEFCO Blyes Parking 1 - 5107500",
+  "codeinseecommune": "01047",
+  "commune": "Blyes",
+  "puismaxinstallee": 9000.0,
+  "datemiseenservice_date": "2021-12-22",
+  "energieannuelleglissanteinjectee": 9569253
+ },
+ {
+  "codeeicresourceobject": "17W0000004768863",
+  "nominstallation": "PARKING STVA AMBERIEU",
+  "codeinseecommune": "01004",
+  "commune": "Ambérieu-en-Bugey",
+  "puismaxinstallee": 4400.0,
+  "datemiseenservice_date": "2018-08-07",
+  "energieannuelleglissanteinjectee": 4111597
+ },
+ {
+  "codeeicresourceobject": "17W000002266821Z",
+  "nominstallation": "INTERMARCHE MEXIMIEUX",
+  "codeinseecommune": "01244",
+  "commune": "Meximieux",
+  "puismaxinstallee": 380.0,
+  "datemiseenservice_date": "2025-05-21",
+  "energieannuelleglissanteinjectee": 122475
+ },
+ {
+  "codeeicresourceobject": "17W000001344892Z",
+  "nominstallation": "Confidentiel",
+  "codeinseecommune": "01224",
+  "commune": "Loyettes",
+  "puismaxinstallee": 3944.0,
+  "datemiseenservice_date": "2021-10-25",
+  "energieannuelleglissanteinjectee": 4595019
+ },
+ {
+  "codeeicresourceobject": "17W000002535885B",
+  "nominstallation": "Souclin60ACCT",
+  "codeinseecommune": "01411",
+  "commune": "Souclin",
+  "puismaxinstallee": 61.0,
+  "datemiseenservice_date": "2026-10-15",
+  "energieannuelleglissanteinjectee": null
+ },
+ {
+  "codeeicresourceobject": "17W000000208205P",
+  "nominstallation": "SAMB",
+  "codeinseecommune": "01007",
+  "commune": "Ambronay",
+  "puismaxinstallee": 164.0,
+  "datemiseenservice_date": "2013-11-21",
+  "energieannuelleglissanteinjectee": 156294
+ }
+]

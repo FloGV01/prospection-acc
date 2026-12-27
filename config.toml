@@ -1,0 +1,335 @@
+# Valeurs réglementaires, seuils et prix : toujours ici, avec leur source et leur date.
+
+[zone]
+epci = "240100883"          # CC de la Plaine de l'Ain
+departement = "01"
+annee = 2025
+
+[chemins]
+brut = "donnees/brut"
+travail = "donnees/travail"
+sortie = "donnees/sortie"
+
+[pv]
+# Réglages de gabrielkasmi/acc-simulator (config.toml, commit 19f3825).
+pr = 0.80
+temperature_correction = true
+gamma = -0.004
+faiman_u0 = 25.0
+faiman_u1 = 6.84
+albedo = 0.2
+rb_max = 8
+substeps = 12              # par heure, donc 3 par quart d'heure
+
+[charge]
+# Puissance souscrite estimée d'un site = consommation annuelle par site / 8760 h / facteur de charge.
+facteur_charge = 0.35                       # acc-simulator
+bornes_kva = [120, 250, 1000, 2000]         # plages Enedis P1, P2, P4, P5, P6
+courbes_par_naf = 100                       # plus grandes courbes fictives moyennées par code NAF
+# Sous 50 MWh par an, un site est plus souvent à 36 kVA ou moins. Fin 2025 en Auvergne-Rhône-Alpes : 23 000 petits sites
+# de 24 à 36 kVA (médiane 28 MWh) face à 52 000 sites de 36 à 120 kVA (Enedis, nombre de points et courbes fictives).
+petit_max_mwh = 50
+
+[sources.enedis]
+base = "https://opendata.enedis.fr/data-fair/api/v1/datasets"
+agregats = "42v9a682e2cotmu1x9zt45rd"       # agrégats 30 min, régionaux
+region = "84"
+petits_sites = "08pw8stfvv4sij6rsyhcq117"    # les mêmes, 36 kVA ou moins : sert aux logements
+catalogue_courbes = "wyjd0o0r0224fmr1mygnt8e7"
+
+[sources.enedis.courbes]                    # courbes fictives ENT, pas de 30 min
+"10" = "znkr1ys9q1sidzgc4ri2ii1s"
+"3600" = "s9ku7yr90mzmhsebkyomf5p3"
+"4711" = "f0llp1n95cq0np0-e5064mtg"
+"55" = "5kfmmjmc-6bet5chf-fnh-o7"
+"8411" = "spy4z-y5x9gcnbl9y8rfl-h9"
+
+[sources.enedis.fichiers]                   # les mêmes, en fichier complet. PRO : 36 kVA ou moins
+NAF7010 = "xb0qrs7xyi1ey6qlzv7yc46a"
+PRO3700 = "7lexn14yci3uc9ngeo23e00n"
+PRO5510 = "jq-zzmffrt37h2giluse1m1q"
+PRO5610 = "ovjrm6wk1asq4pq3rkbz8hs6"
+PRO7010 = "1c0n2xu5x1o499hruyho43u6"
+PRO8411 = "ygxd489l35uj1ssseyv7wess"
+PRO8790 = "s4nxeu122lw5wqcix4fxkxkg"
+
+[sources.registre]
+base = "https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/registre-national-installation-production-stockage-electricite-agrege"
+puissance_min_kw = 36
+
+[contrats]
+# Lecture du contrat probable d'après la date de mise en service et la puissance de raccordement.
+debut_s21 = 2021-10-09                # arrêté du 06/10/2021, publié le 08/10/2021
+s21_probable_depuis = 2023-04-09      # 18 mois après : choix de Claude, à corriger si besoin
+tarif_juin_2026_depuis = 2027-06-05   # arrêté du 05/06/2026, demande de raccordement supposée un an avant
+tarif_juin_2026_max_kw = 100
+s21_max_kw = 500
+
+[regles]
+puissance_max_kw = 5000               # plafond d'une opération ACC, métropole (photovoltaique.info, 12/2026)
+surplus_kwh_par_kw = 700              # en dessous, sur un an plein : une partie est sans doute autoconsommée
+rendement_max_kwh_par_kw = 1400       # au-dessus : plus de panneaux que la puissance raccordée (le modèle donne 1331)
+
+[affichage]
+dependance = 0.3                      # alerte dès qu'un seul voisin porte cette part de l'énergie partagée (26/12/2026)
+baisse = 0.3                          # alerte quand un voisin consomme au moins 30 % de moins que la moyenne des années d'avant
+gain_cercle_min = 200                 # € par an : en dessous, l'écart se perd dans les prix estimés, l'app ne propose pas de déplacer le cercle (27/12/2026)
+replie_mwh = 10                       # voisins sous ce seuil repliés dans la page, mais comptés (Florent, 25/12/2026)
+
+[perimetre]
+# Arrêté du 21/11/2019 modifié : distance maximale entre participants, 10 et 20 km sur dérogation.
+diametre_km = 2
+# Niveaux admis de la grille de densité INSEE 2024 : 3 petites villes, 4 ceintures urbaines, 5 à 7 rural.
+niveaux_10km = [3, 4, 5, 6, 7]
+niveaux_20km = [5, 6, 7]
+
+[sources.sirene]
+base = "https://recherche-entreprises.api.gouv.fr/search"
+
+[pistes]
+# Noms possibles d'un voisin sans nom (pistes.py). Réglés sur les voisins identifiés, numéro de rue caché, le 27/12/2026 :
+# le bon nom vient en premier pour 180 sites connus sur 204, et les 113 pistes fortes sont justes.
+maximum = 3
+score_max = 4.0
+ecart_max = 2.5
+surs = 2.0                            # « Peut-être X » dans la liste : meilleur score, loin devant le deuxième,
+marge = 1.0
+taille = 3.0                          # et consommation à un facteur 3 de celle attendue pour son effectif
+numero = 1.5                          # même numéro de rue
+reclamee = 0.5                        # déjà la meilleure piste d'un site qui lui ressemble plus
+classe = 0.5                          # aussi au registre des sites classés
+autre_activite = 1.0                  # site classé de la même rue, mais d'une autre activité : seulement pour un gros site
+classe_min_mwh = 300
+
+[sources.geo]
+base = "https://geo.api.gouv.fr"
+departements_voisins = ["01", "38", "69", "71"]
+voisinage_km = 12                     # communes hors EPCI prises en compte autour de la zone
+
+[sources.toits]
+url = "https://huggingface.co/datasets/gabrielkasmi/openpvmapper/resolve/main/data/full.parquet"   # OpenPVMapper, ODbL
+m2_par_kwc = 6.0
+regroupement_m = 60                  # champs de panneaux plus proches = un même site
+
+[sources.consommation]
+url = "https://opendata.enedis.fr/data-fair/api/v1/datasets/qjl5f5v2mfxajth6gk2t8u7h/lines"   # entreprises par adresse
+annees_avant = [2022, 2023, 2024]     # pour voir si un site ralentit. Avant 2022, Enedis ne publiait pas les entreprises
+
+[sources.logements]
+url = "https://opendata.enedis.fr/data-fair/api/v1/datasets/msevy38s3ddly25n79bh8v-r/lines"   # immeubles de 10 logements ou plus
+
+[sources.bornes]
+url = "https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/bornes-irve/exports/json"   # bornes de recharge publiques
+
+[sources.geocodage]
+url = "https://data.geopf.fr/geocodage/search/csv"
+score_min = 0.4
+
+[estimation]
+effectif_min = 3                      # dès 3 salariés : décision de Florent du 25/12/2026 (10 avant)
+naf2_exclus = ["78"]                  # intérim : les salariés ne travaillent pas à l'adresse
+rayon_releve_m = 30                   # DPE ou bâtiment rattaché à un établissement
+
+[sources.dpe]
+url = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe01tertiaire/lines"
+
+[sources.batiments]
+url = "https://data.geopf.fr/wfs/ows"   # IGN BD TOPO
+
+[sources.carte]
+url = "https://data.geopf.fr/wfs/ows"   # IGN BD TOPO ; nom de la ligne dans l'app = [couche, champ, valeurs]
+
+[sources.carte.lignes]
+fleuves = ["BDTOPO_V3:cours_d_eau", "toponyme", ["le Rhône", "l'Ain"]]
+riviere = ["BDTOPO_V3:cours_d_eau", "toponyme", ["l'Albarine"]]
+autoroute = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["A42"]]
+routes = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["D1075", "D1084"]]
+
+[sources.totaux]
+url = "https://opendata.enedis.fr/data-fair/api/v1/datasets/j75xc8cglfk5cp800y9uwqx9/lines"   # commune et NAF
+
+[classement]
+tranches_mwh = [50, 150, 400]         # énergie partageable, choix de Claude (spec, section 11)
+note_max_position_approximative = "C"  # validé par Florent le 23/12/2026
+repere_facteur_2 = 0.667              # part des estimations à un facteur 2 près ; en dessous, écrit en tête du rapport
+
+[verdict]
+# Un consommateur seul face à la centrale. Seuils choisis par Florent le 23/12/2026 ; la borne donne la meilleure note.
+bon_mwh = 50                          # solaire absorbé par an
+bon_regularite = 0.6                  # couverture du week-end ou de l'été, rapportée à la semaine
+moyen_mwh = 10
+
+[prix]
+# Règles validées par Florent le 25/12/2026, sources dans docs/prix-2026-12.md. En €/MWh hors TVA.
+# Le plancher de chaque centrale vient de tarifs.toml.
+gain_voisin = 0.10                    # un voisin qui gagnerait moins n'est pas recruté
+part_producteur = 0.50                # du reste de la marge ; l'autre moitié va au voisin
+frais_an = [2000, 3000, 5000]
+# Prix de marché du solaire : 40 en 2025, 42 en 2024 ; 52, prix de référence prévu pour 2026 (CRE).
+# C'est tout ce qu'une centrale de plus de 500 kW abandonne si elle garde son complément de rémunération.
+marche = [40, 42, 52]
+ajustement = 1.0                      # curseur de l'app
+# La taxe (accise) est évitée si le site de production fait moins de 1 MWc (art. L. 312-87 du CIBS)
+accise_max_kw = 1000
+# Au départ, la taxe est comptée comme payée : la loi de finances 2027, votée, pas encore promulguée, retire cet avantage (choix du 26/12/2026).
+# Mettre false si l'article est censuré.
+accise_due = true
+# Gestion en plus par an pour un voisin qui participe : [moins de x MWh par an, euros]. 5 jusqu'à 36 kVA, 66 jusqu'à 250, 132 en HTA,
+# puissance estimée par la consommation : 50 MWh, voir petit_max_mwh ; 767, avec facteur_charge. Écart entre les deux grilles de la CRE, délibération 2026-105 du 21/05/2026, Rf inclus.
+gestion = [[50, 5], [767, 66], [1000000, 132]]
+foyer_kwh = 2600                      # un logement en immeuble, moyenne 2025 des 236 immeubles de la zone (Enedis) : donne le nombre de foyers à gérer
+hiver = [11, 12, 1, 2, 3]             # saison haute du tarif réseau TURPE 7 : le prix d'hiver d'une facture
+signe_bas = ["2025-01-01", "2025-12-31"]   # un contrat à prix fixe signé là prend le bas de la fourchette
+signe_haut = "2026-10-01"               # signé depuis : le haut
+contrat_neuf = 1.44                   # haut de la fourchette : 38 offres pour petits sites au 25/12/2026, médiane 131 contre 91 au tarif réglementé
+# Électricité par euro de valeur ajoutée au-dessus de 0,222 kWh, le seuil de la taxe réduite (Eurostat, France, 2024). Codes NAF.
+electro_intensifs = ["10", "16", "17", "18", "20", "22", "23", "24"]
+accise_reduite = [0.5, 5.5]           # taxe la plus basse, et celle du premier palier. Supposée pour ces industries à partir de 767 MWh par an
+
+# Le contrat d'électricité probable d'un voisin, selon sa consommation. Fourniture seule, en €/MWh : ni réseau, ni abonnement, ni taxe.
+# central : tarif réglementé du 01/08/2026 pour un client en autoconsommation collective, énergie moins réseau (CRE, 2026-147, annexe B).
+# bas : contrat 2026 du syndicat d'énergie de l'Ardèche, signé en 2025 quand le marché était bas. Détail : docs/contrats-2026-12.md.
+[[prix.contrats]]
+cle = "petit"
+nom = "petit site, 36 kVA au plus"
+max_mwh = 50                          # mêmes seuils que la gestion. Un voisin mesuré par Enedis est toujours au-dessus de 36 kVA
+accise = 30.62
+bas = { unique = 72 }
+central = { unique = 91 }
+
+[[prix.contrats]]
+cle = "moyen"
+nom = "site moyen, 36 à 250 kVA"
+max_mwh = 767
+accise = 26.35
+bas = { hph = 92.9, hch = 80.6, hpe = 41, hce = 68.5 }
+central = { hph = 127.3, hch = 85.1, hpe = 66.3, hce = 64.7 }
+
+[[prix.contrats]]
+cle = "gros"
+nom = "gros site, en haute tension"
+max_mwh = 20000
+accise = 26.35
+bas = { hph = 92.9, hch = 80.6, hpe = 41, hce = 68.5 }          # faute de prix public signé en 2025 pour la haute tension
+central = { hph = 120.8, hch = 81, hpe = 67.4, hce = 60.8 }      # la pointe d'hiver, 4 h par jour, est ignorée
+
+[[prix.contrats]]
+cle = "tres_gros"
+nom = "très gros site, en haute tension"
+max_mwh = 1000000
+accise = 26.35
+bas = { hph = 80.8, hch = 70.1, hpe = 35.7, hce = 59.6 }         # les prix d'un gros site, à 87 % : 72 contre 83 en moyenne (Eurostat, début 2026)
+central = { hph = 105.1, hch = 70.5, hpe = 58.6, hce = 52.9 }
+
+[terrains]
+# Futures centrales possibles, à regarder seulement (Florent, 25/12/2026).
+parking_min_m2 = 1500                 # au-dessus : la loi APER peut demander des ombrières, à vérifier au cas par cas
+
+[sources.terrains.cadre]
+nom = "Document-cadre de l'Ain, arrêté préfectoral"
+date = "2025-09-05"
+url = "https://www.ain.gouv.fr/contenu/telechargement/33610/234765/file/AP_Document-cadre.pdf"   # annexe : donnees/document-cadre-01.csv
+
+[sources.terrains.friche]
+nom = "Cartofriches, Cerema"
+date = "2026-12-16"
+url = "https://www.data.gouv.fr/datasets/sites-references-dans-cartofriches"
+fichier = "https://static.data.gouv.fr/resources/sites-references-dans-cartofriches/74feb3ed-5f9f-4ef8-8fab-b0128d569a99/20261216-215113/friches-standard.csv"
+
+[sources.terrains.parking]
+nom = "Parkings, IGN BD TOPO"
+date = "2026-12-25"                   # jour du téléchargement
+url = "https://geoservices.ign.fr/bdtopo"
+
+[sources.cadastre]
+url = "https://apicarto.ign.fr/api/cadastre/parcelle"
+
+[sources.proprietaires]              # qui possède ou loue un terrain, personnes morales seulement, licence ouverte
+url = "https://static.data.gouv.fr/resources/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee/20261117-165448/parcelles-personnes-morales-latest.parquet"
+date = "2026-11-17"
+edition = "2026"
+departement = "01"
+
+[sources.icpe]                       # sites classés, BRGM et ministère de l'Écologie, licence ouverte ; lu le 27/12/2026
+url = "https://mapsref.brgm.fr/wxs/georisques/georisques_dl?service=wfs&version=2.0.0&request=GetFeature&typenames=ms:InstallationsClassees&count=5000&srsname=EPSG:4326&bbox=45.60,4.95,46.15,5.65,urn:ogc:def:crs:EPSG::4326&outputFormat=geojson"
+
+[sources.photo]
+url = "https://data.geopf.fr/wms-r/wms"
+couche = "ORTHOIMAGERY.ORTHOPHOTOS"
+credit = "Photo © IGN"
+dalle_km = 5
+m_par_pixel = 5                       # environ 70 images et 11 Mo pour la zone
+
+[sources.photo_detail]
+url = "https://data.geopf.fr/wms-r/wms"
+couche = "ORTHOIMAGERY.ORTHOPHOTOS.RVB-EXPRESS.2026"   # la photo habituelle date d'août 2024, avant 45 des 66 centrales à placer
+credit = "Photo © IGN, 2026"
+edition = 2026
+dalle_km = 1
+m_par_pixel = 1
+toit_min_m2 = 500                     # un carré sans toit de cette taille ni détection n'est pas livré
+
+[sources.postes]                      # réseau Enedis, positions indicatives, licence ouverte
+base = "https://opendata.enedis.fr/data-fair/api/v1/datasets"
+postes = "mz4i8bhjlm0k18i0af3aovtf"
+lignes = ["hxx7-ja0txok7ipb5tgsz4kv", "t8t1f6gz4u4jupflxkob-yj2"]      # basse tension, aérienne puis souterraine
+date = "2026-07-03"
+
+[sources.earthpv]
+url = "https://github.com/open-energy-transition/earthpv/releases/download/pv-polygons-2026-11-11/france_pv_polygons.parquet"
+date = "2026-11-11"
+nom = "Surfaces solaires, earthpv (MIT), contours OpenStreetMap (ODbL)"
+cadre = [4.9, 45.6, 5.7, 46.2]        # ouest, sud, est, nord
+surface_min_m2 = 200
+
+[postes]                              # poste électrique probable : un indice, à confirmer par Enedis
+jonction_m = 0.3                      # deux lignes qui se touchent
+poste_m = 8                           # une ligne qui part d'un poste
+pas_m = 30
+distance_m = 60                       # au-delà, une adresse n'est rattachée à aucune ligne
+marge_m = 15                          # deux postes à égalité, à cette distance près : on ne tranche pas
+centrale_max_kw = 250                 # au-dessus, raccordée en haute tension
+
+[indices]
+rapport_min = 0.4                     # puissance vue / puissance du registre
+rapport_max = 2.5
+kwc_par_m2 = 0.15                     # surface vue par satellite vers puissance, environ
+meme_site_m = 60
+deja_pris_m = 150
+maximum = 8
+couche_kwc_min = 36                   # comme le registre : pas de petites centrales
+accord_m = 200                        # panneaux vus et nom qui correspond : sans doute le même endroit
+societes_max = 4                      # sociétés solaires montrées sans lien avec le nom
+creee_avant_ans = 5                   # société solaire créée au plus tôt, avant la mise en service (vu sur les centrales placées)
+creee_apres_ans = 1
+adresses_m = 40                       # deux adresses si proches n'en font qu'une
+refus_m = 100                         # autour d'une adresse déjà regardée sans panneau
+
+[bp]
+# Business plan. Méthode et sources : docs/bp-2026-12.md, recherche du 26/12/2026. Chaque valeur se règle dans l'app.
+# mauvais : le côté qui réduit le gain du producteur ou fait partir un voisin. preuve : texte, vendeur ou supposé.
+reglages = [
+  { cle = "turpe_pct", groupe = "Réseau et taxes", nom = "Hausse du tarif réseau (TURPE)", unite = "% par an", bas = 1.45, central = 2.8, haut = 5.25, mauvais = "haut", preuve = "texte", source = "CRE 2025-40 et 2026-105 : inflation moins 0,35, plus ou moins 3 points de rattrapage. Réel : 3,04 en août 2026. Joue sur la gestion, pas sur l'acheminement, payé pareil avec ou sans opération" },
+  { cle = "turpe_marche", groupe = "Réseau et taxes", nom = "Marche du TURPE 8 en 2029", unite = "%", bas = 0, central = 0, haut = 10, mauvais = "haut", preuve = "supposé", source = "Aucun calendrier officiel. Déduit de la durée du TURPE 7" },
+  { cle = "turpe_poste", groupe = "Réseau et taxes", nom = "Réseau économisé, si tous sur le même poste", unite = "€/MWh", bas = 0, central = 0, haut = 10.9, mauvais = "bas", preuve = "texte", source = "CRE 2026-105, option autoconsommation collective, calcul sur un site de plus de 36 kVA. 0 tant que rien ne le confirme" },
+  { cle = "gestion_centrale", groupe = "Réseau et taxes", nom = "Gestion réseau en plus pour la centrale", unite = "€ par an", bas = 66, central = 132, haut = 132, mauvais = "haut", preuve = "texte", source = "CRE 2026-105, août 2026 : 66 jusqu'à 250 kVA, 132 en haute tension, pour chaque point qui participe" },
+  { cle = "accise_pct", groupe = "Réseau et taxes", nom = "Hausse de la taxe", unite = "% par an", bas = 0, central = 0.5, haut = 2, mauvais = "bas", preuve = "supposé", source = "Une petite part suit l'inflation. Joue seulement si la taxe est évitée" },
+  { cle = "marche_2027", groupe = "Marché", nom = "Prix de marché 2027", unite = "€/MWh", bas = 90, central = 113, haut = 136, mauvais = "bas", preuve = "vendeur", source = "Prix à terme EEX, relevés chez trois courtiers, 18 au 25/12/2026 ; plus ou moins 20 %" },
+  { cle = "marche_2028", groupe = "Marché", nom = "Prix de marché 2028", unite = "€/MWh", bas = 59, central = 74, haut = 89, mauvais = "bas", preuve = "vendeur", source = "Mêmes prix à terme ; plus ou moins 20 %" },
+  { cle = "marche_2029", groupe = "Marché", nom = "Prix de marché 2029", unite = "€/MWh", bas = 52, central = 65, haut = 78, mauvais = "bas", preuve = "vendeur", source = "Mêmes prix à terme ; plus ou moins 20 %" },
+  { cle = "marche_2030", groupe = "Marché", nom = "Prix de marché 2030 et après", unite = "€/MWh", bas = 40, central = 60, haut = 80, mauvais = "bas", preuve = "texte", source = "RTE, Bilan prévisionnel, 15/07/2026 : 35 à 50 si la demande reste faible, 80 si elle monte. Prix à terme 2030 : 66" },
+  { cle = "marge", groupe = "Marché", nom = "Frais du fournisseur évités : marge, certificats d'économie d'énergie", unite = "€/MWh", bas = 5, central = 12, haut = 20, mauvais = "bas", preuve = "supposé", source = "CRE 2026-06 et 2026-147 : certificats 7, frais commerciaux 7, marge 4. Un fournisseur peut en reporter une partie. S'ajoute au marché quand son contrat finit" },
+  { cle = "capture_2027", groupe = "Marché", nom = "Part du prix de marché touchée par le solaire, avant 2030", unite = "%", bas = 57, central = 66, haut = 73, mauvais = "haut", preuve = "texte", source = "CRE, note solaire et stockage, mars 2026 : 73 en 2024, 66 en 2025. Ce que touche le producteur sans tarif garanti, ou avec un complément gardé" },
+  { cle = "capture_2030", groupe = "Marché", nom = "La même part, 2030 et après", unite = "%", bas = 35, central = 50, haut = 65, mauvais = "haut", preuve = "supposé", source = "Aucune projection publique trouvée. Baisse supposée : elle va de 88 à 66 entre 2023 et 2025" },
+  { cle = "soleil", groupe = "Marché", nom = "Prix du voisin aux heures de soleil, face au prix moyen", unite = "%", bas = 60, central = 90, haut = 100, mauvais = "bas", preuve = "supposé", source = "95 au tarif réglementé d'août 2026 (CRE 2026-147, calcul) ; bien moins si son prix suit la bourse. Joue quand son contrat finit" },
+  { cle = "acc_pct", groupe = "Contrats", nom = "Hausse du prix vendu aux voisins", unite = "% par an", bas = 0, central = 1, haut = 2.5, mauvais = "bas", preuve = "vendeur", source = "Pratique du marché, 2026 : 0,4 à 2,5, exemple à 1. Prix fixe : écris 0" },
+  { cle = "vente_pct", groupe = "Contrats", nom = "Hausse du tarif du producteur", unite = "% par an", bas = 0.4, central = 0.5, haut = 0.85, mauvais = "haut", preuve = "texte", source = "Arrêtés tarifaires : 20 % du tarif suit les indices, effet calculé jusqu'à fin 2025. Tarif S21 demandé depuis le 05/06/2026 : écris 2" },
+  { cle = "duree_ferme", groupe = "Contrats", nom = "Durée ferme avec les voisins", unite = "ans", bas = 1, central = 3, haut = 10, mauvais = "", preuve = "vendeur", source = "Pratique du marché, 2026 : 1 à 3 ans pour une PME, 5 à 10 pour un industriel. Acheteur public : 4 ans au plus" },
+  { cle = "montage", groupe = "Frais", nom = "Montage de l'opération", unite = "€", bas = 3000, central = 5000, haut = 16000, mauvais = "haut", preuve = "vendeur", source = "Tarifs publics de deux prestataires, 2026 : 3 000 tout compris, ou 2 000 à 16 000, étude et accompagnement" },
+  { cle = "frais_pct", groupe = "Frais", nom = "Hausse des frais de gestion", unite = "% par an", bas = 1, central = 2, haut = 3, mauvais = "haut", preuve = "supposé", source = "Inflation. Le montant vient du devis" },
+  { cle = "departs", groupe = "Risques", nom = "Énergie perdue par des départs", unite = "% par an", bas = 4, central = 8, haut = 15, mauvais = "haut", preuve = "supposé", source = "INSEE : environ 6 % des sociétés ferment chaque année, et environ 4 % des établissements déménagent. Un départ se remplace en partie" },
+  { cle = "impayes", groupe = "Risques", nom = "Impayés", unite = "% des ventes", bas = 0.3, central = 1, haut = 2, mauvais = "haut", preuve = "supposé", source = "Repères : 0,7 % d'impayés prévus par Enedis en 2026, 1,8 % des sociétés en défaillance (Banque de France, octobre 2026)" },
+  { cle = "degradation", groupe = "Risques", nom = "Baisse de production des panneaux", unite = "% par an", bas = 0.5, central = 0.75, haut = 1.9, mauvais = "haut", preuve = "texte", source = "NREL, 2022 et 2024, mesures sur des parcs américains. Aucun équivalent français trouvé" },
+  { cle = "actualisation", groupe = "Finance", nom = "Taux d'actualisation", unite = "%", bas = 4, central = 5.5, haut = 8, mauvais = "haut", preuve = "texte", source = "ADEME : 5 pour les toitures, données jusqu'à 2022. Arrondi vers le haut, les taux ont monté depuis" },
+  { cle = "impot", groupe = "Finance", nom = "Impôt sur le gain", unite = "%", bas = 0, central = 0, haut = 25, mauvais = "haut", preuve = "texte", source = "Code général des impôts, article 219 : 15 jusqu'à 42 500 € de bénéfice pour une PME, 25 au-delà. 0 : gain avant impôt" },
+]
