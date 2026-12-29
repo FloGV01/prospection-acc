@@ -88,11 +88,11 @@ let libre = false;
 /* La photo : seules les dalles visibles se chargent, puis restent en mémoire. Pendant un placement, la photo fine passe par-dessus. */
 const images = new Map();
 function photo(k, fine) {
-  const o = (x, y) => ecran(x, y, k); ctx.globalAlpha = fine || visitee && !choisie ? 1 : couches.opacite() * Couches.fondu(k); ctx.imageSmoothingQuality = "high";
+  const net = v => Math.round(v * (devicePixelRatio || 1)) / (devicePixelRatio || 1), o = (x, y) => ecran(x, y, k).map(net); ctx.globalAlpha = fine || visitee && !choisie ? 1 : couches.opacite() * Couches.fondu(k); ctx.imageSmoothingQuality = "high";
   for (const [dossier, f] of [...fonds.dalles.map(f => ["fonds/", f]), ...(fine && (!placer.neuve() || k > PRES) ? placer.dalles().map(f => ["detail/", f]) : [])]) {
     const [x0, y0] = o(f.x0, f.y0), [x1, y1] = o(f.x1, f.y1); if (x1 < 0 || y1 < 0 || x0 > W || y0 > HT) continue;
     let i = images.get(dossier + f.fichier); if (!i) { images.set(dossier + f.fichier, i = new Image()); i.onload = () => redessiner(); if (dossier === "detail/") i.onerror = () => { images.delete(dossier + f.fichier); placer.manque(f.fichier); legender(); }; i.src = "donnees/" + dossier + f.fichier; }
-    if (i.complete && i.naturalWidth) ctx.drawImage(i, x0, y0, x1 - x0 + .6, y1 - y0 + .6);
+    if (i.complete && i.naturalWidth) ctx.drawImage(i, x0, y0, x1 - x0, y1 - y0);      // calées au pixel : ni trait ni recouvrement entre deux dalles
   }
   ctx.globalAlpha = 1;
 }
@@ -169,19 +169,20 @@ function dessinerVoisins(k, foc, cibles, surPhoto, police) {
     const [x0, y0] = ecran(m.x, m.y, k), x = x0 + d[0] + o[0], y = y0 + d[1] + o[1]; if (x < demi || x > W - demi) continue; pris.push([X + o[0] - demi, Y + o[1] - 11, X + o[0] + demi, Y + o[1] + 11]);
     ctx.globalAlpha = .94 * foc; ctx.beginPath(); ctx.roundRect(x - demi, y - 10, 2 * demi, 20, 10); ctx.fillStyle = T.carte; ctx.fill(); ctx.globalAlpha = foc; ctx.fillStyle = T.encre; ctx.fillText(texte, x, y + .5);
   }
+  return pris;
 }
 function dessiner() {
   if (!W || !geo || !teintes.terre) return;
   const k = ech(), d = devicePixelRatio || 1, ox = W / 2 - cam.x.x * k, oy = HT / 2 - cam.y.x * k, T = teintes;
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, W, HT); ctx.setTransform(d * k, 0, 0, d * k, d * ox, d * oy); ctx.lineJoin = ctx.lineCap = "round";
-  const pose = placer.actif(), visite = !choisie && !pose && visitee, surPhoto = couches.visible("photo") && Couches.fondu(k) > .5;
+  const pose = placer.actif(), visite = !choisie && !pose && visitee, surPhoto = couches.visible("photo");
   const bords = (teinte = T.trait, force = 1) => { ctx.globalAlpha = force; ctx.strokeStyle = teinte; ctx.lineWidth = .8 / k; for (const c of geo.communes) ctx.stroke(c.path); ctx.globalAlpha = 1; };
   /* La zone étudiée se détache : un halo, un contour net, puis les communes par-dessus. */
   for (const [w, a] of [[14, .25], [7, .45], [2.4, 1]]) { ctx.globalAlpha = a; ctx.strokeStyle = T.contour; ctx.lineWidth = w / k; for (const c of geo.communes) ctx.stroke(c.path); } ctx.globalAlpha = 1;
   ctx.fillStyle = T.terre; for (const c of geo.communes) ctx.fill(c.path); bords();
   const L = (p, c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w / k; ctx.stroke(p); }; const g = borne(k / 14, .7, 2.6);
   L(chemins.riviere, T.eau, 1.4 * g); L(chemins.fleuves, T.eau, 4 * g); L(chemins.routes, T.route, 1.4 * g); L(chemins.autoroute, T.route, 3.2 * g); L(chemins.autoroute, T.terre, 1 * g);
-  if (pose || visite || couches.visible("photo") && Couches.fondu(k)) {
+  if (pose || visite || surPhoto) {
     if (!geo.zone) { geo.zone = new Path2D(); for (const c of geo.communes) geo.zone.addPath(c.path); }
     ctx.save(); ctx.clip(geo.zone); ctx.setTransform(d, 0, 0, d, 0, 0); photo(k, pose); ctx.restore(); bords(T.carte, .55);
   }
@@ -191,7 +192,7 @@ function dessiner() {
   if (pose) return dessinerPlacement(k);
   if (visite) return dessinerVisite(k);
   dessinerTerrains(k, d); ctx.font = `500 11px ${police}`;
-  const foc = cam.foc.x, sel = choisie, cibles = [];
+  const foc = cam.foc.x, sel = choisie, cibles = []; let voisinage = [];
   if (sel && foc > .01) {
     const o = cercleDe(sel), [x, y] = ecran(o.x, o.y, k), r = o.rayon * k;
     if (sel.perimetre && couches.visible("cercle")) { ctx.save(); ctx.setTransform(d * k, 0, 0, d * k, d * ox, d * oy); ctx.globalAlpha = .6 * foc; ctx.fillStyle = T.hors; for (const c of geo.communes) if (c.jusqua < sel.perimetre) ctx.fill(c.path); ctx.restore(); }      // communes trop urbaines : estompées
@@ -199,7 +200,7 @@ function dessiner() {
       ctx.save(); ctx.fillStyle = surPhoto ? T.terre : T.g1; ctx.beginPath(); if (surPhoto) ctx.rect(0, 0, W, HT); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.globalAlpha = (surPhoto ? .55 : .08) * foc; ctx.fill("evenodd"); ctx.restore();      // sur la photo, le dehors s'efface
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); for (const [t, w, a] of [[T.carte, 6, .8], [T.g1, 2.5, 1]]) { ctx.globalAlpha = a * foc; ctx.strokeStyle = t; ctx.lineWidth = w; ctx.stroke(); }
     }
-    if (couches.visible("voisins")) dessinerVoisins(k, foc, cibles, surPhoto, police);
+    if (couches.visible("voisins")) voisinage = dessinerVoisins(k, foc, cibles, surPhoto, police);
     ctx.globalAlpha = 1;
   }
   /* Places calculées par paliers de zoom et sans la position de la carte : rien ne saute quand on la fait glisser. */
@@ -216,7 +217,7 @@ function dessiner() {
     const n = g.c.filter(c => dansFiltre(c)).length; if (!n) continue; const R = compteur ? 10 : 4, [dx, dy] = Couches.degager(g.x * kq, g.y * kq, R + 1, pris), [x0, y0] = ecran(g.x, g.y, k), x = x0 + dx, y = y0 + dy; boite(g.x * kq + dx, g.y * kq + dy, R + 1); points.push({ x, y, r: R, commune: g.nom });
     ctx.globalAlpha = 1 - .75 * foc; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = T.carte; ctx.fill(); ctx.strokeStyle = T.ref; ctx.lineWidth = 1.5; ctx.stroke(); if (compteur) { ctx.fillStyle = T.doux; ctx.fillText(n, x, y + .5); }      // de loin, un simple anneau : le nombre vient en zoomant
   }
-  points.push(...cibles);
+  points.push(...cibles); pris.push(...voisinage);      // un nom de commune ne couvre ni un voisin ni son nom
   ctx.globalAlpha = 1; ctx.font = `500 12px ${police}`; ctx.lineWidth = 3.5; ctx.strokeStyle = surPhoto ? T.carte : T.terre; ctx.fillStyle = surPhoto ? T.encre : T.doux;
   const boutons = ["#legende", "#perimetre", "#zoom", "#b-couches", "#credit", ...(mobile.matches ? ["#tete"] : [])].map(s => $(s)).map(e => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]);
   for (const c of geo.communes) {
@@ -365,7 +366,7 @@ function legender() {
   const v = couches.visible, L = (choisie ? v("voisins") ? [["bleu", "Voisin retenu, mesuré"], ["contour", "Voisin retenu, estimé"], ...(fiche.voisins().some(m => m.source === "confirmé par toi") ? [["eau", "Confirmé par toi"]] : []), ["gris", "Pas retenu"]] : [] : [...(v("centrales") ? [["bon", "Intéressant"], ["moyen", "À creuser"], ["", "Pas intéressant"]] : []), ...(v("localiser") ? [["creux", "À localiser"]] : [])]).map(([c, t]) => `<span><i class="pt ${c}"></i>${t}</span>`);
   for (const c of couches.liste()) if (SIGNES[c.nom] && v(c.nom)) L.push(`<span>${marque(c.nom)}${c.titre}</span>`);
   if (choisie?.perimetre && v("cercle") && geo.communes.some(k => k.jusqua < choisie.perimetre && atteinte(k, choisie))) L.push('<span><i class="pt estompe"></i>Commune trop urbaine</span>');
-  direPerimetre(); const pose = placer.actif(), seance = !choisie && !!visitee, photo = pose || seance || v("photo") && !!choisie; $("#legende").innerHTML = L.join(""); $("#legende").hidden = pose || seance || !L.length; $("#b-couches").hidden = pose || seance;
+  direPerimetre(); const pose = placer.actif(), seance = !choisie && !!visitee, photo = pose || seance || v("photo"); $("#legende").innerHTML = L.join(""); $("#legende").hidden = pose || seance || !L.length; $("#b-couches").hidden = pose || seance;
   $("#credit").textContent = (photo ? (pose && placer.credit()) || fonds.credit : "").replace(/(.)$/, "$1. ") + "IGN, geo.api.gouv.fr, OpenStreetMap"; $("#credit").classList.toggle("photo", photo);
 }
 
@@ -383,7 +384,7 @@ function direPerimetre() {
 const jma = d => d.split("-").reverse().join("/"), surface = m2 => m2 === null ? "Surface inconnue" : m2 >= 10000 ? nb(m2 / 10000, 1) + " ha" : nb(m2) + " m²";
 function panneauCouches() {
   const n = t => terrains.objets.filter(o => o.type === t).length, S = terrains.sources, s = t => S[t] ? `${nb(n(t))}. ${S[t].nom}, ${jma(S[t].date)}${S[t].manquants ? `. ${S[t].manquants} parcelles introuvables au cadastre` : ""}` : "Pas encore chargés";
-  const dit = { photo: fonds.credit ? "IGN. Elle apparaît quand tu zoomes" : "Pas encore chargée", centrales: `${nb(C.filter(placee).length)}. Registre national, couleur selon le verdict`, localiser: `${nb(C.filter(c => !placee(c)).length)}. Groupées au centre de leur commune`, voisins: "Plein : consommation connue. Creux : estimée", cadre: s("cadre"), friche: s("friche"), parking: `${s("parking")}. Plus de 1 500 m²`, cercle: "Tous les participants doivent y tenir. 2 km, ou plus sur dérogation",
+  const dit = { photo: fonds.credit ? "IGN, 5 m par point" : "Pas encore chargée", centrales: `${nb(C.filter(placee).length)}. Registre national, couleur selon le verdict`, localiser: `${nb(C.filter(c => !placee(c)).length)}. Groupées au centre de leur commune`, voisins: "Plein : consommation connue. Creux : estimée", cadre: s("cadre"), friche: s("friche"), parking: `${s("parking")}. Plus de 1 500 m²`, cercle: "Tous les participants doivent y tenir. 2 km, ou plus sur dérogation",
     immeuble: app.autres ? `${nb(app.autres.filter(a => a.type === "immeuble").length)}, de 10 logements ou plus. Enedis, 2025. Chaque foyer doit dire oui` : "Pas encore chargés", borne: app.autres ? `${nb(app.autres.filter(a => a.type === "borne").length)}. Registre national. Consommation inconnue` : "Pas encore chargées",
     indice: !app.indices || app.indices.panne ? "Pas encore chargés" : `${nb(app.indices.sites.length)}. À vérifier : ce ne sont pas des centrales confirmées. ${app.indices.source}, ${jma(app.indices.date)}` };
   let groupe = "";

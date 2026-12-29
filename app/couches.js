@@ -13,7 +13,7 @@ const Couches = ({ lire, garder }) => {
     { nom: "parking", groupe: "Futures centrales", titre: "Grands parkings", depart: false },
     { nom: "cercle", groupe: "Règles", titre: "Périmètre", depart: true },
   ];
-  /* La photo a changé de rôle : elle n'apparaît plus que de près. Un ancien « masquée » ne compte donc plus ; le reste est repris. */
+  /* La photo est affichée au départ : un ancien « masquée » ne compte plus ; le reste est repris. */
   const { photo, ...anciennes } = lire("couches", null)?.vues || {}, garde = lire("couches-2", null) || { ...(lire("couches", null) || {}), vues: anciennes }, vues = {};
   for (const c of LISTE) vues[c.nom] = typeof garde.vues?.[c.nom] === "boolean" ? garde.vues[c.nom] : c.depart;
   const borner = v => Math.min(1, Math.max(.2, v));
@@ -37,8 +37,8 @@ const Couches = ({ lire, garder }) => {
   };
 };
 /* Rien ne se cache sur la carte : un compteur s'écarte des centrales, un nom de commune prend la première place libre. */
-/* De loin, le plan ; de près, la photo. k : points par kilomètre. */
-Couches.fondu = k => Math.min(1, Math.max(0, (k - 45) / 65));
+/* Cochée, la photo se voit toujours ; de loin, elle est adoucie pour laisser lire les points. k : points par kilomètre. */
+Couches.fondu = k => Math.min(1, Math.max(.75, .75 + (k - 45) / 260));
 /* Le cercle prend 4 cinquièmes de la place libre. */
 Couches.echelle = (rayon, large, haut) => Math.min(large, haut) * .8 / (2 * rayon);
 /* Des sites au même endroit font un seul point : le plus gros le représente. */

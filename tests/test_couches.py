@@ -72,9 +72,9 @@ def test_un_nom_prend_la_premiere_place_libre():
     assert js("return Couches.poser(0, 0, 30, [[-500, -500, 500, 500]]);") is None
 
 
-def test_la_photo_apparait_en_zoomant():
-    """De loin, le plan ; de près, la photo. Entre les deux, un fondu."""
-    assert js("return [12, 45, 77.5, 110, 400].map(Couches.fondu);") == [0, 0, 0.5, 1, 1]
+def test_la_photo_cochee_se_voit_a_tous_les_zooms():
+    """Couche cochée = photo visible, même sur toute la zone ou à 20 km. De loin, elle est seulement adoucie."""
+    assert js("return [5, 12, 45, 77.5, 110, 400].map(k => +Couches.fondu(k).toFixed(3));") == [0.75, 0.75, 0.75, 0.875, 1, 1]
 
 
 def test_le_cercle_remplit_l_ecran():
