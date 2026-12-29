@@ -277,6 +277,7 @@ def test_exporter_ecrit_les_fichiers(sortie, tmp_path, monkeypatch):
     cfg = CFG | {"chemins": {"sortie": "."}}
     app.exporter(cfg)
     reglages = json.loads((tmp_path / "app/donnees/reglages.json").read_text())
+    assert reglages["finance"] == CFG["finance"] and reglages["bp"] == CFG["bp"]["reglages"]
     assert reglages["regles"] == CFG["regles"] | {"puissance_min_kw": 36}
     assert json.loads((tmp_path / "app/donnees/baremes.json").read_text())["tranches"] == ["100", "500", "plus"]
     assert json.loads((tmp_path / "app/donnees/carte.json").read_text())["communes"][0]["jusqua"] == 20

@@ -223,7 +223,7 @@ def exporter(cfg: dict) -> None:
     zone_en_km = transform(zone, lambda points: [_km(x, y, centre) for x, y in points])
     contenus = donnees(sortie, cfg["prix"], centre, {k: c["nom"] for k, c in toutes.items()}, proposes, zone_en_km, densite)
     noms.proposer(contenus["voisins"], noms.lire_probables(config.RACINE / "donnees" / "noms-probables.csv"))
-    contenus["reglages"] |= {"replie_mwh": cfg["affichage"]["replie_mwh"], "dependance": cfg["affichage"]["dependance"], "baisse": cfg["affichage"]["baisse"], "gain_cercle_min": cfg["affichage"]["gain_cercle_min"], "bp": cfg["bp"]["reglages"],
+    contenus["reglages"] |= {"replie_mwh": cfg["affichage"]["replie_mwh"], "dependance": cfg["affichage"]["dependance"], "baisse": cfg["affichage"]["baisse"], "gain_cercle_min": cfg["affichage"]["gain_cercle_min"], "bp": cfg["bp"]["reglages"], "finance": cfg["finance"],
                              "tranches_mwh": cfg["classement"]["tranches_mwh"],
                              "regles": cfg["regles"] | {"puissance_min_kw": cfg["sources"]["registre"]["puissance_min_kw"]}}
     contenus["baremes"] = plancher.baremes(plancher.charger(), cfg)

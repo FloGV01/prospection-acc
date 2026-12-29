@@ -377,21 +377,33 @@ function tranches() {
     return l.length && { nom: t.nom[0].toUpperCase() + t.nom.slice(1), note: `${pluriel(l.length, "voisin", "voisins")}, ${l.length > 1 ? "paient" : "paie"} environ ${nb(haut[1])}`, plafond: haut[1], prix: Prix.proposer(haut, e.plancher, app.prix, e.prix_donnes.acc) }; }).filter(Boolean);
 }
 /* ---------- Business plan : bp.js calcule, plan.js dessine ---------- */
-const bpNeuf = () => ({ ouverts: [], exemple: false, portee: "", essai: { prix: 0, marche: 0 } }); let bpv = bpNeuf(), memo = {};
+const bpNeuf = () => ({ ouverts: [], exemple: false, portee: "", essai: { prix: 0, marche: 0 }, inventee: false, faits: {} }); let bpv = bpNeuf(), memo = {};
+/* Le partage fait partie de la clé : une consommation ou une production corrigée change les kWh sans changer le dossier. */
 function planifier() {
   const bp = app.plan(c), { manque, dossier } = Bp.dossier(app.moteur, c, e, bp, Bp.demarrage(jourAuj()), A.partager), exemple = bpv.exemple && !dossier, corrections = exemple ? { tous: bp.tous } : bp, hyp = Bp.lire(app.hypotheses, corrections, c.id), d = exemple ? Bp.exemple() : dossier;
-  const cle = JSON.stringify([d, hyp]); if (memo.cle !== cle) memo = { cle, etude: d && Bp.etudier(d, hyp, app.hypotheses) };
+  const cle = JSON.stringify([d, hyp, d?.partage(d.voisins.map(v => v.cle))]); if (memo.cle !== cle) memo = { cle, etude: d && Bp.etudier(d, hyp, app.hypotheses) };
   return { manque, projet: !!app.leProjet(c), pdf: !!app.fichiers, etude: memo.etude, essai: bpv.essai, essaye: d && Bp.essayer(d, hyp, bpv.essai), liste: app.hypotheses, hyp, corrections, id: c.id, portee: exemple ? "tous" : bpv.portee || c.id, ouverts: bpv.ouverts, exemple, entrees: dossier && { ...dossier, production_kwh: c.kwh_an }, alertes: dossier ? Bp.verifier(dossier, jourAuj()) : [], demarrage: Bp.demarrage(jourAuj()), su: { ...bp[c.id], prevue: K_FIN(c) }, avis: { complement: !exemple && c.plancher.complement, taxe: !exemple && d?.voisins.some(v => v.accise > 0) } };
 }
+/* Le plan complet : finance.js calcule, plan-complet.js dessine, bp-excel.js écrit le tableur. Il se calcule avec des estimations, et le dit. */
+let memoc = {};
+function completer() {
+  const cfg = app.finances, bp = app.plan(c), { dossier, ...lu } = Finance.dossier(app.moteur, c, e, bp, Bp.demarrage(jourAuj()), A.partager, app.prix.frais_an, cfg), exemple = bpv.inventee && !dossier, corrections = exemple ? { tous: bp.tous } : bp;
+  const d = dossier || (exemple ? { ...Finance.exemple(bpv.faits.neuve), support: bpv.faits.support || 0 } : null), liste = d ? Finance.liste(cfg, d) : [], tous = [...app.hypotheses, ...liste], hyp = Bp.lire(tous, corrections, c.id), manque = d ? Finance.trous(d, hyp) : lu.manque;
+  const cle = JSON.stringify([d, hyp, d?.partage(d.voisins.map(v => v.cle))]); if (memoc.cle !== cle) memoc = { cle, memoire: new Map() }; const m = memoc;
+  if (d && !manque.length) m.etude ??= Finance.etudier(d, hyp, tous, cfg, m.memoire);
+  return { manque, d, tous, etat: { neuve: d?.neuve ?? lu.neuve, support: d?.support ?? lu.support }, etude: m.etude || null, effets: () => m.effets ??= Finance.effets(d, hyp, tous, cfg, m.memoire), liste, hyp, corrections, id: c.id, projet: !!app.leProjet(c), portee: exemple ? "tous" : bpv.portee || c.id, ouverts: bpv.ouverts, exemple, excel: !!app.fichiers };
+}
+/* Le calcul le plus long de la fiche : seulement quand son onglet est ouvert. */
+const direComplet = () => { const z = $("#bpc"); if (!z || !e || !app.finances || onglet !== "prix") return; remplacer(z, PlanComplet.html(completer())); z.hidden = false; };
 /* À l'écran, « cette centrale » ; dans la base, le projet ouvert. */
 const ecrireSur = portee => portee === c.id ? app.portee_ecriture(c) : portee;
 /* Appelé une fois le champ suivant atteint : redessiner avant ferait perdre le curseur. */
 function saisirPlan(z) {
   if (!c || !e || !z.isConnected) return;
-  const k = z.dataset.bp, date = z.type === "date", t = z.value.trim(), portee = Projets.FAITS_BP.includes(k) ? c.id : ecrireSur(date ? c.id : planifier().portee), r = app.hypotheses.find(x => x.cle === k);
+  const k = z.dataset.bp, date = z.type === "date", t = z.value.trim(), vue = date ? null : z.closest("#bpc") ? completer() : planifier(), portee = Projets.FAITS_BP.includes(k) ? c.id : ecrireSur(date ? c.id : vue.portee), r = vue?.liste.find(x => x.cle === k);
   if (z.validity.badInput) return dire(z, "Complète la date, par exemple 30/11/2032.");
-  const n = !t ? null : date ? Bp.jour(t) : A.lireNombre(t.replace(/\s*%$/, ""), 1e6, true);
-  if (t && (n === null || !date && !Bp.valable(n, r))) return dire(z, date ? "Vérifie cette date." : r.unite.startsWith("%") ? "Écris un pourcentage de 0 à 100, par exemple 2,5." : "Écris un nombre positif, par exemple 1 500.");
+  const n = !t ? null : date ? Bp.jour(t) : A.lireNombre(t.replace(/\s*%$/, ""), r.max ?? 1e6, true);
+  if (t && (n === null || !date && !Bp.valable(n, r))) return dire(z, date ? "Vérifie cette date." : r.max || r.min ? `Écris un nombre${r.entier ? " entier" : ""} ${r.max ? `de ${nb(r.min ?? 0)} à ${nb(r.max)}` : `d'au moins ${nb(r.min)}`}.` : r.unite.startsWith("%") ? "Écris un pourcentage de 0 à 100, par exemple 2,5." : "Écris un nombre positif, par exemple 1 500.");
   pris(z, { [A.ligne.bp(portee, k)]: { valeur: n } });
 }
 
@@ -504,6 +516,10 @@ const FICHE = {
   document: async () => { const [la, r] = [c, e]; enregistrer(Fiches.fichier(la, aujourdhui()), Fiches.pdf(la, r, app.moteur.journee(la, r.rangs), aujourdhui(), await logoPret)); },
   pourLui: async b => { const la = c, v = voisin(b.dataset.cle); enregistrer(Fiches.fichierVoisin(v, aujourdhui()), Fiches.voisin(la, v, aujourdhui(), await logoPret), "#pour-lui"); },
   bpPdf: async () => { const la = c, v = planifier(); enregistrer(PlanPdf.fichier(la, aujourdhui(), v.exemple), PlanPdf.pdf(la, v, aujourdhui(), await logoPret), "#bp-enregistre"); },
+  bpcExcel: () => { const { d, hyp, tous, etude, effets, corrections, exemple } = completer(), nom = exemple ? "Centrale inventée, exemple" : titre(c); enregistrer(PlanExcel.fichier(nom, aujourdhui(), exemple), PlanExcel.classeur({ nom, d, hyp, liste: tous, cfg: app.finances, etude, effets: effets(), corrections: { ...corrections.tous, ...corrections[c.id] }, date: aujourdhui(), exemple }), "#bpc-enregistre"); },
+  bpcExemple: () => { bpv.inventee = !bpv.inventee; bpv.ouverts = []; rafraichir(); $("#bpc").scrollIntoView({ block: "start", behavior: calme.matches ? "auto" : "smooth" }); },
+  bpcFait: b => { const [k, v] = b.dataset.neuve === undefined ? ["support", +b.dataset.support] : ["neuve", +b.dataset.neuve]; if (completer().exemple) { bpv.faits[k] = v; return rafraichir(); } ecrire({ [A.ligne.bp(c.id, k)]: { valeur: v } }); },
+  bpcDepart: () => { const { portee, corrections, liste } = completer(); effacer(liste.filter(r => corrections[portee]?.[r.cle] !== undefined).map(r => A.ligne.bp(ecrireSur(portee), r.cle)), app.corrections.tout(), "Réglages du plan complet : retour aux valeurs de départ."); },
   bpOuvrir: b => { const k = b.dataset.v; bpv.ouverts = bpv.ouverts.includes(k) ? bpv.ouverts.filter(x => x !== k) : [...bpv.ouverts, k]; rafraichir(); },
   onglet: b => allerOnglet(b.dataset.v), bpExemple: () => { bpv.exemple = !bpv.exemple; bpv.ouverts = []; rafraichir(); $("#bp").scrollIntoView({ block: "start", behavior: calme.matches ? "auto" : "smooth" }); },
   bpPortee: b => { bpv.portee = b.dataset.v; rafraichir(); }, bpVoisin: b => basculerVoisin(b.dataset.cle, true),
@@ -545,7 +561,7 @@ function allerOnglet(v) {
   const perdu = $("#onglet-" + onglet).contains(document.activeElement);   // le bouton touché va se cacher : le clavier repart de l'onglet
   hauteurs[onglet] = d.scrollTop; onglet = v; $("#onglets").caler(v);
   for (const [k] of Onglets.NOMS) $("#onglet-" + k).hidden = k !== v;
-  d.scrollTop = hauteurs[v] || 0; rendreCourbe();
+  direComplet(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
   if (perdu) $("#o-" + v).focus({ preventScroll: true });
 }
 /* « Optimiser ma boucle » : la proposition ne vaut que tant que rien n'a bougé. */
@@ -599,7 +615,7 @@ function rafraichir() {
   if (!c) return; $("#titre h2").textContent = titre(c); $("#titre h2").classList.toggle("long", titre(c).length > 28);
   direRetour(); $("#bref").hidden = $("#projet").hidden = !app.moteur; if (!app.moteur) return remplacer($("#verdict"), `<p class="cap" role="status">${app.panne ? "Calcul indisponible : vérifie ta connexion, puis recharge la page." : "Calcul en cours…"}</p>`);
   e = A.calculer(app.moteur, c, app.par, app.faits, app.affinage(c), app.prix, true, app.engages); fragiles = A.dependance(app.moteur, c, e, app.dependance); if (!app.leProjet(c)) app.resultat(c, e);      // la liste et la carte gardent la version de travail
-  direProjet(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#prix-c"), prixCentrale()); remplacer($("#bp"), Plan.html(planifier())); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
+  direProjet(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#prix-c"), prixCentrale()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
   $("#recruter").hidden = $("#prix-c").hidden = $("#bp").hidden = $("#jour-type").hidden = $("#producteur").hidden = false;
   direGarde(); direAnalyse(); direContacts(); tracer();
 }
@@ -622,7 +638,7 @@ function remplir(centrale, garder) {
 recruter: `<div class="pan" id="verdict"></div>${avis.length ? `<div class="avis">${ico("triangle")}<div>${avis.map(esc).join("<br>")}</div></div>` : ""}
 <div class="suivi"><span class="cap" id="t-etat">Mon choix</span><div class="seg" id="etat" role="radiogroup" aria-labelledby="t-etat"></div></div>
 <div class="pan" id="recruter" hidden></div><div class="pan" id="avis" aria-live="polite" hidden></div>`,
-prix: `<div class="pan" id="prix-c" hidden></div><div class="pan" id="bp" hidden></div>`,
+prix: `<div class="pan" id="prix-c" hidden></div><div class="pan" id="bp" hidden></div><div class="pan" id="bpc" hidden></div>`,
 centrale: `<div class="pan" id="producteur" hidden></div>
 <details class="pan" id="contacts" hidden><summary>Contacts du producteur</summary><div></div></details>
 <div class="pan"><h3>La centrale</h3><dl class="faits">${T("Production", `${nb(c.kwh_an / 1000)} MWh par an, ${production(c)}`)}${c.exploitant && !c.nom && !c.proprietaire ? T("Exploitant probable", `${esc(c.exploitant.nom)}${c.exploitant.mere ? `, société de ${esc(c.exploitant.mere)}` : ""}. ${esc(c.exploitant.preuve)}. À vérifier`) : ""}${T("Position", c.deplacee ? "Confirmée par toi" : Calculs.probablePlace(c) ? `Probable : ${esc(c.preuve)}. À confirmer` : c.localisation[0].toUpperCase() + c.localisation.slice(1))}${T("Confiance du départ", c.partage_kwh === null ? "Calcul en cours" : `${c.confiance}, ${MOTS[c.confiance]}`)}${T(c.origines?.contrat ? "Contrat, confirmé par toi" : "Contrat supposé", esc(c.contrat))}${T("ACC avec ce contrat", esc(c.acc[0].toUpperCase() + c.acc.slice(1)))}${T("Mise en service", c.date_service ? datee(c.date_service) + (c.origines?.date_service ? ", confirmée par toi" : "") : "Inconnue")}${Calculs.finContrat(c) ? T("Fin du contrat, estimée", `Vers ${Calculs.finContrat(c)}, 20 ans après la mise en service`) : ""}${der ? T("Avec dérogation", `${der}, contre ${nb(c.partage_kwh / 1000)} à 2 km. Sans tenir compte des prix`) : c.perimetre ? T("Périmètre", `${c.perimetre} km, sur dérogation du ministère`) : c.a_recalculer ? T("Avec dérogation, 10 ou 20 km", "À essayer sur la carte") : ""}</dl>${placee(c) ? `<p class="liens"><button class="lien" data-act="placer" data-centrale="${c.id}">${Calculs.probablePlace(c) ? "Vérifier sa position" : "Corriger sa position"}</button>${c.ajoutee ? `<button class="lien" data-act="supprimer" data-centrale="${c.id}">Supprimer cette centrale</button>` : ""}${c.deplacee ? `<button class="lien" data-act="placer-depart" data-centrale="${c.id}">Revenir à la position de départ</button>` : ""}<a class="lien" target="_blank" rel="noopener" href="https://cartes.gouv.fr/explorer-les-cartes/?c=${c.lon},${c.lat}&l=ORTHOIMAGERY.ORTHOPHOTOS$GEOPORTAIL:OGC:WMTS(1;1;1;0)&permalink=yes&z=18">Voir la photo aérienne IGN</a><a class="lien" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lon}">Ouvrir dans Google Maps</a></p>` : ""}</div>

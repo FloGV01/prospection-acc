@@ -7,16 +7,16 @@ const Bp = (() => {
   const depart = d => typeof d === "number" ? [d, 0] : [+d.slice(0, 4), +d.slice(5, 7) - 1];
   /* La part de cette année du plan qui précède la date. */
   const avant = (date, a, m) => { if (!date) return 1; const d = Date.UTC(a, m), f = Date.UTC(a + 1, m); return Math.max(0, Math.min(1, (Date.parse(date) - d) / (f - d))); };
-  const civil = (h, a) => h["marche_" + Math.min(2030, Math.max(2027, a))], marche = (h, a, m) => (civil(h, a) * (12 - m) + civil(h, a + 1) * m) / 12;
+  const civil = (h, a) => h["marche_" + Math.min(2030, Math.max(2027, a))] * hausse(h.marche_pct || 0, Math.max(0, a - 2030)), marche = (h, a, m) => (civil(h, a) * (12 - m) + civil(h, a + 1) * m) / 12;
   /* Ce que le solaire touche au marché : il produit quand tous les panneaux produisent, donc quand les prix sont bas. */
   const capte = (h, a, m) => { const x = n => civil(h, n) * h[n < 2030 ? "capture_2027" : "capture_2030"] / 100; return (x(a) * (12 - m) + x(a + 1) * m) / 12; };
 
-  /* h : une valeur par réglage. choix : { part: cle du voisin qui s'en va l'année 2, taxe: false si elle devient due, revoir: baisser le prix d'un voisin plutôt que le perdre }. */
+  /* h : une valeur par réglage. choix : { part: cle du voisin qui s'en va l'année 2, taxe: false si elle devient due, revoir: baisser le prix d'un voisin plutôt que le perdre, duree: 10 ans sinon, revenir: un voisin parti revient dès que tous deux y regagnent }. */
   function simuler(d, h, choix = {}) {
     const annees = [], partis = [], [an0, m] = depart(d.debut); let la = d.voisins, cumul = -h.montage, ferme = cumul, dix = cumul, retour_ans = cumul >= 0 ? 0 : null;
-    for (let t = 0; t < DUREE; t++) {
-      const a = an0 + t; if (t === 1 && choix.part) la = la.filter(v => v.cle !== choix.part);
-      const reseau = hausse(h.turpe_pct, t) * (a >= 2029 ? 1 + h.turpe_marche / 100 : 1), usure = hausse(-h.departs, t) * hausse(-h.degradation, t), garanti = d.garde ? 0 : avant(d.fin, a, m), base = marche(h, a, m), renonce = garanti * d.vente * hausse(h.vente_pct, t) + (1 - garanti) * capte(h, a, m);
+    for (let t = 0; t < (choix.duree || DUREE); t++) {
+      const a = an0 + t; if (choix.revenir) la = d.voisins; if (t === 1 && choix.part) la = la.filter(v => v.cle !== choix.part);
+      const reseau = hausse(h.turpe_pct, t) * (a >= 2029 ? 1 + h.turpe_marche / 100 : 1), du = v => v.gestion * reseau + (v.cotisation || 0) * hausse(h.frais_pct, t), usure = hausse(-h.departs, t) * hausse(-h.degradation, t), garanti = d.garde ? 0 : avant(d.fin, a, m), base = marche(h, a, m), renonce = garanti * d.vente * hausse(h.vente_pct, t) + (1 - garanti) * capte(h, a, m);
       let par;
       /* Un voisin que l'opération ferait perdre s'en va, et l'énergie est partagée à nouveau entre ceux qui restent. Prudent : son prix pourrait être revu. */
       for (;;) {
@@ -24,8 +24,8 @@ const Bp = (() => {
         for (const v of la) {
           const k = kwh[v.cle] * usure, reste = avant(v.fin, a, m), paye = reste * v.paye + (1 - reste) * (base * h.soleil / 100 + h.marge) + (choix.taxe === false ? 0 : v.accise * hausse(h.accise_pct, t)) + h.turpe_poste; let prix = v.prix * hausse(h.acc_pct, t);
           /* Le voisin garde ses 10 %, gestion payée. Le producteur accepte tant qu'il touche plus qu'avec son contrat. */
-          if (choix.revoir && k && k / 1000 * (paye - prix) < v.gestion * reseau) { const revu = paye * .9 - v.gestion * reseau / (k / 1000); if (revu > renonce) prix = revu; }
-          par[v.cle] = { kwh: k, prix, paye, verse: k / 1000 * prix, economie: k / 1000 * (paye - prix) - v.gestion * reseau };
+          if (choix.revoir && k && k / 1000 * (paye - prix) < du(v)) { const revu = paye * .9 - du(v) / (k / 1000); if (revu > renonce) prix = revu; }
+          par[v.cle] = { kwh: k, prix, paye, verse: k / 1000 * prix, economie: k / 1000 * (paye - prix) - du(v) };
         }
         const perdants = la.filter(v => par[v.cle].economie < 0); if (!perdants.length) break;
         partis.push(...perdants.map(v => ({ cle: v.cle, annee: a }))); la = la.filter(v => !perdants.includes(v));
@@ -41,12 +41,15 @@ const Bp = (() => {
   }
 
   /* Les trois valeurs d'un réglage. Celle de Florent les remplace toutes : pour cette centrale d'abord, sinon pour toutes. */
-  const valable = (v, r) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= (r.unite.startsWith("%") ? 100 : 1e6);
+  const valable = (v, r) => typeof v === "number" && Number.isFinite(v) && v >= (r.min ?? 0) && (!r.entier || Number.isInteger(v)) && v <= (r.max ?? (r.unite.startsWith("%") ? 100 : 1e6));
   const lire = (liste, corrections, id) => Object.fromEntries(liste.map(r => { const v = [corrections[id]?.[r.cle], corrections.tous?.[r.cle]].find(x => valable(x, r)); return [r.cle, v === undefined ? [r.bas, r.central, r.haut] : [v, v, v]]; }));
+
+  /* Une valeur par réglage : q = 0 le mauvais côté de chacun, 1 le milieu, 2 le bon côté. */
+  const cote = (hyp, liste, q) => Object.fromEntries(liste.map(r => [r.cle, hyp[r.cle][!r.mauvais || q === 1 ? 1 : (r.mauvais === "bas") === (q === 0) ? 0 : 2]]));
 
   /* Tout ce que montre l'écran. hyp : rendu de lire(). */
   function etudier(d, hyp, liste) {
-    const cote = q => Object.fromEntries(liste.map(r => [r.cle, hyp[r.cle][!r.mauvais || q === 1 ? 1 : (r.mauvais === "bas") === (q === 0) ? 0 : 2]])), centre = cote(1), c = simuler(d, centre), pire = simuler(d, cote(0)), mieux = simuler(d, cote(2));
+    const centre = cote(hyp, liste, 1), c = simuler(d, centre), pire = simuler(d, cote(hyp, liste, 0)), mieux = simuler(d, cote(hyp, liste, 2));
     /* Quand chaque kWh partagé fait perdre, en perdre moins devient le bon côté : les bornes se rangent d'elles-mêmes. */
     const trois = f => { const l = [f(pire), f(c), f(mieux)]; return [Math.min(...l), l[1], Math.max(...l)]; }, essai = (h, choix) => simuler(d, { ...centre, ...h }, choix).cumul, u = c.annees[0], l = Object.entries(u.voisins), mwh = u.partage_kwh / 1000, moyen = f => mwh ? somme(l, ([k, x]) => x.kwh / 1000 * f(x, d.voisins.find(v => v.cle === k))) / mwh : null;
     const bascules = liste.filter(r => r.mauvais && r.cle !== "actualisation" && hyp[r.cle][0] !== hyp[r.cle][2]).map(r => { const [b, , f] = hyp[r.cle], x = essai({ [r.cle]: b }) - c.cumul, y = essai({ [r.cle]: f }) - c.cumul; return { cle: r.cle, nom: r.nom, bas: Math.min(x, y), haut: Math.max(x, y) }; })
@@ -123,6 +126,6 @@ const Bp = (() => {
 
   /* Des chiffres inventés, pour montrer l'écran avant d'avoir un vrai dossier. */
   const exemple = () => { const voisins = Array.from({ length: 12 }, (_, i) => ({ cle: "e" + i, nom: "Voisin " + (i + 1), prix: 85, paye: 118 + i * 2, accise: 0, gestion: 66, fin: `${2028 + i % 4}-12-31` })); return { debut: 2027, vente: 55, fin: "2034-06-30", garde: false, frais_an: 2220, voisins, partage: cles => Object.fromEntries(cles.map(k => [k, 50000])) }; };
-  return { simuler, essayer, lire, valable, etudier, verifier, demarrage, manque, dossier, jour, exemple, DUREE };
+  return { depart, avant, marche, capte, hausse, cote, simuler, essayer, lire, valable, etudier, verifier, demarrage, manque, dossier, jour, exemple, DUREE };
 })();
 if (typeof module !== "undefined") module.exports = Bp;

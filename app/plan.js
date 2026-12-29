@@ -72,13 +72,14 @@ ${essai(v)}${S.points("À confirmer", points, "coches")}`;
 <dl class="faits"><div><dt>Valeur d'aujourd'hui, ${nb(e.duree_ferme)} ans fermes</dt><dd class="nb">${euro(e.van.ferme[1])}</dd></div><div><dt>Valeur d'aujourd'hui, 10 ans</dt><dd class="nb">${euro(e.van.dix[1])}</dd></div></dl>${cap("Ce que valent ces gains futurs si on les touchait maintenant, montage payé.")}`;
   }
 
-  function reglages(v) {
+  /* f et depart : le plan complet a les mêmes réglages, avec ses propres gestes. */
+  function reglages(v, { f = "bp", depart = "bpDepart", titre = "Réglages du calcul" } = {}) {
     const ici = v.corrections[v.portee] || {}, groupes = [...new Set(v.liste.map(r => r.groupe))], regles = v.liste.filter(r => ici[r.cle] !== undefined).length;
     const champ = r => { const sans = r.cle in ici ? null : v.hyp[r.cle], commun = v.portee !== "tous" && v.corrections.tous?.[r.cle] !== undefined, vide = commun ? v.corrections.tous[r.cle] : sans ? sans[1] : r.central;
       return `<label class="reglage"><span>${esc(r.nom)}</span><span class="saisie"><input inputmode="decimal" autocomplete="off" data-bp="${r.cle}" data-f="bp-${r.cle}" value="${ici[r.cle] === undefined ? "" : ecrit(ici[r.cle])}" placeholder="${ecrit(vide)}"><i>${esc(r.unite)}</i></span><span class="cap">${commun ? "Réglé par toi pour toutes les centrales. " : ""}De ${ecrit(r.bas)} à ${ecrit(r.haut)}, ${PREUVE[r.preuve]}. ${esc(r.source).replace(/ ([:;])/g, "\u00a0$1")}.</span></label>`; };
-    return `<div class="bp-reglages"><h4>Réglages du calcul</h4>${cap(`${v.etude ? "" : "Prêts pour quand le business plan se calculera. "}Champ vide : la valeur en gris est prise.${v.exemple ? " Ce que tu écris ici vaut pour toutes les centrales." : ""}`)}${v.exemple ? "" : `<div class="seg fixe" role="radiogroup" aria-label="Pour quelles centrales">${[[v.id, v.projet ? "Ce projet" : "Cette centrale"], ["tous", "Toutes"]].map(([k, t]) => `<button role="radio" aria-checked="${v.portee === k}" tabindex="${v.portee === k ? 0 : -1}" data-fiche="bpPortee" data-v="${k}" data-f="bp-p-${k === "tous" ? k : "ici"}">${t}</button>`).join("")}</div>`}
-${groupes.map(g => { const l = v.liste.filter(r => r.groupe === g), o = v.ouverts.includes(g), n = l.filter(r => ici[r.cle] !== undefined).length; return `<button class="deplier" data-fiche="bpOuvrir" data-v="${esc(g)}" data-f="bp-g-${esc(g)}" aria-expanded="${o}">${esc(g)}${n ? `, ${n} réglé${n > 1 ? "s" : ""} par toi` : ""}</button>${o ? `<div class="reglages">${l.map(champ).join("")}</div>` : ""}`; }).join("")}<p class="err" role="alert"></p>
-${regles ? `<div class="gestes"><button class="pilule" data-fiche="bpDepart">Revenir aux valeurs de départ</button></div>` : ""}</div>`;
+    return `<div class="bp-reglages"><h4>${titre}</h4>${cap(`${v.etude ? "" : "Prêts pour quand le business plan se calculera. "}Champ vide : la valeur en gris est prise.${v.exemple ? " Ce que tu écris ici vaut pour toutes les centrales." : ""}`)}${v.exemple ? "" : `<div class="seg fixe" role="radiogroup" aria-label="Pour quelles centrales">${[[v.id, v.projet ? "Ce projet" : "Cette centrale"], ["tous", "Toutes"]].map(([k, t]) => `<button role="radio" aria-checked="${v.portee === k}" tabindex="${v.portee === k ? 0 : -1}" data-fiche="bpPortee" data-v="${k}" data-f="${f}-p-${k === "tous" ? k : "ici"}">${t}</button>`).join("")}</div>`}
+${groupes.map(g => { const l = v.liste.filter(r => r.groupe === g), o = v.ouverts.includes(g), n = l.filter(r => ici[r.cle] !== undefined).length; return `<button class="deplier" data-fiche="bpOuvrir" data-v="${esc(g)}" data-f="${f}-g-${esc(g)}" aria-expanded="${o}">${esc(g)}${n ? `, ${n} réglé${n > 1 ? "s" : ""} par toi` : ""}</button>${o ? `<div class="reglages">${l.map(champ).join("")}</div>` : ""}`; }).join("")}<p class="err" role="alert"></p>
+${regles ? `<div class="gestes"><button class="pilule" data-fiche="${depart}">Revenir aux valeurs de départ</button></div>` : ""}</div>`;
   }
 
   /* Ce que Florent a appris sur le contrat du producteur : seules ces deux dates n'ont pas de place ailleurs. */
@@ -95,6 +96,6 @@ ${qui.map(q => { const l = v.manque.filter(m => m.qui === q), cle = l[0].voisin;
   /* Le PDF part de l'étude enregistrée, jamais d'un essai en cours. */
   const enPdf = v => v.pdf ? `<div class="gestes"><button class="pilule" data-fiche="bpPdf" data-f="bp-pdf">${v.exemple ? "Enregistrer l'exemple en PDF" : "Enregistrer en PDF"}</button></div>${cap(`Pour le producteur : aucun voisin n'y est nommé. Les curseurs n'y comptent pas.`)}<p class="cap" id="bp-enregistre" role="status"></p>` : "";
   const corps = v => { const o = v.ouverts.includes("tout"); return `${simple(v)}${alertes(v.alertes)}${enPdf(v)}<button class="deplier" id="bp-tout" data-fiche="bpOuvrir" data-v="tout" data-f="bp-tout" aria-expanded="${o}">${o ? "Replier" : "Tout voir : valeurs, risques, voisins, années"}</button>${o ? complet(v) : ""}`; };
-  return { html, cumul, ecarts, resultat, lu };
+  return { html, cumul, ecarts, resultat, lu, reglages, chiffre, abs, enMois };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./schemas.js")] : [Calculs, Schemas]));
 if (typeof module !== "undefined") module.exports = Plan;

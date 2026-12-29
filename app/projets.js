@@ -5,7 +5,7 @@ const Projets = (K => {
   const ETAPES = { idee: "Idée", contact: "Contact pris", qualification: "En qualification", pret: "Prêt à présenter", abandonne: "Abandonné" };
   const VERDICT = { interessant: "Intéressant", creuser: "À creuser", non: "Pas intéressant" }, NOM_MAX = 120, NOTE_MAX = 2000;
   /* La fin du contrat et l'accord de l'acheteur sont des faits, lus sur un papier : ils ne dépendent pas du projet. */
-  const FAITS_BP = ["fin", "ecrit"], estProjet = id => /^P[A-Za-z0-9]{8}$/.test(id);
+  const FAITS_BP = ["fin", "ecrit", "neuve", "support"], estProjet = id => /^P[A-Za-z0-9]{8}$/.test(id);
   const objet = o => o && typeof o === "object" && !Array.isArray(o) ? o : {}, nombre = v => typeof v === "number" && Number.isFinite(v);
   const texte = (v, max) => typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : "";
   const jour = v => typeof v === "string" && /^20\d\d-\d\d-\d\d$/.test(v);
