@@ -60,7 +60,7 @@ def test_repere_en_premier():
                {"id_centrale": "C2", "lat": LAT, "lon": LON, "surete": "sûr", "raison": "autre"}]
     r = indices.proposer(centrale(), [site(200), site(190, 900)], [], reperes, REGLES)
     assert [p["source"] for p in r] == ["repere", "toit"] and r[0]["kwc"] == 190          # le site du repère n'est pas répété
-    assert r[0]["raison"].startswith("Repéré le 24/12, probable : seul toit restant")
+    assert r[0]["raison"].startswith("Position probable : seul toit restant")
 
 
 def test_raison_sans_chiffre_presente_comme_mesure():

@@ -106,7 +106,7 @@ def test_deux_onglets_ne_s_effacent_pas_leur_attente():
 def test_un_refus_durable_ne_tourne_pas_en_boucle():
     r = js("""const b = base(), mac = appareil(); mac.garde.brancher(b.db); await pause(); b.pannes = 1000; b.code = "invalid_argument"; b.bavarde = true;
               mac.garde.choisir("c1", "retenue"); await pause(60); return [1000 - b.pannes, mac.garde.etat("c1")];""")
-    assert r == [1, "panne"]
+    assert r == [1, "visiteur"]       # base vide qui refuse : un visiteur, tests/test_depot.py
 
 
 def test_sans_stockage_le_choix_part_quand_meme_et_le_risque_est_dit():

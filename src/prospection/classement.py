@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from . import config
 from .centrales import Centrale
 from .consommateurs import Consommateur
+from .localisation import PROBABLE
 
 
 @dataclass
@@ -25,7 +26,7 @@ class Ligne:
 
 def confiance_centrale(centrale: Centrale, retenus: list[tuple[Consommateur, float]]) -> str:
     """Note qui couvre au moins la moitié de l'énergie partagée, en partant de A. Mal localisée : D.
-    Principaux consommateurs placés au centre d'une zone : la note est plafonnée, l'énergie dépend de leur place."""
+    Position seulement probable, ou principaux consommateurs placés au centre d'une zone : la note est plafonnée, l'énergie dépend de leur place."""
     total = sum(kwh for _, kwh in retenus)
     if centrale.localisation == "à localiser" or total <= 0:
         return "D"
@@ -34,7 +35,7 @@ def confiance_centrale(centrale: Centrale, retenus: list[tuple[Consommateur, flo
         cumul += sum(kwh for c, kwh in retenus if c.confiance == note)
         if cumul >= total / 2:
             plafond = config.charger()["classement"]["note_max_position_approximative"]
-            return max(note, plafond) if alerte_position(retenus) else note
+            return max(note, plafond) if alerte_position(retenus) or centrale.localisation == PROBABLE else note
     return "D"
 
 

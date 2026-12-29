@@ -25,8 +25,9 @@ L'étape `app` écrit ses données dans `app/donnees/`, jamais versionnées. Ell
 ```bash
 python3 -m http.server 5391 --bind 127.0.0.1 --directory app
 ```
-Publication : artefact privé « Prospection ACC » (<https://claude.ai/artifact/4CCEpsUXoEgcFPd58DC1bD>), republié à la main
-après chaque calcul. Toute personne qui ouvre la page peut lire tous ses fichiers.
+Publication : artefact public « Prospection ACC » (<https://claude.ai/artifact/4CCEpsUXoEgcFPd58DC1bD>), republié à la main
+après chaque calcul. Toute personne qui ouvre la page peut lire tous ses fichiers. Tri, projets, notes et contacts :
+réservés au propriétaire par les règles de la base.
 
 - Tri « retenue / écartée » : base de la page, collection `tri`, un document par centrale. Republier ne l'efface pas,
   supprimer l'artefact l'efface. En local, sans base, le tri reste dans le navigateur.

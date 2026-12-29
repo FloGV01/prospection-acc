@@ -1,7 +1,7 @@
 id_centrale,lat,lon,surete,raison
 17W000001995784Z,45.86706,5.23986,sûr,une société Parc du Cheval y est déclarée
 17W0000019957822,45.86706,5.23986,sûr,une société Parc du Cheval y est déclarée
-17W000002196177P,45.93625,5.32975,sûr,l'écurie de Poumeyrol est juste à côté
+17W000002196177P,45.93571,5.33192,sûr,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026, à côté de l'écurie de Poumeyrol"
 17W000001578378Y,45.81754,5.13067,sûr,LTSP est déclarée sur le même chemin
 17W000002015145O,45.89291,5.20015,sûr,l'entreprise Allouis est à 124 m
 17W0000003185107,45.79451,5.21419,sûr,l'entreprise Sigedi est à 71 m
@@ -11,3 +11,39 @@ id_centrale,lat,lon,surete,raison
 17W000001322171J,46.01329,5.34444,probable,dernier toit possible à Ambronay
 17W000002041560E,45.8551,5.27011,probable,seul toit restant à Blyes
 17W000001314340I,45.88824,5.18811,probable,seul toit assez ancien à Pérouges
+17W000002500890O,46.01513,5.32701,probable,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026. Deux centrales neuves à Ambronay pour deux toits loués : elles peuvent être inversées"
+17W000002514148P,45.99249,5.34632,probable,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026. Deux centrales neuves à Ambronay pour deux toits loués : elles peuvent être inversées"
+17W000001713669X,45.93625,5.32975,probable,"panneaux vus dès 2024, l'année de sa mise en service"
+17W0000022659007,45.97382,5.34698,probable,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026"
+17W000002065886Q,45.97138,5.33758,probable,"l'Intermarché est ici, panneaux vus sur son toit dès 2024"
+17W000002407561F,45.8939,5.4864,probable,"seul grand toit équipé repéré à Arandas, une société solaire est déclarée à côté"
+17W0000021037823,45.94623,5.35687,sûr,"la société de la centrale est déclarée à 30 m, panneaux visibles"
+17W000002441468B,45.94623,5.35687,probable,"même ferme que l'autre centrale Rambaud, plusieurs toits équipés"
+17W0000021955897,45.83699,5.2625,sûr,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026, à côté de l'entreprise SPI"
+17W000002388582Z,45.8469,5.2514,probable,"l'école est ici, toits équipés visibles juste à côté"
+17W0000022125653,45.88238,5.21605,sûr,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026, par l'exploitant dont la centrale porte la référence"
+17W000002388585T,45.9868,5.3679,probable,seul grand toit équipé près de l'adresse du même nom
+17W000002441480L,45.91102,5.33832,probable,"le paysagiste du même nom est à cette adresse, panneaux pas encore visibles"
+17W0000023511255,45.92314,5.27499,sûr,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026, à côté de la ferme du même nom"
+17W000000917269N,45.79801,5.24201,probable,"deux toits d'une même ferme, environ 170 kWc en tout, équipés à la bonne époque"
+17W000002523109Y,45.90065,5.19255,sûr,"l'exploitant déclare ici deux parkings, deux ombrières visibles"
+17W000002523110C,45.90065,5.19255,sûr,"l'exploitant déclare ici deux parkings, deux ombrières visibles"
+17W000002300177L,45.79879,5.45268,probable,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026"
+17W000002478371A,45.8828,5.1639,probable,la menuiserie est à cette adresse
+17W000001554034O,45.88553,5.16155,probable,"toit équipé en 2024 au plus tard, environ 70 kWc"
+17W000002433128V,45.82913,5.19687,sûr,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026, une entreprise du même nom est à 150 m"
+17W0000024329721,45.82913,5.19687,probable,"deux toits équipés au même endroit, même jour de mise en service que l'autre"
+17W000002213343G,45.83,5.2695,probable,"grand entrepôt couvert de panneaux dès 2024, près de l'adresse de la société. Deux autres grandes centrales du parc restent à placer"
+17W000001360372W,45.80151,5.26553,probable,environ 1 800 kWc vus par satellite sur un parking de la centrale du Bugey
+17W000002405836C,45.84447,5.28186,probable,"l'entreprise est à cette adresse, panneaux pas encore visibles"
+17W0000024699107,45.84447,5.28186,probable,"la société est déclarée à cette adresse, panneaux pas encore visibles"
+17W0000019776941,45.80832,5.27099,probable,seul toit de la bonne taille équipé à cette époque à Saint-Vulbas
+17W000000392577V,45.94999,5.13701,probable,"la SARL du Ballet est à 160 m, grand toit équipé"
+17W0000020149237,45.9351,5.1667,probable,ferme équipée à 250 m de l'adresse de Miroclo
+17W000002175163G,45.8104,5.44825,sûr,"une installation solaire du même nom y est déclarée, toit équipé"
+17W0000014695575,45.81084,5.44945,probable,toit équipé près des équipements sportifs
+17W000002280887N,45.92384,5.33599,probable,"terrain loué par un producteur solaire, panneaux visibles sur la photo 2026, par l'exploitant dont la centrale porte la référence"
+17W000002280899G,45.92384,5.33599,probable,"deux toits équipés au même endroit, même jour de mise en service que l'autre"
+17W0000024058388,45.9264,5.3355,sûr,"la même société déclare ici un site nord et un site sud, deux toits équipés neufs"
+17W0000024058396,45.9259,5.3355,sûr,"la même société déclare ici un site nord et un site sud, deux toits équipés neufs"
+17W000002394030E,45.89291,5.20015,probable,"seul toit libre de la bonne taille, sur un bâtiment déjà équipé"

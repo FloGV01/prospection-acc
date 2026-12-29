@@ -20,6 +20,7 @@ from .calendrier import Calendrier
 from .trace import KM_PAR_DEGRE, km as _km, trace as _trace
 
 PORTEE_KM = {2: 2.1, 10: 5.1, 20: 10.1}      # distance maximale entre une centrale et un voisin selon le périmètre, avec un peu de marge
+INCERTAINES = ("à localiser", localisation.PROBABLE)      # la photo récente et les pistes restent proposées
 MARGE_KM = 25                 # fleuves et routes dessinés autour des communes
 CENTRALE = ("rang", "id", "nom", "commune", "kw", "date_service", "contrat", "acc", "kwh_an", "origine_production",
             "localisation", "interet", "confiance", "partage_kwh", "autoconsommation", "nb_consommateurs", "bons_consommateurs",
@@ -163,7 +164,7 @@ def emplacements(cfg: dict, communes: list[dict], fiches: list[dict], origine: t
     en_km = lambda o: dict(zip("xy", _km(o["lon"], o["lat"], origine)))
     centrales = [Centrale(f["id"], f["nom"], codes[f["commune"]], f["commune"], f["kw"], f["date_service"] and date.fromisoformat(f["date_service"]), None)
                  for f in fiches]
-    perdues = {f["id"] for f in fiches if f["localisation"] == "à localiser"}
+    perdues = {f["id"] for f in fiches if f["localisation"] in INCERTAINES}
     noms = localisation.candidats_par_nom([c for c in centrales if c.id in perdues], cfg)
     societes = {insee: declarees.solaires(insee, cfg) for insee in {c.insee for c in centrales if c.id in perdues}}
     nommes = declarees.lire_lieux(objets, contours)
@@ -231,6 +232,10 @@ def exporter(cfg: dict) -> None:
     droits = proprietaires.lire(sorted(c["code"] for c in communes), cfg)
     for ident, exploitant in exploitants(cfg, contenus["centrales"], droits).items():
         next(c for c in contenus["centrales"] if c["id"] == ident)["exploitant"] = exploitant
+    preuves = {r["id_centrale"]: r["raison"] for r in indices.lire_reperes(config.RACINE / "donnees" / "reperes.csv")}
+    for c in contenus["centrales"]:
+        if c["localisation"] == localisation.PROBABLE:
+            c["preuve"] = preuves[c["id"]]
     contenus["indices"] = emplacements(cfg, communes, contenus["centrales"], centre, objets, terrains_loues(cfg, droits))
     contenus["autres"] = autres.exporter(cfg, sorted(toutes), zone, centre, zone_en_km)
     contenus["postes"] = postes.exporter(cfg, lambda lon, lat: _km(lon, lat, centre))
@@ -238,7 +243,7 @@ def exporter(cfg: dict) -> None:
                                        "Bornes de recharge publiques, data.gouv.fr et ODRÉ, licence ouverte",
                                        "Postes et lignes basse tension, Enedis Open Data, licence ouverte, positions indicatives",
                                        f"Parcelles des personnes morales, DGFiP {cfg['sources']['proprietaires']['edition']}, licence ouverte", "Sites classés (ICPE), Géorisques, licence ouverte", contenus["indices"]["source"]]
-    perdues = {c["commune"] for c in contenus["centrales"] if c["localisation"] == "à localiser"}
+    perdues = {c["commune"] for c in contenus["centrales"] if c["localisation"] in INCERTAINES}
     points = [(p["lon"], p["lat"]) for l in contenus["indices"]["propositions"].values() for p in l]
     contenus["detail"], manque = fonds.exporter_detail(cfg, [c for c in communes if c["nom"] in perdues], points, centre, dossier / "detail")
     ecrire(dossier, contenus | {"carte": carte(communes, traces, centre, densite)})

@@ -80,18 +80,22 @@ def test_corrections_par_centrale():
 @pytest.mark.skipif(not (DONNEES / "moteur.json").exists(), reason="données absentes")
 def test_memes_voisins_que_python():
     """La page refait le cercle de 2 km à partir de positions au mètre près : un voisin pile au bord peut entrer ou sortir.
-    Six centrales sur 103 au 26/12/2026, avec 0,05 % d'écart au plus sur l'énergie partagée."""
+    Sept centrales sur 103 au 29/12/2026, avec 1,4 % d'écart au plus sur l'énergie partagée. Pour les autres, 0,2 % au plus."""
     centrales = json.loads((DONNEES / "centrales.json").read_text())
     voisins = json.loads((DONNEES / "voisins.json").read_text())
     r = js(f"const M = require({json.dumps(str(APP / 'moteur.js'))})(require({json.dumps(str(DONNEES / 'moteur.json'))})), par = Object.fromEntries(v.v.map(x => [x.cle, x]));"
-           "return v.c.map(c => { const l = I.voisins(c.x, c.y, v.v, v.o); return [l, M.partage(c, l.map(([k]) => par[k])).total_kwh]; });",
+           "return v.c.map(c => { const l = I.voisins(c.x, c.y, v.v, v.o); const r = I.cercle(c.x, c.y, v.v, v.o), o = r.centre, tous = new Set([...r.voisins, ...c.voisins].map(x => x[0]));"
+           "return [l, M.partage(c, l.map(([k]) => par[k])).total_kwh, Math.min(...[...tous].map(k => Math.abs(Math.hypot(par[k].x - o.x, par[k].y - o.y) * 1000 - 1000)))]; });",
            c=centrales, v=voisins, o=json.loads((DONNEES / "reglages.json").read_text())["origine"])
     ecarts = []
-    for c, (l, kwh) in zip(centrales, r):
+    for c, (l, kwh, du_bord) in zip(centrales, r):
         a, b = dict(c["voisins"]), dict(l)
         assert all(abs(a[k] - b[k]) <= 2 for k in a.keys() & b.keys()), c["id"]
         if a.keys() != b.keys():
             ecarts.append((c["id"], sorted(a.keys() ^ b.keys()), kwh / max(1, c["partage_kwh"]) - 1))
+            assert du_bord <= 3, ecarts[-1]       # un voisin pile au bord du cercle retenu fait pencher le choix
+            assert kwh == pytest.approx(c["partage_kwh"], rel=0.02, abs=2), ecarts[-1]
+            continue
         assert kwh == pytest.approx(c["partage_kwh"], rel=0.002, abs=2), ecarts
     print(*ecarts, sep="\n")
     assert len(ecarts) <= 8, ecarts
@@ -372,3 +376,10 @@ def test_un_accord_pese_sa_consommation_corrigee():
     """Deux accords qui ne tiennent pas ensemble : on garde celui que la fiche garde, avec la consommation que tu as notée."""
     r = js("return ['a', 'b'].map(k => I.optimiser(v.c, v.x, new Set(['a', 'b']), l => [l.some(([q]) => q === k) ? 1000 : 10, 0], 200, { [k]: 9e6 })?.voisins.map(q => q[0]));", c=ICI | {"voisins": []}, x=DEUX)
     assert "a" in r[0] and "b" in r[1] and "b" not in r[0]
+
+
+def test_position_probable_plafonne_la_note_recalculee():
+    """La même règle que Python : une position seulement probable ne dépasse pas C, confirmée elle retrouve sa note."""
+    code = """const M = { partage: (c, v) => ({ total_kwh: 10, autoconsommation: 1, par: { a: 10 } }) }, par = { a: { cle: 'a', confiance: 'A', precision: 'numéro' } };
+    return ['position probable', 'placée par toi', 'à localiser'].map(localisation => I.completer(M, { a_recalculer: true, voisins: [['a', 10]], alertes: [], localisation }, par).confiance);"""
+    assert js(code) == ["C", "A", "D"]

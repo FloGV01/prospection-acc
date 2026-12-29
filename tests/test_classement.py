@@ -45,6 +45,12 @@ def test_position_approximative_plafonne_la_note():
     assert classement.confiance_centrale(centrale("à localiser"), [(flou, 60.0)]) == "D"
 
 
+def test_position_probable_plafonne_la_note():
+    sur = [(conso("A"), 40.0)]
+    assert classement.confiance_centrale(centrale("position probable"), sur) == "C"
+    assert classement.confiance_centrale(centrale("toit détecté"), sur) == "A"
+
+
 def test_alerte_position_approximative():
     precis, flou = conso("A"), conso("A")
     flou.precision = "zone"

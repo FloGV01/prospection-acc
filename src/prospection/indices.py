@@ -85,7 +85,7 @@ def reunir(sites: list[dict], autres: list[dict], meme_site_m: float) -> list[di
 
 
 def lire_reperes(chemin: Path) -> list[dict]:
-    """Emplacements montrés à Florent le 24/12/2026, proposés en premier et toujours à confirmer."""
+    """Positions trouvées sur la photo et dans les sources publiques, avec leur preuve : proposées en premier, toujours à confirmer."""
     if not Path(chemin).exists():
         return []
     with open(chemin, newline="", encoding="utf-8") as f:
@@ -125,7 +125,7 @@ def proposer(centrale: Centrale, sites: list[dict], prises: list[dict], reperes:
         vus += [id(s) for s in ici]
         kwc = min((k for s in ici for k in s["kwc"].values()), key=distance, default=None)
         trouves.append((0, 0.0, {"lat": r["lat"], "lon": r["lon"], "source": "repere", "kwc": kwc and round(kwc),
-                                 "raison": f"Repéré le 24/12, {r['surete']} : {r['raison']}"}))
+                                 "raison": f"Position probable : {r['raison']}"}))
     for s in sites:
         if s["insee"] != centrale.insee or id(s) in vus or trop_tot(s):
             continue

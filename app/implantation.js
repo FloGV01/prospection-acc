@@ -213,7 +213,7 @@ const Implantation = ((A, K, Cb) => {
   function completer(M, centrale, par) {
     if (!centrale.a_recalculer) return centrale;
     const v = centrale.voisins.map(([cle]) => par[cle]).filter(Boolean), r = M.partage(centrale, v), { note, flou } = confiance(v.map(x => ({ confiance: x.confiance, precision: x.precision, kwh: r.par[x.cle] }))), perdue = centrale.localisation === "à localiser";
-    return { ...centrale, partage_kwh: Math.round(r.total_kwh), autoconsommation: r.autoconsommation, confiance: perdue ? "D" : note, alertes: [...centrale.alertes.filter(a => a !== FLOU), ...(flou ? [flou] : [])] };
+    return { ...centrale, partage_kwh: Math.round(r.total_kwh), autoconsommation: r.autoconsommation, confiance: perdue ? "D" : centrale.localisation === "position probable" && note < "C" ? "C" : note, alertes: [...centrale.alertes.filter(a => a !== FLOU), ...(flou ? [flou] : [])] };
   }
 
   const valable = (k, v, r) => VALABLE[k](v, r);

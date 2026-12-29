@@ -1,0 +1,17 @@
+/* « À faire maintenant » : trois actions au plus, une de chaque sorte. Du choix et du HTML, sans écran. Testé par tests/test_afaire.py. */
+const AFaire = (() => {
+  /* rappels : les personnes à rappeler, la plus en retard d'abord. centrales : dans l'ordre du classement. suivie : retenue ou travaillée.
+     question(c) : l'information qui manque le plus, ou null. ecartee, contactee : (c) → vrai ou faux. */
+  function choisir({ rappels, centrales, suivie, ecartee, contactee, question, nom, quand }) {
+    const l = [], ici = id => centrales.find(c => c.id === id), pris = new Set();
+    const r = rappels.find(x => ici(x.centrale));
+    if (r) { pris.add(r.centrale); l.push({ sorte: "Rappeler", id: r.centrale, vers: r.id, titre: r.id.startsWith("c_") ? nom(ici(r.centrale)) : r.qui || "Voisin sans nom", dit: quand(r), reste: rappels.length - 1 }); }
+    for (const c of centrales) { if (!suivie(c) || ecartee(c) || pris.has(c.id) || c.verdict === "non") continue; const q = question(c); if (!q) continue; pris.add(c.id); l.push({ sorte: "Demander", id: c.id, titre: nom(c), dit: q }); break; }
+    const n = centrales.find(c => c.verdict === "interessant" && !suivie(c) && !ecartee(c) && !contactee(c) && !pris.has(c.id));
+    if (n) l.push({ sorte: "Regarder", id: n.id, titre: nom(n), dit: "" });
+    return l;
+  }
+  const html = (l, { esc, detail }) => !l.length ? "" : `<div class="pan"><h3>À faire maintenant</h3><ul>${l.map(x => `<li><button class="rang" data-id="${esc(x.id)}"${x.vers ? ` data-vers="${esc(x.vers)}"` : ""}><span><span class="cap">${x.sorte}</span><strong><span>${esc(x.titre)}</span></strong><span class="cap">${esc(x.dit || detail(x.id))}${x.reste > 0 ? `. ${x.reste} autre${x.reste > 1 ? "s" : ""} à rappeler` : ""}</span></span></button></li>`).join("")}</ul></div>`;
+  return { choisir, html };
+})();
+if (typeof module !== "undefined") module.exports = AFaire;

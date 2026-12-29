@@ -41,6 +41,10 @@ _METIERS = {"paysage", "paysages", "energie", "energies", "service", "services",
             "elevage", "domaine", "immobilier", "distribution", "atelier", "ateliers", "system", "systems"}
 
 
+PROBABLE = "position probable"      # une preuve lue par Claude, à confirmer : donnees/reperes.csv
+TOIT_PRIS_M = 100
+
+
 def mots_utiles(nom: str, commune: str = "") -> list[str]:
     """Mots qui désignent le producteur dans « PARKING STVA AMBERIEU » ou « SAS DUPONT - 01150 »."""
     ignores = _GENERIQUES | set(normaliser(commune).split())
@@ -124,18 +128,22 @@ def _ou(valeur, defaut: float) -> float:
 
 
 def localiser(centrales: list[Centrale], candidats: dict[str, list[Etablissement]], toits: list[dict],
-              communes: dict, corrections: dict[str, tuple[float, float] | None]) -> None:
-    """Place chaque centrale : à la main, sinon par son nom, sinon sur un toit détecté, sinon à la commune."""
+              communes: dict, corrections: dict[str, tuple[float, float] | None], probables: dict[str, tuple[float, float]] = {}) -> None:
+    """Place chaque centrale : à la main, sinon à sa position probable, sinon par son nom, sinon sur un toit détecté, sinon à la commune."""
     restantes = []
     for c in centrales:
         if corrections.get(c.id):
             c.lat, c.lon = corrections[c.id]
             c.localisation = "placée à la main"
+        elif c.id in probables:
+            c.lat, c.lon = probables[c.id]
+            c.localisation = PROBABLE
         elif c.id not in corrections and (etab := _par_nom(c, candidats.get(c.id, []))):
             c.lat, c.lon, c.localisation = etab.lat, etab.lon, "nom retrouvé"
         else:
             restantes.append(c)
-    libres = list(range(len(toits)))
+    pris = [l93(c.lat, c.lon) for c in centrales if c.localisation == PROBABLE]
+    libres = [i for i, t in enumerate(toits) if all(math.dist(l93(t["lat"], t["lon"]), p) > TOIT_PRIS_M for p in pris)]
     while True:
         options = {c.id: [i for i in libres if _compatible(c, toits[i])] for c in restantes}
         seuls = [ids[0] for ids in options.values() if len(ids) == 1]

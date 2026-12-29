@@ -158,3 +158,16 @@ def test_nom_avec_la_commune():
     localisation.localiser([c], {"c1": [etab("INTERMARCHE"), etab("BOULANGERIE MARTIN", lat=45.9)]}, [],
                            COMMUNES, {})
     assert c.localisation == "nom retrouvé"
+
+
+def test_position_probable_avant_le_nom_et_le_toit():
+    a, b = centrale("a", nom="DUPONT ENERGIE"), centrale("b", kw=110.0)
+    localisation.localiser([a, b], {"a": [etab("DUPONT ENERGIE")]}, [toit(105)], COMMUNES, {"a": None}, {"a": (45.97, 5.3701)})
+    assert (a.localisation, a.lat, a.lon) == ("position probable", 45.97, 5.3701)
+    assert b.localisation == "à localiser"      # le toit où « a » est posée n'est plus libre
+
+
+def test_une_position_confirmee_passe_avant_la_probable():
+    c = centrale()
+    localisation.localiser([c], {}, [], COMMUNES, {"c1": (45.9, 5.3)}, {"c1": (45.97, 5.37)})
+    assert (c.localisation, c.lat) == ("placée à la main", 45.9)

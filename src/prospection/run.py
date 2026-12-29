@@ -17,7 +17,7 @@ from typing import Callable
 import numpy as np
 
 from . import (app, bilan, centrales, classement, config, consommateurs, courbes, entreprises, estimation, http, icpe,
-               localisation, noms, operations, perimetre, pistes, plancher, proprietaires, solaire)
+               indices, localisation, noms, operations, perimetre, pistes, plancher, proprietaires, solaire)
 from .calendrier import Calendrier
 from .centrales import Centrale
 from .classement import Ligne
@@ -172,6 +172,7 @@ def _rapport(lignes: list[Ligne], erreur: dict, notes: list[str], cfg: dict) -> 
           "- La puissance du registre est celle du raccordement : la puissance crête peut être plus élevée.",
           "- Pour une centrale en surplus, la forme du surplus est inconnue : le partage est sans doute surestimé.",
           "- Une centrale « à localiser » est placée au centre de sa commune et notée D.",
+          "- Une « position probable » vient d'indices (bail, nom, panneaux vus). Sa note ne dépasse pas C tant que Florent ne l'a pas confirmée.",
           "- Un site estimé peut déjà figurer dans une mesure restée sans nom : quelques doubles comptes sont possibles.",
           "- Hors de l'intercommunalité, seuls les consommateurs mesurés comptent, sans estimation."]
     return "\n".join(t) + "\n"
@@ -259,7 +260,7 @@ def _note_petits(estimes: list[Consommateur], etabs: list) -> str:
 def preparer(cfg: dict) -> None:
     s = _sources(cfg)
     corrections = localisation.lire_corrections(config.RACINE / "donnees" / "corrections.csv")
-    localisation.localiser(s["centrales"], s["candidats"], s["toits"], s["communes"], corrections)
+    localisation.localiser(s["centrales"], s["candidats"], s["toits"], s["communes"], corrections, {r["id_centrale"]: (r["lat"], r["lon"]) for r in indices.lire_reperes(config.RACINE / "donnees" / "reperes.csv")})
     mesures, ecartes = s["consos"]
     couverts = consommateurs.rapprocher(mesures, s["etabs"])
     couverts |= noms.appliquer(mesures, noms.lire(config.RACINE / "donnees" / "noms.csv"))

@@ -1,7 +1,7 @@
 /* Règles et calculs de l'app, sans écran : testés par tests/test_app.py. Aucun chiffre n'est calculé ailleurs. */
 const Calculs = (() => {
   const NOTES = "ABCD";
-  const placee = c => c.localisation !== "à localiser";
+  const placee = c => c.localisation !== "à localiser", probablePlace = c => c.localisation === "position probable";
   /* Tout ce qui n'est ni mesuré ni confirmé est estimé : dans le doute, l'app ne promet rien. */
   const production = c => ({ registre: "mesurée", "confirmée par toi": "confirmée par toi", "mesurée sur sa courbe": "mesurée sur sa courbe" })[c.origine_production] || "estimée", estimee = c => production(c) === "estimée";
   /* Un exploitant lu au cadastre n'est jamais sûr : le locataire d'un terrain, ou son propriétaire. */
@@ -101,6 +101,6 @@ const Calculs = (() => {
   /* Assez probable pour le dire dans la liste : loin devant les autres. */
   const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
 
-  return { possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, estimee, production, nom, titre, lieu, minus, casse, MOTS };
+  return { possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, production, nom, titre, lieu, minus, casse, MOTS };
 })();
 if (typeof module !== "undefined") module.exports = Calculs;

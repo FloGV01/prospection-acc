@@ -88,3 +88,16 @@ def test_une_panne_garde_la_correction_puis_l_envoie():
 def test_document_invalide_ignore(ident, doc):
     r = js(f"""const b = base({{ {json.dumps(ident)}: {doc}, [A.ligne.fait("b", "nom")]: {{ valeur: "Bon" }} }}), mac = appareil(); mac.d.brancher(b.db); await pause(); return mac.lu();""")
     assert r == {"faits": {"b": {"nom": "Bon"}}, "affinages": {}, "implantations": {}, "nouvelles": {}, "suivis": {}, "bp": {}, "projets": {}, "questions": {}}
+
+
+def test_visiteur_sans_droit_d_ecrire_garde_sur_son_appareil():
+    """La base répond « invalid_argument » à qui n'a pas le droit d'écrire, et lui paraît vide."""
+    r = js("""const b = base(), v = appareil(); b.db.doc = () => ({ get: async () => ({ exists: false, metadata: {} }), set: async () => { throw { code: "invalid_argument" }; } });
+              v.d.brancher(b.db); await pause(); const avant = v.d.bilan(); v.d.ecrire({ "a.b": {} }); await pause();
+              return [avant, v.d.bilan(), v.d.etat("a.b"), Object.keys(v.memoire["affinages-attente"])];""")
+    assert r == ["ok", "visiteur", "visiteur", ["a.b"]]
+
+
+def test_une_panne_reste_une_panne():
+    r = js("""const b = base(), v = appareil(); b.pannes = 9; v.d.brancher(b.db); await pause(); v.d.ecrire({ "a.b": {} }); await pause(40); return v.d.bilan();""")
+    assert r == "panne"
