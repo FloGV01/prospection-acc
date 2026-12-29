@@ -25,7 +25,7 @@ const PlanPdf = ((K, P, F, B, L) => {
 
     /* 1. Le coup d'œil */
     entete(); y = lignes(MARGE, 104, titre, LARGE, { taille: 20, gras: true }, 24);
-    y = lignes(MARGE, y - 2, v.exemple ? "Centrale, voisins et prix inventés. Ce document montre ce que contient un vrai dossier." : `${c.commune}, ${nb(c.kw)} kW. Vendre une partie de votre production à vos voisins, sur ${B.DUREE} ans.`, LARGE, { taille: 11, couleur: GRIS }, 14) + 6; trait(y); y += 22;
+    y = lignes(MARGE, y - 2, v.exemple ? "Centrale, voisins et prix inventés. Ce document montre ce que contient un vrai dossier." : `${c.commune}, ${nb(c.kw)} kW. Vendre une partie de votre production à vos voisins, sur ${B.DUREE} ans. Étude pour décider, pas un dossier de financement.`, LARGE, { taille: 11, couleur: GRIS }, 14) + 6; trait(y); y += 22;
     const [bas, milieu, haut] = e.gain_an, bloque = e.plancher !== null && e.plancher >= e.plafond, impossible = e.plancher === null || e.plancher > 1000;
     y = lignes(MARGE, y, impossible ? "Pas de prix possible avec ces valeurs." : bloque ? "Aucun prix ne convient à la fois à vous et à vos voisins." : `Avec ${n} voisin${n > 1 ? "s" : ""}, votre centrale ${milieu >= 0 ? "gagne" : "perd"} environ ${abs(milieu)}${milieu >= 0 ? " de plus" : ""} par an, en moyenne sur ${B.DUREE} ans.`, LARGE, { taille: 13, gras: true }, 17);
     const partis = e.voisins.filter(w => w.part).map(w => w.part);

@@ -415,7 +415,7 @@ const sansVide = o => Object.fromEntries(Object.entries(o).filter(([, x]) => x !
 const ajoute = (v, champs) => ({ [A.ligne.ajout(c.id, v.cle)]: { valeur: sansVide({ nom: v.nom, kwh_an: v.kwh_an, naf2: v.naf2, etat: app.leProjet(c) ? "recruter" : v.etat, ...app.commun(c)?.ajoutes[v.cle], ...champs }) } });
 /* « qui » : de quoi le nommer si une mise à jour des données le fait disparaître. */
 const fait = (v, champ, valeur) => v.ajoute ? ajoute(v, { [champ]: valeur }) : { [A.ligne.fait(v.cle, champ)]: { valeur, qui: sur(v) } };
-const dire = (zone, texte) => { zone.closest("form,.dans,.edit,.pan").querySelector(".err").textContent = texte; zone.setAttribute("aria-invalid", !!texte); };
+const dire = (zone, texte) => { zone.closest("form,.dans,.edit,.bp-reglages,.pan").querySelector(".err").textContent = texte; zone.setAttribute("aria-invalid", !!texte); };
 const NOMBRE = "Écris un nombre de MWh par an, par exemple 1 250,5. Maximum : 50 000.";
 const TARIF = `Écris un prix en €/MWh, de ${A.PRIX_MIN} à ${A.PRIX.vente}. 0,115 € le kWh s'écrit 115.`;
 /* Une fois enregistré, le texte tapé n'est plus « en cours » : le prochain dessin peut le remplacer. */

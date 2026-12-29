@@ -139,3 +139,24 @@ def test_le_bouton_pdf_suit_l_etude():
     assert "Les curseurs n'y comptent pas" in h      # toujours dit : bouger un curseur ne redessine pas cette phrase
     assert "bpPdf" not in js("return P.html(vue());") and "bpPdf" not in js("return P.html(vue({ pdf: true, etude: null, manque: [{ qui: 'Le producteur', cle: 'fin', texte: 'x' }] }));")
     assert "bpPdf" in js("return P.html(vue({ pdf: true, exemple: true }));")
+
+
+MANQUE = "etude: null, manque: [{ qui: 'Le producteur', cle: 'fin', texte: 'La fin de son contrat' }]"
+
+
+@pytest.mark.parametrize("plus", ["", MANQUE, "exemple: true"])
+def test_les_reglages_se_modifient_toujours(plus):
+    """Avec ou sans étude, sans passer par « Tout voir » ni par l'exemple."""
+    ferme, ouvert = (js(f"return P.html(vue({{ {plus}{', ' if plus else ''}ouverts: {o} }}));") for o in ("[]", "['Frais', 'Finance']"))
+    assert ferme.count("Réglages du calcul") == 1 and 'data-v="Frais"' in ferme and 'data-bp="montage"' not in ferme
+    assert 'data-bp="montage"' in ouvert and 'data-bp="impot"' in ouvert
+
+
+def test_un_voisin_du_calcul_ouvre_sa_fiche():
+    e = "entrees: { ...B.exemple(), debut: '2027-06' }, ouverts: ['tout']"
+    assert js(f"return P.html(vue({{ {e} }}));").count('data-fiche="bpVoisin"') == 12
+    assert 'data-fiche="bpVoisin"' not in js("return P.html(vue({ exemple: true, ouverts: ['tout'] }));")
+
+
+def test_l_etude_ne_se_fait_pas_passer_pour_un_dossier_de_banque():
+    assert "pas un dossier de banque" in js("return P.html(vue());") and "pas un dossier de banque" not in js(f"return P.html(vue({{ {MANQUE} }}));")
