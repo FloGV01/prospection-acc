@@ -49,6 +49,18 @@ const Moteur = (Cb => brut => {
     return cases;
   }
 
+  /* Mois par mois : ce que ce voisin consomme, et sa part du solaire quand tous partagent. */
+  function mois(centrale, voisins, voisin) {
+    const { quand: Q, utile } = soleil(lieu(centrale)), i = lieu(centrale), somme = new Float64Array(utile.length), u = chargeUtile(voisin.forme, i), entier = charge(voisin.forme), besoin = Array(12).fill(0), solaire = Array(12).fill(0);
+    for (const [f, kwh] of parForme(voisins)) { const x = chargeUtile(f, i); for (let t = 0; t < somme.length; t++) somme[t] += x[t] * kwh; }
+    for (let t = 0; t < n; t++) besoin[Math.floor(idx[t] / 288)] += entier[t] * voisin.kwh_an;
+    for (let t = 0; t < Q.length; t++) if (somme[t] > 0) solaire[Math.floor(idx[Q[t]] / 288)] += u[t] * voisin.kwh_an * Math.min(1, utile[t] * centrale.kwh_an / somme[t]);
+    return { besoin, solaire };
+  }
+
+  /* Un jour de semaine moyen sur l'année, le plus haut quart d'heure à 1. */
+  const jourType = f => garde("j" + f, () => { const u = charge(f), s = Array(96).fill(0); for (let t = 0; t < n; t++) if (idx[t] % 288 < 96) s[idx[t] % 96] += u[t]; const m = Math.max(...s) || 1; return s.map(v => v / m); });
+
   /* Qui recruter : à chaque rang, celui qui ajoute le plus à ceux d'avant. Les accords déjà obtenus passent en tête.
      L'ajout d'un voisin ne fait que baisser quand la liste grandit : sa dernière valeur connue est un plafond, et on ne
      recalcule que le premier de la file. */
@@ -128,6 +140,6 @@ const Moteur = (Cb => brut => {
     return ({ INDUSTRIE: "I", AGRICULTURE: "G" }[secteur] || "T") + ":" + brut.plages[brut.bornes_kva.filter(b => kva > b).length];
   }
 
-  return { partage, quand, ordre, repartition, repartir, journee, forme, ajouter, poser, annee: brut.annee };
+  return { partage, quand, mois, jourType, ordre, repartition, repartir, journee, forme, ajouter, poser, annee: brut.annee };
 })(typeof module !== "undefined" ? require("./courbe.js") : Courbe);
 if (typeof module !== "undefined") module.exports = Moteur;
