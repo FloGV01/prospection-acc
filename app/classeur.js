@@ -18,19 +18,20 @@ const Classeur = ((K, J, S) => {
     const g = J.ranger(projets), rangs = l => `<ul>${l.map(p => rang(p, infos(p.id))).join("")}</ul>`, n = g.archives.length;
     /* Sans la base, une liste vide ne veut pas dire « aucun projet ». */
     const coupe = etat === "copie" || etat === "panne"; if (!g.etapes.length && !n && etat === "attente") return '<div class="vide" role="status"><b>Chargement de tes projets…</b></div>'; if (!g.etapes.length && !n && coupe) return '<div class="vide" role="status"><b>Projets injoignables</b>Vérifie ta connexion, puis reviens sur la page.</div>';
-    if (!g.etapes.length && !n) return `<div class="vide"><b>Aucun projet enregistré</b>Ouvre une centrale, règle-la, puis touche « Enregistrer comme projet ».</div>`;
-    return `${coupe ? '<p class="cap" role="status">Enregistrements injoignables : cette liste est peut-être ancienne.</p>' : ""}${g.etapes.map(e => `<div class="pan"><h3>${e.nom} <span class="cap nb">${nb(e.projets.length)}</span></h3>${rangs(e.projets)}</div>`).join("")}${n ? `<div class="pan"><button class="lien" data-act="projets-archives" data-f="projets-archives" aria-expanded="${archives}">${pluriel(n, "projet archivé", "projets archivés")}</button>${archives ? rangs(g.archives) : ""}</div>` : ""}`;
+    const seul = etat === "navigateur" || etat === "volatil" ? '<div class="avis" role="status"><div>Enregistré sur cet appareil seulement. Connecte-toi à Claude pour retrouver tes projets partout.</div></div>' : "";
+    if (!g.etapes.length && !n) return `${seul}<div class="vide"><b>Aucun projet enregistré</b>Ouvre une centrale, puis touche « Enregistrer ».</div>`;
+    return `${seul}${coupe ? '<p class="cap" role="status">Enregistrements injoignables : cette liste est peut-être ancienne.</p>' : ""}${g.etapes.map(e => `<div class="pan"><h3>${e.nom} <span class="cap nb">${nb(e.projets.length)}</span></h3>${rangs(e.projets)}</div>`).join("")}${n ? `<div class="pan"><button class="lien" data-act="projets-archives" data-f="projets-archives" aria-expanded="${archives}">${pluriel(n, "projet archivé", "projets archivés")}</button>${archives ? rangs(g.archives) : ""}</div>` : ""}`;
   }
 
   /* L'en-tête de la fiche : sur quoi on travaille. l : les projets de cette centrale. */
   function ligne(l, ouvert) {
     const b = (quoi, t) => `<button class="lien" data-fiche="${quoi}" data-f="${quoi}">${t}</button>`;
-    return `${l.length ? `<label><span class="sr">Projet ouvert</span><span class="saisie"><select data-projets="choisir" data-f="projet-choix">${options([["", "Version de travail"], ...l.map(p => [p.id, p.nom + (p.archive ? " (archivé)" : "")])], ouvert || "")}</select></span></label>` : ""}${ouvert ? b("projetGerer", "Gérer") : b("projetNeuf", "Enregistrer comme projet")}`;
+    return `${l.length ? `<label><span class="sr">Projet ouvert</span><span class="saisie"><select data-projets="choisir" data-f="projet-choix">${options([["", "Version de travail"], ...l.map(p => [p.id, p.nom + (p.archive ? " (archivé)" : "")])], ouvert || "")}</select></span></label>` : ""}${ouvert ? b("projetGerer", "Gérer") : '<button class="pilule" data-fiche="projetNeuf" data-f="projetNeuf" aria-label="Enregistrer comme projet"><svg class="i" style="width:15px"><use href="#signet"/></svg>Enregistrer</button>'}`;
   }
   /* « Optimiser ma boucle ». o.etat : propose, attente, inconnu, rien, mieux, pris. Rien ne change sans un clic sur « Prendre ce cercle ». */
   function optimiser(o) {
     const b = (quoi, t, classe = "pilule") => `<button class="${classe}" type="button" data-fiche="${quoi}" data-f="${quoi}">${t}</button>`, dit = t => `<p class="cap" role="status">${t}</p>`;
-    if (o.etat === "propose") return `${o.perdu ? dit("Ton cercle déplacé ne compte plus : la centrale a bougé depuis.") : ""}<p class="gestes">${b("optimiser", "Optimiser ma boucle")}<span class="cap">Cherche un cercle qui rapporte plus au producteur.</span></p>`;
+    if (o.etat === "propose") return `${o.perdu ? dit("Ton cercle déplacé ne compte plus : la centrale a bougé depuis.") : ""}<p class="gestes">${b("optimiser", "Optimiser ma boucle")}<span class="cap">Cherche un cercle qui rapporte plus.</span></p>`;
     if (o.etat === "attente") return dit("Recherche du meilleur cercle…");
     if (o.etat === "inconnu") return dit("Impossible de comparer : il faut le prix de vente du producteur.");
     if (o.etat === "rien") return dit(`Aucun autre cercle ne rapporte au moins ${nb(o.min)} € de plus par an.`);
@@ -44,7 +45,7 @@ const Classeur = ((K, J, S) => {
   /* p : { neuf, nom, etape, note, archive, erreur }. */
   function saisie(p) {
     const b = (quoi, t) => `<button class="pilule" type="button" data-fiche="${quoi}" data-f="${quoi}">${t}</button>`;
-    return `<form class="pan" id="projet-f"><h3>${p.neuf ? "Nouveau projet" : "Ce projet"}</h3>${p.neuf ? '<p class="cap">Garde tes voisins écartés, tes prix et tes réglages. Les accords et les vraies valeurs restent communs à tous les projets.</p>' : ""}
+    return `<form class="pan" id="projet-f"><h3>${p.neuf ? "Nouveau projet" : "Ce projet"}</h3>${p.neuf ? '<p class="cap">Garde tes voisins écartés, tes prix et tes réglages. Les accords et les vraies valeurs valent pour tous les projets.</p>' : ""}
 <div class="champs"><label>Nom<span class="saisie"><input name="nom" maxlength="${J.NOM_MAX}" autocomplete="off" data-f="projet-nom" value="${esc(p.nom)}"${p.erreur ? ' aria-invalid="true"' : ""}></span></label><label>Étape<span class="saisie"><select name="etape" data-f="projet-etape">${options(Object.entries(J.ETAPES), p.etape)}</select></span></label>
 <label class="large">Note<textarea name="note" rows="3" maxlength="${J.NOTE_MAX}" data-f="projet-note">${esc(p.note)}</textarea></label></div><p class="err" role="alert">${esc(p.erreur || "")}</p>
 <div class="gestes"><button class="pilule pleine" type="submit" data-f="projet-ok">Enregistrer</button>${b("projetFermer", p.neuf ? "Annuler" : "Fermer")}${p.neuf ? "" : b("projetDupliquer", "Dupliquer") + b("projetArchiver", p.archive ? "Sortir des archives" : "Archiver") + b("projetSupprimer", "Supprimer")}</div></form>`;

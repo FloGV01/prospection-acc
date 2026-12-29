@@ -20,7 +20,7 @@ const LEGENDE = '<p class="leg"><span><i class="pt bleu"></i>Voisins partagés</
 /* Cinq voisins, et les centrales qui en gagnent un, puis les meilleures : au-delà, le schéma ne se lit plus. */
 function disputes(z) {
   const d = z.disputes.slice(0, 5), rang = new Map(z.lignes.map((l, i) => [l.id, i])), gardees = new Set([...new Set([...d.map(x => x.a).filter(Boolean), ...z.lignes.map(l => l.id).filter(id => d.some(x => x.centrales.includes(id)))])].slice(0, 6));
-  return Schemas.liens(d.map(x => ({ nom: x.voisin.mention_nom === "inconnue" ? Calculs.minus(x.voisin.adresse || "Adresse inconnue") : x.voisin.nom, kwh: x.voisin.kwh_an, origine: x.voisin.source, a: x.a, centrales: x.centrales.filter(id => gardees.has(id)).sort((a, b) => rang.get(a) - rang.get(b)).map(id => ({ id, nom: app.nomDe(id) })) })));
+  return Schemas.liens(d.map(x => ({ nom: x.voisin.mention_nom === "inconnue" ? Calculs.minus(x.voisin.adresse || "Adresse inconnue") : Calculs.casse(x.voisin.nom), kwh: x.voisin.kwh_an, origine: x.voisin.source, a: x.a, centrales: x.centrales.filter(id => gardees.has(id)).sort((a, b) => rang.get(a) - rang.get(b)).map(id => ({ id, nom: app.nomDe(id) })) })));
 }
 function dessiner() {
   const el = $("#zone"); el.hidden = !ouverte || app.cherche(); if (!ouverte) return; const z = dernier?.z;
@@ -29,11 +29,11 @@ function dessiner() {
   remplacer(el, `<div class="pan"><h3 class="lib">Énergie partageable dans la zone</h3><div class="grand nb">${nb(z.total_kwh / 1000)} <small>MWh par an</small></div><p class="cap">Sans complément de rémunération au-dessus de 500 kW, sauf si tu l'as noté gardé.</p>
 <div class="g-piste gros" title="Somme des centrales une par une : ${mwh(z.somme_kwh)}"><i class="pale" style="width:100%"></i><i style="width:${z.somme_kwh ? z.total_kwh / z.somme_kwh * 100 : 0}%"></i></div>
 <p class="leg"><span><i class="pt bleu"></i>Vraiment partageable</span><span><i class="pt pale"></i>Compté en double : <b class="nb">${mwh(z.somme_kwh - z.total_kwh)}</b></span></p>
-${vieux ? '<p class="cap" role="status">Nouveau calcul en cours…</p>' : `<div class="trois"><div><b class="nb">${nb(z.disputes.length)}</b><span class="cap">voisins disputés, sur ${nb(z.voisins)}</span></div><div><b class="nb">${nb(z.libres.nombre)}</b><span class="cap">voisins sans place, centrales voisines pleines</span></div><div><b class="nb">${nb(z.localiser.nombre)}</b><span class="cap">centrales à localiser, hors calcul</span></div></div>`}</div>
+${vieux ? '<p class="cap" role="status">Nouveau calcul en cours…</p>' : `<div class="trois"><div><b class="nb">${nb(z.disputes.length)}</b><span class="cap">voisins disputés, sur ${nb(z.voisins)}</span></div><div><b class="nb">${nb(z.libres.nombre)}</b><span class="cap">voisins sans place : centrales pleines</span></div><div><b class="nb">${nb(z.localiser.nombre)}</b><span class="cap">centrales à localiser, hors calcul</span></div></div>`}</div>
 ${app.centrales.some(c => c.perimetre) ? `<div class="avis"><div>À 10 ou 20 km, sur dérogation : ${app.centrales.filter(c => c.perimetre).map(c => esc(app.nomDe(c.id))).join(", ")}. Les autres centrales sont comptées à 2 km.</div></div>` : ""}
 ${z.doubles.length ? `<div class="avis"><div>${z.doubles.map(d => `${esc(d.voisin.nom || Calculs.minus(d.voisin.adresse || "Un voisin"))} a dit oui à ${d.centrales.map(app.nomDe).map(esc).join(" et ")} : il doit choisir.`).join("<br>")}</div></div>` : ""}
 <div class="pan" aria-live="polite">${claude()}</div>
-<div class="pan"><h3>Les meilleures centrales</h3>${LEGENDE}${Schemas.barres(bonnes.map(l => barre(l))) || '<p class="cap">Aucune centrale intéressante à ces prix.</p>'}<p class="cap">Résultats calculés par l'app. En euros : gain du producteur par an, sans complément de rémunération au-dessus de 500 kW, sauf si tu l'as noté gardé. À confirmer.</p></div>
+<div class="pan"><h3>Les meilleures centrales</h3>${LEGENDE}${Schemas.barres(bonnes.map(l => barre(l))) || '<p class="cap">Aucune centrale intéressante à ces prix.</p>'}<p class="cap">En euros : gain du producteur par an, estimé, à confirmer.</p></div>
 ${schema ? `<div class="pan"><h3>Qui se dispute qui</h3><p class="leg"><span><i class="trait pris"></i>Compté ici</span><span><i class="trait"></i>Aussi à portée</span></p>${schema}</div>` : ""}`);
 }
 /* Claude choisit les centrales, l'app dessine leurs vrais chiffres. */
@@ -42,7 +42,7 @@ const enCours = () => [...analyses.values()].find(a => a.arret);      // une cor
 function claude() {
   if (!app.sample) return '<h3>Analyse par Claude</h3><p class="cap">Disponible dans la page publiée sur claude.ai.</p>';
   const a = analyses.get(app.dialogue.version()) || enCours(), { retires, bloc } = app.dialogue, bouton = (act, t) => `<button class="pilule" data-act="${act}" data-f="${act}">${t}</button>`;
-  return "<h3>Analyse par Claude</h3>" + (!a ? `<p class="cap">Par quelles centrales commencer, quels voisins sont disputés, ce qui manque. Chaque analyse compte dans ton forfait Claude.</p>${bouton("analyser-zone", "Analyser la zone")}`
+  return "<h3>Analyse par Claude</h3>" + (!a ? `<p class="cap">Par où commencer et ce qui manque. Compte dans ton forfait Claude.</p>${bouton("analyser-zone", "Analyser la zone")}`
     : a.arret ? `<p role="status">Claude lit toute la zone…</p>${bouton("arreter-zone", "Arrêter")}`
     : a.erreur ? `<p role="status">${a.erreur}</p>${a.ferme ? "" : bouton("analyser-zone", "Réessayer")}`
     : `<p class="resume">${esc(a.resume || "Résumé retiré : chiffre non calculé par l'app.")}</p>${choisies(a.centrales)}${a.ordre.length ? `<h4>Dans l'ordre</h4><ol class="etapes">${a.ordre.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}<div class="deux-points">${points("Voisins disputés", a.disputes)}${points("Il manque", a.manques, "coches")}</div><p class="cap">Texte de Claude, à relire. Graphiques de l'app.${retires(a.retires)}</p>`) + bloc("zone", "Une question sur la zone");

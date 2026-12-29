@@ -364,13 +364,13 @@ EXPLOITANT = {"nom": "SOLEIL 1", "role": "locataire", "mere": "GRAND GROUPE", "p
 
 def test_un_exploitant_probable_remplace_sans_nom_et_se_dit_probable():
     c = {"nom": "", "kw": 2405, "exploitant": EXPLOITANT}
-    assert js("[K.titre(v.c), K.nom(v.c)]", c=c) == ["SOLEIL 1 (probable)"] * 2
+    assert js("[K.titre(v.c), K.nom(v.c)]", c=c) == ["Soleil 1 (probable)"] * 2
     assert js("K.titre(v.c)", c=c | {"proprietaire": "GSE"}) == "GSE" and js("K.titre(v.c)", c=c | {"nom": "Toit A"}) == "Toit A"
 
 
 def test_un_exploitant_probable_reste_a_verifier():
     c = centrale(nom="", exploitant=EXPLOITANT)
-    assert js("K.prochaineAction(v.c, { verdict: 'oui', nombre: 3, euros: { prod: [1, 2, 3] } })", c=c) == "Vérifier que SOLEIL 1 exploite bien la centrale."
+    assert js("K.prochaineAction(v.c, { verdict: 'oui', nombre: 3, euros: { prod: [1, 2, 3] } })", c=c) == "Vérifier que Soleil 1 exploite bien la centrale."
 
 
 def test_les_exploitants_ne_concernent_que_les_centrales_placees_et_sans_nom(monkeypatch):
@@ -397,3 +397,18 @@ def test_les_terrains_loues_sont_des_pistes_de_position(monkeypatch):
 def test_un_nom_trouve_montre_sa_preuve():
     assert js("K.possibles({ nom: 'Bell', mention_nom: 'probable', preuve: 'seule usine du lieu-dit' })") == [["Bell", "seule usine du lieu-dit"]]
     assert js("K.possibles({ nom: 'X', mention_nom: 'probable' })") == [["X", "registre"]]
+
+
+@pytest.mark.parametrize("brut, lisible", [
+    ("CENTRALES PHOTOVOLTAIQUES PS 5", "Centrales Photovoltaiques PS 5"), ("PARKING STVA AMBRONAY", "Parking STVA Ambronay"),
+    ("EDF CNPE BUGEY - RTE", "EDF CNPE Bugey - RTE"), ("COMPAGNIE NATIONALE DU RHONE", "Compagnie Nationale du Rhone"),
+    ("SPV_CBN_ST VULBAS", "SPV_CBN_ST Vulbas"), ("GEFCO Blyes Parking 1 - 5107500", "Gefco Blyes Parking 1 - 5107500"),
+    ("CRE4-1795", "CRE4-1795"), ("Sonepar (Sonelog)", "Sonepar (Sonelog)"), ("SYNDICAT DE LA PLAINE DE L'AIN (SYMPA)", "Syndicat de la Plaine de l'Ain (SYMPA)"),
+    ("DEPOUM01", "DEPOUM01"), ("LA FINE BOUCHE", "La Fine Bouche"), ("", "")])
+def test_un_nom_tout_en_capitales_devient_lisible(brut, lisible):
+    """Les sigles et les références restent tels quels ; le nom enregistré ne change pas."""
+    assert js("K.casse(v.n)", n=brut) == lisible
+
+
+def test_le_titre_d_une_centrale_est_lisible():
+    assert js("[K.titre(v.c), K.nom(v.c)]", c={"nom": "PARKING STVA AMBRONAY"}) == ["Parking STVA Ambronay"] * 2

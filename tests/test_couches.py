@@ -18,7 +18,7 @@ def js(corps):
 
 def test_au_depart_les_futures_centrales_sont_masquees():
     vues = js("const c = neuf(); return Object.fromEntries(c.liste().map(x => [x.nom, c.visible(x.nom)]));")
-    assert vues == {"photo": False, "centrales": True, "localiser": True, "voisins": True, "cercle": True,
+    assert vues == {"photo": True, "centrales": True, "localiser": True, "voisins": True, "cercle": True,
                     "indice": False, "cadre": False, "friche": False, "parking": False, "immeuble": False, "borne": False}
 
 
@@ -28,9 +28,9 @@ def test_couches_retenues():
 
 
 def test_memoire_abimee_ignoree():
-    assert js("memoire.couches = JSON.stringify({ vues: { friche: 'oui', inconnue: true, cadre: true }, opacite: 'x' }); const c = neuf();"
+    assert js("memoire['couches-2'] = JSON.stringify({ vues: { friche: 'oui', inconnue: true, cadre: true }, opacite: 'x' }); const c = neuf();"
               "return [c.visible('friche'), c.visible('cadre'), c.visible('inconnue'), c.opacite()];") == [False, True, False, 1]
-    assert js("memoire.couches = '[]'; return neuf().visible('centrales');") is True
+    assert js("memoire['couches-2'] = '[]'; return neuf().visible('centrales');") is True
 
 
 def test_opacite_bornee():
@@ -70,3 +70,32 @@ def test_un_nom_prend_la_premiere_place_libre():
     assert js(f"return Couches.poser(0, 0, 30, {pris});") == [0, -19]
     assert js("return Couches.poser(0, 0, 30, []);") == [0, 19]
     assert js("return Couches.poser(0, 0, 30, [[-500, -500, 500, 500]]);") is None
+
+
+def test_la_photo_apparait_en_zoomant():
+    """De loin, le plan ; de près, la photo. Entre les deux, un fondu."""
+    assert js("return [12, 45, 77.5, 110, 400].map(Couches.fondu);") == [0, 0, 0.5, 1, 1]
+
+
+def test_le_cercle_remplit_l_ecran():
+    """2 km de large sur un écran de 500 points : le cercle en prend 4 cinquièmes."""
+    assert js("return [Couches.echelle(1, 500, 700), Couches.echelle(5, 500, 700), Couches.echelle(1, 375, 240)];") == [200, 40, 96]
+
+
+def test_les_voisins_au_meme_endroit_font_un_seul_point():
+    """Dix entreprises placées au milieu de la même rue ne s'empilent plus en taches grises."""
+    r = js("return Couches.grouper([{ cle: 'a', x: 1, y: 1, kwh_an: 5 }, { cle: 'b', x: 1.004, y: 1, kwh_an: 9 }, { cle: 'c', x: 2, y: 1, kwh_an: 3 }, { cle: 'sans' }], 200)"
+           ".map(g => [g.cle, g.nombre, g.x]);")
+    assert r == [["b", 2, 1.004], ["c", 1, 2]]
+
+
+def test_un_groupe_ne_change_pas_l_ordre_recu():
+    assert js("const l = [{ cle: 'a', x: 1, y: 1, kwh_an: 1 }, { cle: 'b', x: 1, y: 1, kwh_an: 2 }]; Couches.grouper(l, 10); return l.map(v => v.cle);") == ["a", "b"]
+
+
+def test_photo_visible_au_depart():
+    assert js("return neuf().visible('photo');") is True
+
+
+def test_les_anciens_choix_sont_repris_sauf_la_photo():
+    assert js("memoire.couches = JSON.stringify({ vues: { friche: true, photo: false }, opacite: .5 }); const c = neuf(); return [c.visible('friche'), c.visible('photo'), c.opacite()];") == [True, True, 0.5]

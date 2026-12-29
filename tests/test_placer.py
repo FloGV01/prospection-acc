@@ -134,7 +134,7 @@ def test_ajouter_hors_zone_refuse_et_voisine_avertit():
     la = [C | {"nom": "DEJA LA", "x": 0.1, "y": 0.1, "localisation": "toit"}, C | {"nom": "PERDUE", "x": 0.1, "y": 0.1}]
     r = js(AJOUT + "a.noter('nom', 'T'); a.noter('kw', '40'); a.poser(50, 50); const l = [a.avis(), a.confirmer()]; a.poser(0.2, 0.1); l.push(a.avis(), !!a.confirmer().id); a.poser(3, 0); l.push(a.avis()); return l;", x2=X2, la=la)
     assert r[0]["bloque"] is True and r[1]["champ"] == "lieu"
-    assert r[2]["bloque"] is False and "DEJA LA" in r[2]["texte"] and "PERDUE" not in r[2]["texte"].split("300 m")[1].split(".")[0] and r[3] is True and r[4] is None
+    assert r[2]["bloque"] is False and "DEJA la" in r[2]["texte"] and "PERDUE" not in r[2]["texte"].split("300 m")[1].split(".")[0] and r[3] is True and r[4] is None
 
 
 def test_formulaire_garde_le_texte_et_l_echappe():
@@ -150,4 +150,4 @@ def test_ajouter_previent_si_la_commune_a_des_centrales_a_placer():
     """Elle est peut-être déjà au registre, sans position : la placer évite de la compter deux fois."""
     la = [C | {"id": f"C{i}", "nom": f"PERDUE {i}", "kw": 100 * i} for i in range(1, 6)] + [C | {"nom": "AILLEURS", "commune": "Lagnieu"}, C | {"nom": "SUE", "localisation": "toit", "x": 5, "y": 5}]
     r = js(AJOUT + "a.poser(0.2, 0.1); return a.avis();", x2=X2, la=la)
-    assert r["bloque"] is False and "5 centrales" in r["texte"] and "PERDUE 5, PERDUE 4, PERDUE 3" in r["texte"] and "PERDUE 1" not in r["texte"] and "AILLEURS" not in r["texte"] and "SUE" not in r["texte"]
+    assert r["bloque"] is False and "5 centrales" in r["texte"] and "Perdue 5, Perdue 4, Perdue 3" in r["texte"] and "PERDUE 1" not in r["texte"] and "AILLEURS" not in r["texte"] and "SUE" not in r["texte"]

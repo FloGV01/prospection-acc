@@ -261,7 +261,7 @@ def test_lire_nombre_accepte_zero_pour_des_frais():
 
 
 @pytest.mark.parametrize("euros, rangs, mots", [
-    ([-1, 5000, 9000], 2, ["gagnerait environ 5\u202f000 €", "à confirmer"]), ([-9000, -100, 4000], 2, ["À creuser", "prix"]),
+    ([-1, 5000, 9000], 2, ["gagnerait environ 5\u202f000 €", "avec ces voisins"]), ([-9000, -100, 4000], 2, ["À creuser", "prix"]),
     ([-9000, -5000, -10], 2, ["Pas intéressant"]), ([-5000, -3000, -2000], 0, ["Aucun voisin retenu"])])
 def test_phrase_de_verdict(euros, rangs, mots):
     r = js("return A.phrase({ euros: { prod: v.e }, verdict: require(v.f).juger([{ euros: { prod: v.e } }]), rangs: Array(v.n).fill({}) });", f=str(APP / "prix.js"), e=euros, n=rangs)
@@ -498,7 +498,7 @@ def test_pas_interessant_ne_dit_pas_jamais(brut):
     """Un voisin qui signe aujourd'hui paie bien plus : le verdict ne vaut qu'aux prix estimés."""
     e = etat(brut, affinage={"prix": {"vente": 100}})
     p = js("return [A.phrase(v.e), K.prochaineAction(v.c, v.e)];", e=e, c=CENTRALE | {"localisation": "placée", "acc": "oui"})
-    assert e["verdict"] == "non" and "aux prix estimés" in p[0] and "aux prix estimés" in p[1] and not any("même au mieux" in t for t in p)
+    assert e["verdict"] == "non" and "aux prix estimés" in p[0] and "pour l'instant" in p[1] and not any("même au mieux" in t for t in p)
 
 
 # Défauts trouvés à la relecture du contrat probable (26/12/2026)

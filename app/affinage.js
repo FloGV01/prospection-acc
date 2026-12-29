@@ -228,9 +228,9 @@ const Affinage = ((K, P, F, T, Cb, J) => {
     if (v === "creuser" && garde?.[1] > 0) return "À creuser : le producteur n'y gagne que s'il garde son complément de rémunération.";
     if (!rangs.length && hors.some(h => h.etat === "prix") && hors.every(h => h.etat !== "prix" || h.perdant)) return "Pas intéressant : les frais de gestion mangeraient le gain de chaque voisin.";
     if (!rangs.length) return hors.some(h => h.etat === "prix") ? prix_donnes.acc !== undefined ? "Pas intéressant : à ton prix commun, aucun voisin n'y gagnerait assez." : "Pas intéressant : le contrat du producteur paie trop bien, aucun voisin n'y gagnerait assez." : "Aucun voisin retenu : il n'y a rien à partager.";
-    return v === "interessant" ? `Intéressant : le producteur gagnerait environ ${K.euro(prod[1]).replace("+", "")} par an avec ces voisins, à confirmer.`
+    return v === "interessant" ? `Intéressant : le producteur gagnerait environ ${K.euro(prod[1]).replace("+", "")} par an avec ces voisins.`
       : v === "creuser" ? "À creuser : le producteur n'y gagne que si son prix de vente actuel est plus bas que prévu."
-      : "Pas intéressant aux prix estimés : le producteur n'y gagne rien. Des voisins au contrat récent, plus cher, peuvent tout changer.";
+      : "Pas intéressant : aux prix estimés, le producteur n'y gagne rien.";
   }
 
   /* seuil : nombre de voisins pour atteindre 80 % du potentiel. Un petit voisin reste visible s'il aide à l'atteindre ou si Florent y a touché. */

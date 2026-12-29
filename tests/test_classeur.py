@@ -150,3 +150,9 @@ def test_la_liste_propose_d_annuler():
 def test_la_saisie_permet_de_supprimer():
     p = {"nom": "A", "etape": "idee", "note": ""}
     assert "projetSupprimer" in js("C.saisie(v.p)", p=p) and "projetSupprimer" not in js("C.saisie(v.p)", p=p | {"neuf": True})
+
+
+def test_sans_connexion_la_liste_dit_que_rien_ne_part_en_ligne():
+    """Page ouverte sans être connecté à Claude : les projets restent sur l'appareil, et cela se voit dès l'accueil."""
+    for projets in ({}, {"p1": PROJET}):
+        assert "sur cet appareil seulement" in texte(liste(projets, {}, etat="navigateur")) and "Connecte-toi" not in liste(projets, {}, etat="ok")

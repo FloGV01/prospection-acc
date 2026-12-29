@@ -12,7 +12,7 @@ function appel(x) {
 }
 function utile(d) {
   const v = d.voisin, s = Suivi.lire(app.suivis["v_" + d.cle]), piste = Calculs.peutEtre(v);
-  return `<li><button class="rang" data-id="${esc(d.centrales[0])}" data-vers="v_${esc(d.cle)}"><span><strong><span>${esc(v.mention_nom === "inconnue" ? minus(v.adresse || "Adresse inconnue") : v.nom)}</span></strong>${piste ? `<span class="cap">Peut-être ${esc(piste)}</span>` : ""}<span class="cap">${esc(d.centrales.map(app.nomDe).join(" ; "))}</span>${s ? `<span class="cap">${esc(Suivi.court(s, auj()))}</span>` : ""}</span><span class="nb"><b>${nb(d.centrales.length)} centrales</b><span class="cap">${nb(v.kwh_an / 1000)} MWh, ${esc(v.source || "")}</span></span></button></li>`;
+  return `<li><button class="rang" data-id="${esc(d.centrales[0])}" data-vers="v_${esc(d.cle)}"><span><strong><span>${esc(v.mention_nom === "inconnue" ? minus(v.adresse || "Adresse inconnue") : Calculs.casse(v.nom))}</span></strong>${piste ? `<span class="cap">Peut-être ${esc(piste)}</span>` : ""}<span class="cap">${nb(d.centrales.length)} centrales, dont ${esc(app.nomDe(d.centrales[0]))}</span>${s ? `<span class="cap">${esc(Suivi.court(s, auj()))}</span>` : ""}</span><span class="nb"><b>${nb(v.kwh_an / 1000)} MWh</b><span class="cap">${esc(v.source || "")}</span></span></button></li>`;
 }
 function dessiner() {
   const el = $("#agenda"); el.hidden = !ouverte || app.cherche(); if (!ouverte) return;
@@ -21,7 +21,7 @@ function dessiner() {
   const partages = !z ? `<p class="cap" role="status">${app.panne || panne ? "Calcul indisponible : recharge la page." : "Calcul en cours…"}</p>`
     : !l.length ? '<p class="cap">Aucun voisin partagé aux prix actuels.</p>'
     : `<p class="cap">${l.length > 1 ? `Ces ${nb(l.length)} voisins peuvent` : "Ce voisin peut"} servir plusieurs centrales. Chacun ne pourra en rejoindre qu'une.</p><ul>${vus.map(utile).join("")}</ul>${l.length > MONTRES ? `<button class="pilule" data-act="agenda-tout" data-f="agenda-tout" aria-expanded="${tout}">${tout ? "Replier" : `Voir les ${nb(l.length - MONTRES)} autres`}</button>` : ""}`;
-  remplacer(el, `<div class="pan"><h3>À rappeler</h3>${a.maintenant.length ? `<ul>${a.maintenant.map(appel).join("")}</ul>` : `<p class="cap">Personne à rappeler aujourd'hui. Note tes appels dans la fiche d'un voisin ou d'un producteur.</p>`}${bloc("Dans les 7 jours", a.semaine)}${bloc("Plus tard", a.plus)}${bloc("Sans date de rappel", a.sans)}</div>
+  remplacer(el, `<div class="pan"><h3>À rappeler</h3>${a.maintenant.length ? `<ul>${a.maintenant.map(appel).join("")}</ul>` : `<p class="cap">Personne aujourd'hui. Note tes appels dans la fiche d'un voisin ou d'un producteur.</p>`}${bloc("Dans les 7 jours", a.semaine)}${bloc("Plus tard", a.plus)}${bloc("Sans date de rappel", a.sans)}</div>
 <div class="pan"><h3>Un appel, plusieurs centrales</h3>${partages}</div>`);
 }
 /* Le bilan de la zone prend une seconde : seulement quand la vue est ouverte, et si une correction l'a changé. */

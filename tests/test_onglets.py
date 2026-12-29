@@ -66,3 +66,24 @@ def test_les_onglets_ne_prennent_le_nom_de_rien_d_autre():
     assert len(set(miens)) == 6 and not pris & set(miens)
     fiche = (APP / "fiche.js").read_text()
     assert not pris & set(re.findall(r'\bid="([a-z-]+)"', fiche))
+
+
+# L'accueil
+
+def test_l_accueil_a_quatre_onglets_qui_gardent_leur_nom_et_leur_place():
+    vues = json.loads(js("return JSON.stringify([O.vues({ projets: 0, appels: 0 }), O.vues({ projets: 3, appels: 2 })]);"))
+    assert [k for k, _ in vues[0]] == [k for k, _ in vues[1]] == ["centrales", "projets", "agenda", "zone"]
+    assert [t for _, t in vues[0]] == ["Centrales", "Projets", "Appels", "Zone"]
+    assert [re.sub("<[^>]+>", "", t) for _, t in vues[1]] == ["Centrales", "Projets 3", "Appels 2", "Zone"]
+
+
+def test_aucun_bouton_de_l_accueil_ne_change_de_nom():
+    code, page = (APP / "app.js").read_text(), (APP / "index.html").read_text()
+    for mot in ("Fermer les projets", "Fermer les noms", "Fermer les idées", "Fermer les appels", "Fermer le bilan"):
+        assert mot not in code + page
+    assert 'id="rail"' not in page
+
+
+def test_l_action_a_faire_ecrit_les_noms_lisiblement():
+    code = f"const K = require({json.dumps(str(APP / 'calculs.js'))}); process.stdout.write(K.prochaineAction({{ exploitant: {{ nom: 'CENTRALES PHOTOVOLTAIQUES PS 5' }} }}, {{ verdict: 'interessant', nombre: 3 }}))"
+    assert "Centrales Photovoltaiques PS 5" in subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20).stdout

@@ -34,7 +34,7 @@ def centrale(**champs):
 
 def test_les_faits_reprennent_les_chiffres_de_l_ecran():
     faits = js("A.faits(v.c)", c=centrale())
-    for attendu in ("2\u202f365 kW", "23/11/2022", "2\u202f605 MWh", "GEORG UTZ SARL", "4\u202f990 MWh", "54 %", "gain de 23\u202f100 €"):
+    for attendu in ("2\u202f365 kW", "23/11/2022", "2\u202f605 MWh", "Georg UTZ SARL", "4\u202f990 MWh", "54 %", "gain de 23\u202f100 €"):
         assert attendu in faits
 
 
@@ -102,7 +102,7 @@ def test_reponse_ramenee_au_format_attendu():
 
 def test_la_consigne_interdit_le_calcul_et_contient_les_faits():
     consigne = js("A.consigne(A.faits(v.c))", c=centrale())
-    assert "Ne calcule" in consigne and "GEORG UTZ SARL" in consigne and "JSON" in consigne
+    assert "Ne calcule" in consigne and "Georg UTZ SARL" in consigne and "JSON" in consigne
 
 
 def test_les_faits_portent_les_corrections_de_florent():
@@ -207,7 +207,7 @@ def test_epoque_du_contrat_connue_dans_les_faits():
 
 def test_les_faits_disent_la_dependance_a_un_voisin():
     faits = js("A.faits(v.c)", c=centrale(fragiles=[{**consommateur(), "ref": "V1", "perte_kwh": 1_200_000, "part": .461}]))
-    assert "- Si V1, GEORG UTZ SARL s'en va sans être remplacé : 1\u202f200 MWh partagés de moins par an, 46 % du total" in faits
+    assert "- Si V1, Georg UTZ SARL s'en va sans être remplacé : 1\u202f200 MWh partagés de moins par an, 46 % du total" in faits
     assert "s'en va" not in js("A.faits(v.c)", c=centrale())
 
 

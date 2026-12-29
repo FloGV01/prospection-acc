@@ -5,11 +5,14 @@ const Calculs = (() => {
   /* Tout ce qui n'est ni mesuré ni confirmé est estimé : dans le doute, l'app ne promet rien. */
   const production = c => ({ registre: "mesurée", "confirmée par toi": "confirmée par toi", "mesurée sur sa courbe": "mesurée sur sa courbe" })[c.origine_production] || "estimée", estimee = c => production(c) === "estimée";
   /* Un exploitant lu au cadastre n'est jamais sûr : le locataire d'un terrain, ou son propriétaire. */
+  /* Un nom tout en capitales se lit mal. Les sigles (4 lettres au plus), les références et ce qui est entre parenthèses ne bougent pas. */
+  const PETITS = new Set(["DE", "DU", "DES", "LA", "LE", "LES", "ET", "EN", "SUR", "AU", "AUX"]), COURTS = new Set(["AIN", "RAIL", "PARC", "ZONE", "BOIS", "GARE", "SITE", "TOIT", "FINE", "NORD", "SUD", "EST"]);
+  const casse = s => String(s ?? "").replace(/\([^)]*\)|[\p{L}\p{N}_.]+/gu, (m, i) => m[0] === "(" || !/^\p{Lu}+$/u.test(m) ? m : PETITS.has(m) ? (i ? m.toLowerCase() : m[0] + m.slice(1).toLowerCase()) : m === "L" || m === "D" ? (s[i + 1] === "'" && i ? m.toLowerCase() : m) : m.length > 4 || COURTS.has(m) ? m[0] + m.slice(1).toLowerCase() : m);
   const probable = c => c.exploitant ? `${c.exploitant.nom} (probable)` : "";
-  const nom = c => c.nom || c.proprietaire || probable(c) || `Sans nom, ${nb(c.kw)} kW`;
+  const nom = c => casse(c.nom || c.proprietaire || probable(c)) || `Sans nom, ${nb(c.kw)} kW`;
   /* Quand la puissance est écrite juste à côté. */
-  const titre = c => c.nom || c.proprietaire || probable(c) || "Sans nom";
-  const lieu = m => m.mention_nom === "inconnue" ? "Site à identifier" : m.nom + (m.mention_nom === "probable" ? " (nom probable)" : "");
+  const titre = c => casse(c.nom || c.proprietaire || probable(c)) || "Sans nom";
+  const lieu = m => m.mention_nom === "inconnue" ? "Site à identifier" : casse(m.nom) + (m.mention_nom === "probable" ? " (nom probable)" : "");
   const minus = s => s.toLowerCase().replace(/(^|\s|-|')(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/ (De|Du|Des|La|Le|Les|Et|D'|L')(?=[\s'])/g, s => s.toLowerCase());
   const MOTS = { A: "consommation mesurée", B: "consommation relevée sur un DPE", C: "estimée, ou position approximative", D: "douteuse" };
 
@@ -53,8 +56,8 @@ const Calculs = (() => {
     if (!placee(c)) return "Placer la centrale sur la photo : le calcul se refait tout seul.";
     if (euros && !euros.prod && (c.nom || c.proprietaire)) return "Demander au producteur son prix de vente actuel : il n'est dans aucun barème connu.";
     if (nombre === 0 && !hors.some(v => v.etat === "prix")) return "Trouver des voisins : aucun n'est retenu pour cette centrale.";
-    if (verdict === "non") return "Ne pas appeler le producteur pour l'instant : aux prix estimés, il y gagne moins qu'avec son contrat actuel. Une vraie facture de voisin peut tout changer.";
-    if (!c.nom && !c.proprietaire && c.exploitant) return `Vérifier que ${c.exploitant.nom} exploite bien la centrale.`;
+    if (verdict === "non") return "Ne pas appeler le producteur pour l'instant. Une vraie facture de voisin peut tout changer.";
+    if (!c.nom && !c.proprietaire && c.exploitant) return `Vérifier que ${casse(c.exploitant.nom)} exploite bien la centrale.`;
     if (!c.nom && !c.proprietaire) return "Trouver le propriétaire de la centrale.";
     if (cas[1]?.euros.prod?.[1] > 0) return "Demander au producteur s'il garde son complément de rémunération sur l'énergie vendue à ses voisins.";
     if (verdict === "creuser") return "Demander au producteur son prix de vente actuel : c'est lui qui fait basculer le résultat.";
@@ -98,6 +101,6 @@ const Calculs = (() => {
   /* Assez probable pour le dire dans la liste : loin devant les autres. */
   const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
 
-  return { possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, estimee, production, nom, titre, lieu, minus, MOTS };
+  return { possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, estimee, production, nom, titre, lieu, minus, casse, MOTS };
 })();
 if (typeof module !== "undefined") module.exports = Calculs;
