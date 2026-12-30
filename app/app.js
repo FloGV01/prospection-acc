@@ -7,7 +7,7 @@ const cles = {};      // ce que contient chaque zone : { zone: { centrales, vois
 
 /* C : les centrales telles que Florent les voit ; D : celles des données, jamais modifiées par un déplacement ; V : tous les voisins possibles.
    Avant l'arrivée des données, aucune centrale n'est « disparue ». */
-const lireSaisies = () => { const x = Affinage.depuisLignes(app.corrections.tout()); return recercler({ ...x, demandes: France.demandes(x.demandes) }); };
+const lireSaisies = () => recercler(Affinage.depuisLignes(app.corrections.tout()));
 const engager = a => Affinage.engagements(a, C.length ? new Map([...Object.keys(a).filter(id => app.ou(id) !== null).map(id => [id, null]), ...C.map(c => [c.id, new Set(Implantation.portee(c, V))])]) : undefined);
 /* Les producteurs d'un projet, et le cercle qui les contient tous. Refait seulement si l'un d'eux, un accord ou une consommation a changé. Rien si le projet n'a que sa centrale. */
 const formees = new Map();
@@ -18,7 +18,7 @@ function laBoucle(id, p, c) {
   return m.b;
 }
 /* Tout ce que la fiche lit. Le tri et les corrections vivent chacun dans leur dépôt ; on ne recalcule que s'ils changent. */
-const app = { moteur: null, panne: false, par: {}, faits: {}, affinages: {}, implantations: {}, nouvelles: {}, suivis: {}, bp: {}, projets: {}, questions: {}, demandes: {}, projet: null, hypotheses: [], finances: null, engages: {}, indices: null, portee: new Map(), dossiers: null, coupeContacts: false, sample: null, fichiers: null, autres: null, limites: null, replie: 10, tri: {},
+const app = { moteur: null, panne: false, par: {}, faits: {}, affinages: {}, implantations: {}, nouvelles: {}, suivis: {}, bp: {}, projets: {}, questions: {}, projet: null, hypotheses: [], finances: null, engages: {}, indices: null, portee: new Map(), dossiers: null, coupeContacts: false, sample: null, fichiers: null, autres: null, limites: null, replie: 10, tri: {},
   /* Seules entrées pour lire ce qui est choisi pour une centrale, et savoir où l'écrire : le projet ouvert, sinon la version de travail. */
   leProjet: c => { const p = app.projets[app.projet]; return p?.centrale === c.id ? p : null; }, commun: c => app.affinages[c.id], affinage: c => { const p = app.leProjet(c), boucle = p && app.boucle(app.projet, p, c); return p ? { ...Projets.vue(app.affinages[c.id], p), ...(boucle ? { boucle } : {}) } : app.affinages[c.id]; }, boucle: (id, p, c) => laBoucle(id, p, c), cadrer: () => choisie && viserCentrale(choisie), plan: c => { const p = app.leProjet(c); return p ? Projets.plan(app.bp, p) : app.bp; }, portee_ecriture: c => app.leProjet(c) ? app.projet : c.id,
   get reglages() { const g = prixAGarder(prix, depart); return g ? JSON.stringify(g.prix) : ""; },
@@ -29,14 +29,13 @@ app.garde = Garde({ lire, garder, change() {
   fiche.direGarde();
 } });
 app.corrections = Depot({ nom: "affinages", valider: Affinage.ligneValide, lire, garder, change() {
-  const { faits, affinages, implantations, nouvelles, suivis, bp, projets, questions, demandes } = lireSaisies(), neuf = JSON.stringify([faits, affinages, implantations, nouvelles]);
+  const { faits, affinages, implantations, nouvelles, suivis, bp, projets, questions } = lireSaisies(), neuf = JSON.stringify([faits, affinages, implantations, nouvelles]);
   /* Un appel noté ne change aucun calcul. */
   if (JSON.stringify(suivis) !== JSON.stringify(app.suivis)) { app.suivis = suivis; app.agenda.changer(); if (C.length) { lister(); fiche.rafraichir(); } }
   if (JSON.stringify(questions) !== JSON.stringify(app.questions)) { app.questions = questions; Seance.marquer(V, questions); app.agenda.changer(); if (C.length) { lister(); fiche.rafraichir(); } }
   if (JSON.stringify(bp) !== JSON.stringify(app.bp)) { app.bp = bp; fiche.rafraichir(); }
-  if (JSON.stringify(demandes) !== JSON.stringify(app.demandes)) app.demandes = demandes;
-  app.france?.dessiner();      // aussi quand seul l'enregistrement avance
   if (JSON.stringify(projets) !== JSON.stringify(app.projets)) { app.projets = projets; if (C.length) lister(); fiche.rafraichir(); }
+  fiche.retenir(); app.france?.dessiner();      // aussi quand seul l'enregistrement avance
   app.mesprojets.dessiner(); app.noms.dessiner(); if (neuf === app.lu) return fiche.direGarde(); app.lu = neuf; const place = x => JSON.stringify([x.implantations, x.nouvelles, Affinage.accords(x.affinages), Affinage.consommations(x.faits)]), deplacee = D.length && place({ faits, affinages, implantations, nouvelles }) !== place(app);
   Object.assign(app, { faits, affinages, implantations, nouvelles }); if (zone) situer(); if (deplacee) implanter(); app.engages = engager(affinages);
   if (C.length) recalculer();
@@ -44,7 +43,7 @@ app.corrections = Depot({ nom: "affinages", valider: Affinage.ligneValide, lire,
 app.tri = app.garde.tri(); Object.assign(app, lireSaisies()); app.engages = engager(app.affinages);
 const couches = Couches({ lire, garder }); let terrains = { sources: {}, objets: [] }, fonds = { credit: "", dalles: [] }, objet = null;
 app.dialogue = Dialogue(app); app.zone = Zone(app); app.agenda = Agenda(app); app.mesprojets = MesProjets(app); app.noms = Noms(app, { visiter: v => visiter(v) }); const fiche = app.fiche = Fiche(app);
-app.france = CarteFrance(app, { lireFichier: f => lireFichier(f), visible: () => feuille.visible(), revenir: () => { legender(); toutVoir(); }, ouvrirPanneau: () => { rester(); fermerFlot(); fermer(); placer.fermer(); montrerObjet(null); fermerVues(); lister(); if (mobile.matches) feuille.aller(1); } });
+app.france = CarteFrance(app, { lireFichier: f => lireFichier(f), visible: () => feuille.visible(), revenir: () => { legender(); toutVoir(); }, ouvrirProjet: (epci, id, projet) => changerZone(epci, { id, projet }), voirProjets: () => { allerVue("projets"); $("#b-projets").focus({ preventScroll: true }); }, ouvrirPanneau: () => { rester(); fermerFlot(); fermer(); placer.fermer(); montrerObjet(null); fermerVues(); lister(); if (mobile.matches) feuille.aller(1); } });
 const placer = app.placer = Placer(app, { charger: () => chargerIndices(), cadrer: c => cadrerCommune(c), approcher: p => approcher(p), montrer: v => montrerPlacement(v), ouvrir: c => ouvrir(c), fermer: () => fermer(), loin: () => ech() < PRES });
 const PRES = 250;      // points par km : en dessous, la photo fine ne se charge pas et un toucher n'est pas précis
 
@@ -377,7 +376,7 @@ function implanter() {
 /* projet : identifiant du projet à ouvrir, sinon la version de travail. */
 function ouvrir(c, projet = null) {
   if (!c) return;      // un lien peut viser une centrale disparue des données
-  rester(); app.france.fermer();
+  rester(); retrouver(); app.france.fermer();
   placer.fermer(); supprimee = null; if (c.a_recalculer) evaluer(c);
   /* La même centrale, retouchée ou replacée, garde son projet ouvert. */
   app.projet = projet || (choisie?.id === c.id ? app.projet : null); choisie = c; libre = false; $("#accueil").hidden = true; $("#fiche").hidden = false; fiche.ouvrir(c); $("#fiche .defile").scrollTop = 0; $("#panneau").setAttribute("aria-label", "Fiche de la centrale");
@@ -545,7 +544,9 @@ async function changerZone(epci, but = {}) {
   direZone(""); garder("prospection-zone", z.epci); installer(z, d); viserBut(but);
 }
 ACTIONS["zone-reessayer"] = () => changerZone(...voulue);
-function viserBut({ id, projet, vers }) { const c = id && C.find(c => c.id === id); if (!c) return; ouvrir(c, projet); if (vers) fiche.vers(vers); $("#titre h2")?.focus({ preventScroll: true }); }
+let perdue = false;
+const introuvable = id => { if (id) { perdue = true; direZone(`Centrale introuvable dans les données de ${zone.nom}.`); } }, retrouver = () => { if (perdue) { perdue = false; direZone(""); } };
+function viserBut({ id, projet, vers }) { const c = id && C.find(c => c.id === id); if (!c) return introuvable(id); ouvrir(c, projet); if (vers) fiche.vers(vers); $("#titre h2")?.focus({ preventScroll: true }); }
 const essentiels = z => Promise.all(["centrales", "carte", "reglages", "voisins", "baremes"].map(f => lireFichier(Zones.dossier(z.epci) + f + ".json")));
 function installer(z, [c, g, p, v, b]) {
   /* Rien de l'ancienne zone ne doit rester : ni courbes, ni couches, ni photos, ni recherche. */

@@ -10,7 +10,8 @@ function calculer(id, p, c) {
   return m.e;
 }
 function info(id) {
-  const p = app.projets[id]; if (p.zone !== app.zoneOuverte) { const r = p.repere; return { ailleurs: app.nomZone(p.zone), ...(r ? { verdict: r.verdict, gain: r.gain?.[1], le: r.le } : {}) }; }
+  const p = app.projets[id]; if (p.zone !== app.zoneOuverte && !app.zonesEtudiees.some(z => z.epci === p.zone)) return { attente: p.lieu };
+  if (p.zone !== app.zoneOuverte) { const r = p.repere; return { ailleurs: app.nomZone(p.zone), ...(r ? { verdict: r.verdict, gain: r.gain?.[1], le: r.le } : {}) }; }
   const c = app.centrales.find(c => c.id === p.centrale); if (!c) return null;
   const nomme = { centrale: Calculs.titre(c), commune: c.commune }; if (!app.moteur) return { ...nomme, verdict: p.repere?.verdict, gain: p.repere?.gain?.[1], kwh: p.repere?.kwh };
   const e = calculer(id, p, c), n = (e.producteurs?.length || 1) - 1; return { ...nomme, ...(n ? { centrale: `${nomme.centrale} et ${n} autre${n > 1 ? "s" : ""}` } : {}), verdict: e.verdict, gain: e.euros.prod?.[1], kwh: e.total_kwh, avancement: Suivi.avancement(e, app.suivis, auj()), ecart: Projets.ecart(p.repere, e) };

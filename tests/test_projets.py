@@ -92,6 +92,17 @@ def test_une_ligne_de_projet_mal_formee_est_refusee(cle):
     assert js("return A.ligneValide(v.k, { valeur: 'x' });", k=cle) is False
 
 
+def test_un_projet_dont_la_zone_n_est_pas_prete_garde_son_lieu():
+    r = js(f"const l = poser({{}}, J.creer('{P}', {{ nom: 'Genas', centrale: 'c9', zone: '246900575', lieu: 'Genas, CC de l\\'Est' }}, undefined, undefined, null)), p = A.depuisLignes(l).projets['{P}'];"
+           f"return [p.lieu, p.zone, A.depuisLignes(poser({{}}, J.dupliquer('{Q}', p, 'Copie'))).projets['{Q}'].lieu, Object.keys(J.creer('{P}', {{ nom: 'A', centrale: 'c1' }})).includes('j_{P}_lieu')];")
+    assert r == ["Genas, CC de l'Est", "246900575", "Genas, CC de l'Est", False]
+
+
+def test_le_projet_d_une_centrale():
+    r = js("const p = (nom, centrale, archive = false) => ({ nom, centrale, archive }), t = { P1: p('Z', 'c1'), P2: p('A', 'c1'), P3: p('0', 'c1', true), P4: p('B', 'c2') }; return [J.sien('c1', t), J.sien('c2', t), J.sien('c3', t)];")
+    assert r == ["P2", "P4", None]
+
+
 def test_un_identifiant_a_la_bonne_forme():
     a, b = js("return [J.identifiant(), J.identifiant()];")
     assert re.fullmatch(r"P[A-Za-z0-9]{8}", a) and a != b
@@ -116,6 +127,39 @@ def test_un_gain_inconnu_ne_fait_pas_tomber_l_ecart():
 
 def test_un_repere_se_relit_apres_la_base():
     assert js(CREER + f"poser(l, {{ 'j_{P}_repere': {{ valeur: J.repere(v.e, '2026-12-27') }} }}); return J.ecart(A.depuisLignes(l).projets['{P}'].repere, v.e);", l=TRAVAIL, e=E) is None
+
+
+def test_les_premiers_chiffres_servent_de_repere():
+    """Créé depuis la carte de France, un projet n'a pas encore de chiffres."""
+    r = js(f"const sans = {{ repere: null }}; return [J.premier('{P}', sans, v.e, '2026-12-30', '', 'ok'), J.premier('{P}', {{ repere: J.repere(v.e, '2026-12-27') }}, v.e, '2026-12-30', '', 'ok'), J.premier('{P}', sans, {{ ...v.e, verdict: undefined }}, '2026-12-30', '', 'ok')];", e=E)
+    assert r == [{f"j_{P}_repere": {"valeur": {"le": "2026-12-30", "verdict": "creuser", "kwh": 1_500_000, "gain": [-1000, 12_400, 20_000], "voisins": 8}}}, {}, {}]
+
+
+def test_les_premiers_chiffres_attendent_la_base():
+    """Un autre appareil a pu les poser : une vieille copie ne doit pas les écraser."""
+    r = js(f"return ['attente', 'copie', 'panne', 'volatil', undefined, 'ok', 'navigateur'].map(etat => Object.keys(J.premier('{P}', {{ repere: null }}, v.e, '2026-12-30', '', etat)).length);", e=E)
+    assert r == [0, 0, 0, 0, 0, 1, 1]
+
+
+def test_la_fiche_retient_les_premiers_chiffres_apres_la_base():
+    """Appelée à chaque dessin et à chaque changement de la base, sur un calcul refait à ce moment-là."""
+    fiche, app = (APP / "fiche.js").read_text(), (APP / "app.js").read_text()
+    corps = fiche.split("function retenir()", 1)[1].split("\n}", 1)[0]
+    assert "setTimeout" in corps and "A.calculer(" in corps and 'app.corrections.etat("")' in corps and "Projets.premier(" in corps
+    assert "retenir();" in fiche.split("function rafraichir()", 1)[1].split("\n}", 1)[0]
+    assert "fiche.retenir();" in app.split("app.corrections = Depot(", 1)[1].split("\n} });", 1)[0]
+
+
+def test_les_premiers_chiffres_suivent_la_centrale_corrigee():
+    """La base arrive avec une position corrigée ailleurs : la fiche garde l'ancienne centrale un instant de plus."""
+    corps = (APP / "fiche.js").read_text().split("let retenue = 0;", 1)[1].split("\n}\n", 1)[0] + "\n}"
+    code = (f"const Projets = require({json.dumps(str(APP / 'projets.js'))}), v = JSON.parse(require('fs').readFileSync(0)); let ecrits = [], etat = 'ok', c = {{ id: 'c1', kwh: 1000 }}, retenue = 0; const jourAuj = () => '2026-12-30';"
+            "const projet = { nom: 'A', repere: null }, app = { moteur: {}, projet: 'Pabcd1234', centrales: [{ id: 'c1', kwh: 900000 }], affinage: x => x, leProjet: x => x && projet, corrections: { etat: () => etat, ecrire: l => { ecrits.push(l); projet.repere = Object.values(l)[0].valeur; } } };"
+            "const A = { calculer: (m, x) => ({ ...v, total_kwh: x.kwh }) };" + corps + ";const souffle = () => new Promise(r => setTimeout(r, 5));"
+            "(async () => { etat = 'attente'; retenir(); await souffle(); const avant = ecrits.length; etat = 'ok'; retenir(); retenir(); await souffle(); retenir(); await souffle(); const n = ecrits.length; projet.repere = null; c = null; retenir(); await souffle(); process.stdout.write(JSON.stringify([avant, n, ecrits.length, ecrits[0].j_Pabcd1234_repere.valeur.kwh])); })()")
+    r = subprocess.run(["node", "-e", code], input=json.dumps(E), capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [0, 1, 1, 900_000]      # rien avant la base, une seule écriture, rien fiche fermée
 
 
 # ---------- Ranger ----------

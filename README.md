@@ -15,7 +15,7 @@ uv run python -m prospection.run france
 ```
 Environ 21 Mo au premier lancement (registre, communes, contours, consommations par commune), puis 10 secondes. Écrit `app/donnees/france/` : un sommaire et un fichier par département. Tri grossier, aucun euro : potentiel = le plus petit de la production et de la consommation des entreprises de la commune et de ses voisines à 3 km. Pour rafraîchir le registre, mettre `donnees/brut/france/` à la Corbeille et relancer.
 
-Une étude demandée dans l'app est une ligne `z_<intercommunalité>_demande` de la base. Elle se fait à la main, avec la partie suivante.
+« Créer un projet » marche sur toute centrale étudiable. Si sa zone n'est pas prête, le projet attend dans l'onglet « Projets » : son intercommunalité est dans la ligne `j_<projet>_zone` de la base. La zone se prépare à la main, avec la partie suivante.
 
 ## Ajouter une zone
 1. Dans `config.toml`, ajouter un bloc `[[zones]]` : code, nom, département, lignes de repère de la carte.
@@ -36,7 +36,7 @@ Dans `noms.csv`, `noms-probables.csv` et `operations.csv`, la colonne `zone` dit
 - Rafraîchir une source : mettre son dossier de `donnees/brut/` à la Corbeille, puis tout relancer. Garder `simulateur/` (météo).
 
 ## Plusieurs producteurs dans une boucle
-Dans la fiche d'une centrale, enregistrer un projet, puis « Ajouter un producteur ». L'app ne propose que les centrales
+Dans la fiche d'une centrale, créer un projet, puis « Ajouter un producteur ». L'app ne propose que les centrales
 qui tiennent dans le périmètre et sous la puissance permise, et dit pourquoi les autres n'y entrent pas. Chaque producteur
 montre son propre gain ; l'onglet BP a un plan par propriétaire et le total.
 

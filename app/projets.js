@@ -3,7 +3,7 @@
    ce qu'il choisit (voisins écartés, prix, réglages du business plan) est propre à chacun. Un projet s'archive ou se supprime ; les deux s'annulent. */
 const Projets = ((K, Z, B) => {
   const ETAPES = { idee: "Idée", contact: "Contact pris", qualification: "En qualification", pret: "Prêt à présenter", abandonne: "Abandonné" };
-  const VERDICT = { interessant: "Intéressant", creuser: "À creuser", non: "Pas intéressant" }, NOM_MAX = 120, NOTE_MAX = 2000;
+  const VERDICT = { interessant: "Intéressant", creuser: "À creuser", non: "Pas intéressant" }, NOM_MAX = 120, NOTE_MAX = 2000, LIEU_MAX = 200;
   /* La fin du contrat et l'accord de l'acheteur sont des faits, lus sur un papier : ils ne dépendent pas du projet. */
   const FAITS_BP = ["fin", "ecrit", "neuve", "support"], estProjet = id => /^P[A-Za-z0-9]{8}$/.test(id);
   const objet = o => o && typeof o === "object" && !Array.isArray(o) ? o : {}, nombre = v => typeof v === "number" && Number.isFinite(v);
@@ -22,7 +22,7 @@ const Projets = ((K, Z, B) => {
   /* brut : les lignes de la base, rangées par champ. Sans nom ni centrale, ce n'est pas un projet. */
   function lire(brut) {
     const nom = texte(brut.nom, NOM_MAX), centrale = /^[A-Za-z0-9]+$/.test(brut.centrale) && typeof brut.centrale === "string" ? brut.centrale : ""; if (!nom || !centrale) return null;
-    return { nom, centrale, zone: Z.de(brut.zone), etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, optimum: objet(brut.optimum).voisins ? brut.optimum : null, bp: sauf(brut.bp, FAITS_BP), producteurs: B.lire(brut.producteurs) };
+    return { nom, centrale, zone: Z.de(brut.zone), lieu: texte(brut.lieu, LIEU_MAX), etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, optimum: objet(brut.optimum).voisins ? brut.optimum : null, bp: sauf(brut.bp, FAITS_BP), producteurs: B.lire(brut.producteurs) };
   }
 
   /* ---------- Écrire ---------- */
@@ -31,14 +31,14 @@ const Projets = ((K, Z, B) => {
   const producteur = (id, centrale, v) => ({ [`e_${id}_${centrale}`]: { valeur: v } });
   const lignes = (id, p) => ({
     ...Object.assign({}, ...Object.entries(p.producteurs || {}).map(([k, v]) => producteur(id, k, v))),
-    ...champ(id, "nom", p.nom), ...champ(id, "centrale", p.centrale), ...champ(id, "zone", Z.de(p.zone)), ...champ(id, "etape", p.etape || "idee"), ...(p.note ? champ(id, "note", p.note) : {}), ...(p.repere ? champ(id, "repere", p.repere) : {}),
+    ...champ(id, "nom", p.nom), ...champ(id, "centrale", p.centrale), ...champ(id, "zone", Z.de(p.zone)), ...(p.lieu ? champ(id, "lieu", p.lieu.slice(0, LIEU_MAX)) : {}), ...champ(id, "etape", p.etape || "idee"), ...(p.note ? champ(id, "note", p.note) : {}), ...(p.repere ? champ(id, "repere", p.repere) : {}),
     ...(p.cercle ? { [`o_${id}_cercle`]: { valeur: p.cercle } } : {}), ...(p.optimum ? { [`o_${id}_optimum`]: { valeur: p.optimum } } : {}),
     ...Object.fromEntries([...Object.entries(p.choix).map(([k, v]) => [`c_${id}_${k}`, v]), ...Object.entries(p.prix).map(([k, v]) => [`p_${id}_${k}`, v]), ...Object.entries(p.bp).map(([k, v]) => [`b_${id}_${k}`, v])].map(([k, valeur]) => [k, { valeur }])),
   });
-  /* affinage et bp : ce qui est déjà choisi pour la centrale, copié tel quel. */
-  function creer(id, { nom, centrale, zone }, affinage, bp, repere) {
+  /* affinage et bp : ce qui est déjà choisi pour la centrale, copié tel quel. lieu : la commune et l'intercommunalité, tant que la zone n'est pas prête. */
+  function creer(id, { nom, centrale, zone, lieu }, affinage, bp, repere) {
     const a = objet(affinage), retires = Object.entries(objet(a.ajoutes)).filter(([, x]) => objet(x).etat === "retire").map(([k]) => [k, { etat: "retire" }]);
-    return lignes(id, { nom, centrale, zone, repere, choix: { ...ecartes(a.choix), ...Object.fromEntries(retires) }, prix: objet(a.prix), cercle: a.cercle, optimum: a.optimum, bp: sauf(bp, FAITS_BP) });
+    return lignes(id, { nom, centrale, zone, lieu, repere, choix: { ...ecartes(a.choix), ...Object.fromEntries(retires) }, prix: objet(a.prix), cercle: a.cercle, optimum: a.optimum, bp: sauf(bp, FAITS_BP) });
   }
   /* Seulement ce qui a changé depuis l'ouverture de la saisie : un autre appareil a pu modifier le reste. */
   function changements(id, avant, apres) {
@@ -76,6 +76,8 @@ const Projets = ((K, Z, B) => {
   /* reglages : les prix généraux changés sur cet appareil, en texte. Ils ne quittent pas le navigateur : deux appareils peuvent différer. */
   const memesPrix = (r, reglages) => (r.reglages || "") === (reglages || "");
   const repere = (e, le, reglages) => ({ le, verdict: e.verdict, kwh: Math.round(e.total_kwh), gain: e.euros.prod ? e.euros.prod.map(Math.round) : null, voisins: e.nombre, ...(reglages ? { reglages } : {}) });
+  /* Créé depuis la carte de France, un projet n'a pas encore de chiffres : les premiers calculés servent de repère. etat : celui de la base. Tant qu'elle n'a pas répondu, un autre appareil a pu les poser. */
+  function premier(id, projet, e, le, reglages, etat) { const r = repere(e, le, reglages); return projet.repere || !["ok", "navigateur"].includes(etat) || !lireRepere(r) ? {} : champ(id, "repere", r); }
   /* On compare ce qui s'affiche : un écart invisible à l'écran n'en est pas un. */
   const MONTRE = [["Verdict", r => VERDICT[r.verdict]], ["Gain du producteur", r => r.gain ? K.euro(r.gain[1]) : "à demander"], ["Énergie partagée", r => `${K.nb(r.kwh / 1000)} MWh`], ["Voisins", r => K.nb(r.voisins)]];
   function ecart(avant, e) {
@@ -88,10 +90,12 @@ const Projets = ((K, Z, B) => {
     const l = Object.entries(projets).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true })), vifs = l.filter(p => !p.archive);
     return { etapes: Object.entries(ETAPES).map(([cle, nom]) => ({ cle, nom, projets: vifs.filter(p => p.etape === cle) })).filter(x => x.projets.length), archives: l.filter(p => p.archive) };
   }
+  /* Le projet d'une centrale, hors archives. Le premier par son nom s'il y en a plusieurs : la fiche montre les autres. */
+  const sien = (centrale, projets) => Object.entries(projets).filter(([, p]) => p.centrale === centrale && !p.archive).sort(([, a], [, b]) => a.nom.localeCompare(b.nom, "fr", { numeric: true }))[0]?.[0] || null;
   function nomLibre(base, projets) {
     const pris = new Set(Object.values(projets).map(p => p.nom)), b = base.trim().slice(0, 110); if (!pris.has(b)) return b;
     let n = 2; while (pris.has(`${b} ${n}`)) n++; return `${b} ${n}`;
   }
-  return { ETAPES, VERDICT, NOM_MAX, NOTE_MAX, FAITS_BP, estProjet, identifiant, lire, champ, producteur, creer, changements, dupliquer, supprimer, defaire, choisir, vue, plan, repere, memesPrix, ecart, ranger, nomLibre };
+  return { ETAPES, VERDICT, NOM_MAX, NOTE_MAX, FAITS_BP, estProjet, identifiant, lire, champ, producteur, creer, changements, dupliquer, supprimer, defaire, choisir, vue, plan, repere, premier, memesPrix, ecart, ranger, sien, nomLibre };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./zones.js"), require("./boucle.js")] : [Calculs, Zones, Boucle]));
 if (typeof module !== "undefined") module.exports = Projets;

@@ -47,23 +47,22 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
   /* Il a dit oui, même si la version de travail l'écarte : des projets comptent sur lui. */
   const ditOui = v => v.etat === "accord" || v.commun === "accord";
 
-  /* Une ligne de la base par correction : f_<voisin>_<champ>, c_<centrale>_<voisin>, a_<centrale>_<ajout>, p_<centrale>_<prix>, g_<centrale>_<champ>, n_<centrale ajoutée>, s_v_<voisin> et s_c_<centrale> pour les appels, q_<voisin>_ecartes et q_<voisin>_passe pour la séance de noms, b_<centrale ou tous>_<réglage> pour le business plan, z_<intercommunalité>_demande pour une étude demandée depuis la carte de France.
+  /* Une ligne de la base par correction : f_<voisin>_<champ>, c_<centrale>_<voisin>, a_<centrale>_<ajout>, p_<centrale>_<prix>, g_<centrale>_<champ>, n_<centrale ajoutée>, s_v_<voisin> et s_c_<centrale> pour les appels, q_<voisin>_ecartes et q_<voisin>_passe pour la séance de noms, b_<centrale ou tous>_<réglage> pour le business plan.
      Un projet a ses propres lignes : j_<projet>_<champ>, e_<projet>_<centrale> pour chaque producteur ajouté à la boucle, et c_, p_, b_ avec son identifiant à la place de la centrale. */
   const ligne = { fait: (cle, champ) => `f_${cle}_${champ}`, choix: (centrale, cle) => `c_${centrale}_${cle}`, ajout: (centrale, cle) => `a_${centrale}_${cle}`, prix: (centrale, quoi) => `p_${centrale}_${quoi}`, cercle: portee => `o_${portee}_cercle`, optimum: portee => `o_${portee}_optimum`, implantation: (centrale, champ) => `g_${centrale}_${champ}`, nouvelle: centrale => `n_${centrale}`, suivi: id => `s_${id}`, question: (cle, champ) => `q_${cle}_${champ}`, bp: (portee, quoi) => `b_${portee}_${quoi}` };
   /* Les clés finissent dans des attributs HTML : rien d'autre que des lettres et des chiffres. */
-  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[ca]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwh_an|date_service|contrat|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|z_\d{9}_demande|e_P[A-Za-z0-9]{8}_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|zone|etape|note|archive|repere))$/;
+  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[ca]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwh_an|date_service|contrat|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|e_P[A-Za-z0-9]{8}_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|zone|lieu|etape|note|archive|repere))$/;
   const ligneValide = (id, d) => FORME.test(id) && d.valeur !== undefined;
   function depuisLignes(lignes) {
-    const faits = {}, affinages = {}, implantations = {}, nouvelles = {}, suivis = {}, bp = {}, bruts = {}, questions = {}, demandes = {};
+    const faits = {}, affinages = {}, implantations = {}, nouvelles = {}, suivis = {}, bp = {}, bruts = {}, questions = {};
     for (const [id, d] of Object.entries(lignes)) if (d.valeur !== null) {
       const [sorte, portee, ...reste] = id.split("_"), quoi = reste.join("_");
       /* Un projet ne se mélange jamais à la version de travail de sa centrale. */
       if (J.estProjet(portee) && "jcpboe".includes(sorte)) { const p = bruts[portee] ??= { choix: {}, prix: {}, bp: {}, producteurs: {} }; (sorte === "j" || sorte === "o" ? p : p[{ c: "choix", p: "prix", b: "bp", e: "producteurs" }[sorte]])[quoi] = d.valeur; }
-      else if (sorte === "e") continue;
+      else if (sorte === "e" || sorte === "z") continue;      // z : une étude demandée avant le 30/12/2026, quand la carte de France ne créait pas de projet
       else if (sorte === "o") (affinages[portee] ??= { choix: {}, ajoutes: {}, prix: {} })[quoi] = d.valeur;
       else if (sorte === "f") (faits[portee] ??= {})[quoi] = d.valeur;
       else if (sorte === "q") (questions[portee] ??= {})[quoi] = d.valeur;
-      else if (sorte === "z") demandes[portee] = d.valeur;
       else if (sorte === "n") nouvelles[portee] = d.valeur;
       else if (sorte === "s") suivis[`${portee}_${quoi}`] = d.valeur;
       else if (sorte === "b") (bp[portee] ??= {})[quoi] = d.valeur;
@@ -71,7 +70,7 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
       else ((affinages[portee] ??= { choix: {}, ajoutes: {}, prix: {} })[{ c: "choix", a: "ajoutes", p: "prix" }[sorte]])[quoi] = d.valeur;
     }
     const projets = Object.fromEntries(Object.entries(bruts).map(([id, p]) => [id, J.lire(p)]).filter(([, p]) => p));
-    return { faits, affinages, implantations, nouvelles, suivis, bp, projets, questions, demandes };
+    return { faits, affinages, implantations, nouvelles, suivis, bp, projets, questions };
   }
 
   /* Une centrale ajoutée à la main part avec toutes ses corrections. remet : de quoi annuler. */

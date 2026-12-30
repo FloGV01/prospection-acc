@@ -27,9 +27,9 @@ def html(**v):
     return js("return V.html(v);", **({"projet": True, "producteurs": [], "hors": [], "absents": [], "engagees": {}, "choix": [], "ouvert": False} | v))
 
 
-def test_sans_projet_on_propose_d_enregistrer():
+def test_sans_projet_on_propose_d_en_creer_un():
     h = html(projet=False)
-    assert 'data-fiche="projetNeuf"' in h and "boucleOuvrir" not in h
+    assert 'data-fiche="projetNeuf"' in h and "boucleOuvrir" not in h and ">Créer un projet</button>" in h and "nregistre" not in h
 
 
 def test_chaque_producteur_montre_son_gain():

@@ -736,6 +736,17 @@ function rafraichir() {
   direProjet(); direProducteurs(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); direOptimum(); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#prix-c"), prixCentrale()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); direParametres(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
   $("#recruter").hidden = $("#prix-c").hidden = $("#bp").hidden = $("#jour-type").hidden = $("#producteur").hidden = false;
   direGarde(); direAnalyse(); direContacts(); tracer();
+  retenir();
+}
+/* Les premiers chiffres d'un projet, une fois tout le reste à jour : le calcul est refait ici, celui de l'écran peut dater d'avant la base. */
+let retenue = 0;
+function retenir() {
+  retenue ||= setTimeout(() => {
+    retenue = 0; const p = c && app.moteur && app.leProjet(c); if (!p || p.repere) return;
+    const la = app.centrales.find(x => x.id === c.id) || c;      // corrigée ailleurs, elle n'arrive dans la fiche qu'à l'image suivante
+    const frais = A.calculer(app.moteur, la, app.par, app.faits, app.affinage(la), app.prix, true, app.engages), l = Projets.premier(app.projet, p, frais, jourAuj(), app.reglages, app.corrections.etat(""));
+    if (Object.keys(l).length) app.corrections.ecrire(l);
+  }, 0);
 }
 /* garder : la même fiche se redessine, parce que la centrale a été corrigée. La saisie en cours et les parties dépliées restent. */
 function ouvrir(centrale, garder) {
@@ -903,7 +914,7 @@ $("#fiche").addEventListener("submit", x => {
 });
 
 return {
-  ouvrir, rafraichir, ecrire, cercle: () => e?.cercle || null, boucle: () => e?.producteurs ? { centre: e.centrale.centre, rayon: e.centrale.rayon, ids: e.producteurs.map(p => p.id) } : null, direGarde, direContacts, direAnalyse, montrer: cle => basculerVoisin(cle, true), vers(id) {
+  ouvrir, rafraichir, retenir, ecrire, cercle: () => e?.cercle || null, boucle: () => e?.producteurs ? { centre: e.centrale.centre, rayon: e.centrale.rayon, ids: e.producteurs.map(p => p.id) } : null, direGarde, direContacts, direAnalyse, montrer: cle => basculerVoisin(cle, true), vers(id) {
     if (id.startsWith("c_")) { allerOnglet("centrale"); return $("#producteur").scrollIntoView({ block: "start" }); }
     const cle = id.slice(2); if (!e) return; if (voisin(cle)) return basculerVoisin(cle, true);
     absent = { c: c.id, cle, nom: app.par[cle] ? sur(app.par[cle]) : "Ce voisin" }; rafraichir(); $("#absent")?.scrollIntoView({ block: "nearest" });

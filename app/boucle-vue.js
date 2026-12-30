@@ -18,7 +18,7 @@ const BoucleVue = (K => {
   }
   /* limite_kw : la puissance permise, en crête. v : { projet, producteurs, hors, absents, engagees: { id: [projets] }, choix: [{ id, nom, commune, kw, km, raison }], ouvert, tout }. */
   function html(v) {
-    const titre = "<h3>Les producteurs</h3>"; if (!v.projet) return `${titre}<p class="cap">Plusieurs centrales dans la même boucle ? Enregistre d'abord un projet.</p><p class="gestes"><button class="pilule" type="button" data-fiche="projetNeuf" data-f="boucle-projet">Enregistrer un projet</button></p>`;
+    const titre = "<h3>Les producteurs</h3>"; if (!v.projet) return `${titre}<p class="cap">Plusieurs centrales dans la même boucle ? Crée d'abord un projet.</p><p class="gestes"><button class="pilule" type="button" data-fiche="projetNeuf" data-f="boucle-projet">Créer un projet</button></p>`;
     const l = v.producteurs, kw = l.reduce((s, p) => s + p.kw, 0), pres = l.length > 1 && v.limite_kw && kw >= .9 * v.limite_kw, dehors = [...v.hors, ...v.absents.map(x => ({ ...x, raison: "Pas dans les données de cette zone" }))];
     return `${titre}${l.length > 1 ? `<ul class="opt">${l.map((p, i) => un(p, i, l, v.engagees[p.id])).join("")}</ul><p class="cap">Estimé, frais partagés selon l'énergie de chacun.</p>${pres ? `<p><b class="nb">${nb(kw / 1000, 1)} MW</b> en tout, il faut moins de ${nb(v.limite_kw / 1000)} MW en puissance crête. Le registre donne parfois une autre puissance : à vérifier.</p>` : ""}` : '<p class="cap">Un seul producteur pour l\'instant.</p>'}
 ${dehors.length ? `<h4>Hors du calcul</h4><ul class="opt">${dehors.map(x => `<li><span><strong>${esc(x.nom)}</strong><span class="cap">${esc(x.raison)}</span></span><span>${retirer(x)}</span></li>`).join("")}</ul>` : ""}

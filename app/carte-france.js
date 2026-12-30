@@ -1,13 +1,12 @@
 /* L'écran de la carte de France : les départements, puis les centrales de l'un d'eux. Les règles sont dans france.js.
    La carte est un dessin à part, posé sur celle de la zone : la zone ouverte reste chargée dessous. */
-const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir }) => {
+const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir, ouvrirProjet, voirProjets }) => {
   const { $, $$, esc, ico, mobile, remplacer } = Outils, { nb, casse } = Calculs, PAGE = 50;
   let ouverte = false, index = null, panne = false, dep = null, lignes = [], attendu = null, q = "", communes = null, taille = "plafond", combien = PAGE, depliee = null, jeton = 0, bornes = [], dateAvant = "";
   const boites = {};
 
   const deps = () => index.departements, leDep = code => deps().find(d => d.code === code);
-  const etudiees = () => new Map(app.zonesEtudiees.map(z => [z.epci, z]));
-  const attente = () => Object.entries(app.demandes).filter(([e]) => !etudiees().has(e));
+  const zoneDe = l => app.zonesEtudiees.find(z => z.epci === l.epci), projetDe = l => Projets.sien(l.id, app.projets);
 
   /* ---------- Lire ---------- */
   function charger() {
@@ -31,25 +30,25 @@ const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir }) => {
   /* ---------- Panneau ---------- */
   const plafond = () => index?.plafond_kw ?? 5000, choix = () => France.trier(lignes, { ...France.TAILLES[taille][1], commune: q, insee: communes });
   const nomDe = l => l.nom ? casse(l.nom) : `Centrale à ${l.commune}`, mwh = v => `${nb(v)} MWh`;
-  const demandee = l => !!app.demandes[l.epci]?.centrales.includes(l.id);
   function barres(l) {
     const max = Math.max(l.mwh, l.autour ?? 0) || 1;
     const pas = France.surplus(l, index.surplus_kwh_par_kw) ? "Au registre. Sans doute un surplus : le reste est consommé sur place" : "Au registre national";
     const une = (nom, v, note, plus = "") => `<li><span class="g-nom"><span>${nom}</span><span class="cap">${note}</span></span><span class="nb">${v === null ? "Inconnue" : plus + mwh(v)}</span><span class="g-piste"><i style="width:${(v ?? 0) / max * 100}%"></i></span></li>`;
     return `<ul class="g-barres">${l.origine === "registre" ? une("Énergie injectée par an", l.mwh, pas) : une("Production par an", l.mwh, "Estimée d'après le département")}${une("Entreprises autour", l.autour, `Commune et voisines à ${index.rayon_km} km, Enedis ${index.annee}${l.partiel && l.autour !== null ? ". Certaines ne sont pas publiées" : ""}`, l.partiel ? "Au moins " : "")}</ul>`;
   }
-  /* Claude ne lit que ce qui est enregistré : sinon, dire où en est l'enregistrement. */
-  function suite(epcis) { const e = epcis.map(x => app.corrections.etat(France.cle(x))).find(x => x !== "ok"); return e ? Outils.ENREGISTRE[e] || "Enregistrement…" : "Dis à Claude « prépare les études »."; }
   function geste(l) {
-    if (!France.etudiable(l)) return France.enedis(l) ? '<p class="cap">Commune sans intercommunalité connue : pas d\'étude possible.</p>' : "";
-    const zone = etudiees().get(l.epci);
-    if (zone) return app.centrales.some(c => c.id === l.id) || app.ou(l.id) ? `<button class="pilule pleine" data-id="${esc(l.id)}">Ouvrir sa fiche</button><p class="cap">Zone déjà étudiée : ${esc(zone.nom)}.</p>` : `<p class="cap">Zone déjà étudiée (${esc(zone.nom)}), mais centrale absente de ses données.</p>`;
-    return demandee(l) ? `<button class="pilule" data-act="france-retirer" data-f="fr-geste">Annuler la demande</button><p class="cap"><b>Étude demandée</b> pour ${esc(l.interco)}. ${suite([l.epci])}</p>`
-      : `<button class="pilule pleine" data-act="france-demander" data-f="fr-geste">Demander l'étude</button><p class="cap">Elle couvrira toute l'intercommunalité : ${esc(l.interco)}.</p>`;
+    const zone = zoneDe(l), projet = projetDe(l), quoi = France.geste(l, { zone: !!zone, connue: app.centrales.some(c => c.id === l.id) || !!app.ou(l.id), projet });
+    const cap = t => `<p class="cap">${t}</p>`, bouton = (t, plus, classe = "pilule pleine") => `<button class="${classe}" ${plus} data-f="fr-geste">${t}</button>`, attend = `Zone à préparer avec Claude${l.interco ? ` : ${esc(l.interco)}` : ""}.`;
+    if (quoi === "isolee") return cap("Commune sans intercommunalité connue : pas de projet possible.");
+    if (quoi === "absente") return cap(`Zone prête (${esc(zone.nom)}), mais centrale absente de ses données.${projet ? ` Le projet « ${esc(app.projets[projet].nom)} » est gardé.` : ""}`);
+    if (quoi === "ouvrir") return bouton("Ouvrir le projet", `data-id="${esc(l.id)}" data-projet="${esc(projet)}"`) + cap(`« ${esc(app.projets[projet].nom)} »`);
+    if (quoi === "attendre") { const e = app.corrections.etat(`j_${projet}_nom`); return bouton("Voir mes projets", 'data-act="france-projets"', "pilule") + cap(`<b>Projet créé.</b> ${attend}${e === "ok" ? "" : ` ${Outils.ENREGISTRE[e] || ""}`}`); }
+    if (quoi === "creer") return `<div class="gestes">${bouton("Créer un projet", 'data-act="france-creer"')}${zone ? `<button class="lien" data-id="${esc(l.id)}" data-f="fr-fiche">Ouvrir sa fiche</button>` : ""}</div>${cap(zone ? `Zone prête : ${esc(zone.nom)}.` : attend)}`;
+    return "";
   }
   function rang(l) {
     const dit = France.mention(l, plafond()), vue = depliee === l.id;
-    return `<li><button class="rang" data-act="france-deplier" data-centrale="${esc(l.id)}" data-f="fr-${esc(l.id)}" aria-expanded="${vue}"><span><strong><span>${esc(nomDe(l))}</span>${demandee(l) ? ico("signet") + '<span class="sr">étude demandée</span>' : ""}</strong><span class="cap">${l.nom ? esc(l.commune) + ", " : ""}${nb(l.kw)} kW${l.annee ? `, ${l.annee}` : ""}${dit ? `<br>${dit}` : ""}</span></span><span>${l.potentiel === null ? "" : `<em class="nb">${mwh(l.potentiel)}</em><span class="cap">${France.auMoins(l) ? "au moins, estimé" : "estimé"}</span>`}</span></button>${vue ? `<div class="fr-detail">${barres(l)}${geste(l)}</div>` : ""}</li>`;
+    return `<li><button class="rang" data-act="france-deplier" data-centrale="${esc(l.id)}" data-f="fr-${esc(l.id)}" aria-expanded="${vue}"><span><strong><span>${esc(nomDe(l))}</span>${projetDe(l) ? ico("signet") + '<span class="sr">projet créé</span>' : ""}</strong><span class="cap">${l.nom ? esc(l.commune) + ", " : ""}${nb(l.kw)} kW${l.annee ? `, ${l.annee}` : ""}${dit ? `<br>${dit}` : ""}</span></span><span>${l.potentiel === null ? "" : `<em class="nb">${mwh(l.potentiel)}</em><span class="cap">${France.auMoins(l) ? "au moins, estimé" : "estimé"}</span>`}</span></button>${vue ? `<div class="fr-detail">${barres(l)}${geste(l)}</div>` : ""}</li>`;
   }
   function dessinerDepartement(d) {
     const L = choix(), vus = L.slice(0, combien);
@@ -59,9 +58,8 @@ const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir }) => {
   }
   function dessinerPays() {
     $("#fr-tri").hidden = true; points([]);
-    const s = France.simple(q), A = attente(), L = deps().filter(d => !s || France.simple(d.nom).includes(s) || d.code.toLowerCase().startsWith(s)).sort((a, b) => b.etudiables - a.etudiables);
-    return (A.length && !s ? `<div class="pan fr-demandes"><h3>${A.length > 1 ? "Études demandées" : "Étude demandée"}</h3><ul>${A.map(([, v]) => `<li>${esc(v.nom || "Intercommunalité")}<span class="cap">${v.centrales.length > 1 ? `${v.centrales.length} centrales` : "1 centrale"}</span></li>`).join("")}</ul><p class="cap">${suite(A.map(([e]) => e))}</p></div>` : "")
-      + (L.length ? `<ul class="fr-liste">${L.map(d => `<li><button class="rang" data-act="france-departement" data-dep="${d.code}" data-f="fr-d-${d.code}"><span><strong><span>${esc(d.nom)}</span></strong><span class="cap">${d.code}</span></span><span>${d.etudiables ? `<em class="nb">${nb(d.etudiables)}</em>` : '<span class="cap">Hors Enedis</span>'}</span></button></li>`).join("")}</ul>` : '<p class="vide"><b>Aucun département</b>Essaie un autre nom, ou un numéro.</p>');
+    const s = France.simple(q), L = deps().filter(d => !s || France.simple(d.nom).includes(s) || d.code.toLowerCase().startsWith(s)).sort((a, b) => b.etudiables - a.etudiables);
+    return L.length ? `<ul class="fr-liste">${L.map(d => `<li><button class="rang" data-act="france-departement" data-dep="${d.code}" data-f="fr-d-${d.code}"><span><strong><span>${esc(d.nom)}</span></strong><span class="cap">${d.code}</span></span><span>${d.etudiables ? `<em class="nb">${nb(d.etudiables)}</em>` : '<span class="cap">Hors Enedis</span>'}</span></button></li>`).join("")}</ul>` : '<p class="vide"><b>Aucun département</b>Essaie un autre nom, ou un numéro.</p>';
   }
   function dessiner() {
     if (!ouverte) return;
@@ -123,7 +121,14 @@ const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir }) => {
   $("#fr-q").onkeydown = e => { if (e.key === "Enter") $("#fr-contenu .rang")?.click(); if (e.key === "Escape" && q) { e.stopPropagation(); filtrer(""); } };
   $("#fr-taille").innerHTML = Object.entries(France.TAILLES).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join("");
   $("#fr-taille").onchange = e => { taille = e.target.value; combien = PAGE; depliee = null; dessiner(); $("#france .defile").scrollTop = 0; };
-  const laLigne = () => lignes.find(l => l.id === depliee);
+  /* Le projet reprend ce qui est déjà choisi pour la centrale, comme depuis sa fiche. Zone prête : il s'ouvre. Sinon il attend, et garde le nom du lieu. */
+  let cree = -Infinity;
+  function creer() {
+    const l = lignes.find(l => l.id === depliee); if (!l || projetDe(l)) return;
+    const id = Projets.identifiant(), zone = zoneDe(l), nom = Projets.nomLibre(l.nom ? casse(l.nom) : `${l.commune} ${nb(l.kw)} kW`, app.projets);
+    app.corrections.ecrire(Projets.creer(id, { nom, centrale: l.id, zone: l.epci, lieu: zone ? "" : [l.commune, l.interco].filter(Boolean).join(", ") }, app.affinages[l.id], app.bp[l.id]));
+    if (zone) ouvrirProjet(l.epci, l.id, id); else cree = performance.now();
+  }
 
   function ouvrir() {
     if (ouverte) return;
@@ -142,8 +147,7 @@ const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir }) => {
     france: ouvrir, "france-retour": retour, "france-reessayer": () => attendu ? choisir(attendu) : charger(), "france-departement": b => choisir(b.dataset.dep),
     "france-deplier": b => { depliee = depliee === b.dataset.centrale ? null : b.dataset.centrale; dessiner(); },
     "france-plus": () => { const n = combien; combien += PAGE; dessiner(); $$("#fr-contenu .rang")[n]?.focus({ preventScroll: true }); },
-    "france-demander": () => { const l = laLigne(), d = l && France.demande(l.epci, l.id, app.demandes, l.interco); if (d) app.corrections.ecrire(d); },
-    "france-retirer": () => { const l = laLigne(); if (l) app.corrections.ecrire(France.retirer(l.epci, l.id, app.demandes)); },
+    "france-creer": creer, "france-projets": () => { if (performance.now() - cree < 500) return; fermer(); voirProjets(); },      // le second clic d'un double clic
   };
   return { actions, dessiner, cadrer, fermer, retour, ouverte: () => ouverte, chercher: () => { $("#fr-q").focus(); $("#fr-q").select(); } };
 };

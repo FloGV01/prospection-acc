@@ -29,7 +29,7 @@ def liste(projets, infos, **plus):
 
 
 def test_liste_vide_dit_quoi_faire():
-    assert "Ouvre une centrale" in texte(liste({}, {}))
+    assert "Choisis une centrale, puis touche « Créer un projet »" in texte(liste({}, {}))
 
 
 def test_un_projet_dit_son_etape_son_verdict_et_ses_accords():
@@ -55,13 +55,14 @@ def test_l_ecart_se_voit_dans_la_liste():
 
 def test_la_ligne_de_la_fiche():
     sans, avec = js("C.ligne([], null)"), js("C.ligne(v.l, 'P1')", l=[{"id": "P1", **PROJET}, {"id": "P2", **PROJET, "nom": "Autre"}])
-    assert "Enregistrer comme projet" in sans and "<select" not in sans
+    assert "Créer un projet" in sans and "Enregistrer" not in sans and "<select" not in sans
     assert avec.count("<option") == 3 and 'value="P1" selected' in avec and "Version de travail" in avec and "Gérer" in avec
 
 
 def test_la_saisie_d_un_projet():
     neuf = js("C.saisie({ neuf: true, nom: 'A\"b', etape: 'idee', note: '' })"); suite = js("C.saisie({ nom: 'A', etape: 'pret', note: 'x</textarea>', archive: false })")
     assert "Dupliquer" not in neuf and "Archiver" not in neuf and 'value="A&quot;b"' in neuf
+    assert ">Créer</button>" in neuf and ">Enregistrer</button>" in suite and ">Enregistrer</button>" not in neuf
     assert "Dupliquer" in suite and "Archiver" in suite and '<option value="pret" selected>' in suite and "x&lt;/textarea&gt;" in suite
 
 
@@ -143,7 +144,7 @@ def test_chaque_projet_s_archive_et_se_supprime_depuis_la_liste():
 
 def test_la_liste_propose_d_annuler():
     h = liste({}, {}, dit="Projet « A <b> » supprimé.")
-    assert "A &lt;b&gt;" in h and 'data-act="projet-annuler"' in h and "Aucun projet enregistré" in h
+    assert "A &lt;b&gt;" in h and 'data-act="projet-annuler"' in h and "<b>Aucun projet</b>" in h
     assert "projet-annuler" not in liste({"P1": PROJET}, {"P1": INFO})
 
 
@@ -170,3 +171,35 @@ def test_un_projet_d_une_autre_zone_montre_son_dernier_repere():
 def test_un_projet_d_une_autre_zone_sans_repere():
     h = texte(liste({"Pabcd1234": PROJET}, {"Pabcd1234": {"ailleurs": "Côtière à Montluel"}}))
     assert "Ouvre-le pour le calculer" in h and "€" not in h and "Calcul en cours" not in h
+
+
+def test_un_projet_dont_la_zone_n_est_pas_prete():
+    """Il se voit, se range et se supprime, mais ne s'ouvre pas encore : pas de bouton muet."""
+    h = liste({"Pabcd1234": PROJET}, {"Pabcd1234": {"attente": "Genas, CC de l'Est <i>"}}); t = texte(h)
+    assert "Zone à préparer avec Claude" in t and "Genas, CC de l&#39;Est &lt;i&gt;" in h and "data-id" not in h and "n'existe plus" not in h and "Ouvre-le" not in h
+    assert 'data-act="projet-archiver"' in h and 'data-act="projet-supprimer"' in h
+    assert "Zone à préparer avec Claude" in texte(liste({"Pabcd1234": PROJET}, {"Pabcd1234": {"attente": ""}}))
+
+
+def test_une_ligne_sans_chiffre_garde_ses_trois_colonnes():
+    """Le style aligne la dernière colonne à droite : sans colonne vide, c'est le texte qui partirait à droite."""
+    for i in ({}, {"P1": {"attente": "Genas"}}, {"P1": {"ailleurs": "Côtière"}}):
+        assert re.search(r"<span></span></(div|button)>", liste({"P1": PROJET}, i)), i
+
+
+def test_mes_projets_separe_les_zones_pretes_des_autres():
+    projet = lambda nom, zone: PROJET | {"nom": nom, "zone": zone, "producteurs": {}}
+    code = f"const APP = {json.dumps(str(APP) + '/')}, v = JSON.parse(require('fs').readFileSync(0)), el = {{}};" + """
+const M = Object.fromEntries([['Calculs', 'calculs'], ['Projets', 'projets'], ['Classeur', 'classeur'], ['Affinage', 'affinage'], ['Suivi', 'suivi']].map(([n, f]) => [n, require(APP + f + '.js')]));
+const Outils = { $: s => el[s] ||= {}, remplacer: (e, h) => { e.h = h; } };
+const app = { projets: v.projets, zoneOuverte: '240100883', zonesEtudiees: v.zones, nomZone: e => v.zones.find(z => z.epci === e)?.nom || '', centrales: [{ id: 'c1', nom: 'Mairie', kw: 100, commune: 'Blyes' }], moteur: null, corrections: { etat: () => 'ok', tout: () => ({}) } };
+const m = new Function('Outils', ...Object.keys(M), require('fs').readFileSync(APP + 'mesprojets.js', 'utf8') + ';return MesProjets')(Outils, ...Object.values(M))(app); m.montrer(true);
+process.stdout.write(JSON.stringify([el['#projets'].h, m.nombre()]));"""
+    v = {"projets": {"P1": projet("Ici", "240100883"), "P2": projet("Là", "240100610"), "P3": projet("Attend", "246900575") | {"lieu": "Genas, CC de l'Est"}}, "zones": [{"epci": "240100883", "nom": "Plaine"}, {"epci": "240100610", "nom": "Côtière"}]}
+    r = subprocess.run(["node", "-e", code], input=json.dumps(v), capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    h, n = json.loads(r.stdout)
+    ligne = {nom: next(x for x in h.split("<li>") if f"<span>{nom}</span>" in x) for nom in ("Ici", "Là", "Attend")}
+    assert "Mairie, Blyes" in ligne["Ici"] and "Côtière" in ligne["Là"] and "data-id" in ligne["Là"]
+    assert "Zone à préparer avec Claude" in ligne["Attend"] and "Genas" in ligne["Attend"] and "data-id" not in ligne["Attend"]
+    assert h.count("Zone à préparer") == 1 and n == 3
