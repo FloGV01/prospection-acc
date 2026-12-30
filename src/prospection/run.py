@@ -264,7 +264,7 @@ def preparer(cfg: dict) -> None:
     localisation.localiser(s["centrales"], s["candidats"], s["toits"], s["communes"], corrections, {r["id_centrale"]: (r["lat"], r["lon"]) for r in indices.lire_reperes(config.RACINE / "donnees" / "reperes.csv")})
     mesures, ecartes = s["consos"]
     couverts = consommateurs.rapprocher(mesures, s["etabs"])
-    couverts |= noms.appliquer(mesures, noms.lire(config.RACINE / "donnees" / "noms.csv"))
+    couverts |= noms.appliquer(mesures, noms.lire(config.RACINE / "donnees" / "noms.csv"), cfg["zone"]["epci"])
     pistes.proposer(mesures, s["etabs"], estimation.ratios_effectif(s["etabs"], mesures), cfg["pistes"], s["classes"])
     epci = {insee for insee, c in s["communes"].items() if c["epci"]}
     estimes, non_estimes, erreur = estimation.estimer(s["etabs"], couverts, mesures, epci, cfg)
@@ -276,7 +276,7 @@ def preparer(cfg: dict) -> None:
     notes += [f"Courbe secrète chez Enedis, remplacée par la courbe tertiaire : {courbes.LIBELLES[k]}"
               for k in courbes.remplacees(cfg)]
     liste, consos, deja = operations.retirer(s["centrales"], mesures + estimes,
-                                             operations.lire(config.RACINE / "donnees" / "operations.csv"))
+                                             operations.lire(config.RACINE / "donnees" / "operations.csv"), cfg["zone"]["epci"])
     _garder(cfg, "prepare.pkl", {"centrales": liste, "consos": consos, "erreur": erreur, "operations": deja,
                                  "notes": notes + operations.note(deja), "registre": s["registre"]})
     print(f"{len(mesures)} consommateurs mesurés, {len(estimes)} estimés, "

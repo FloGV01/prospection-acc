@@ -6,7 +6,7 @@ import pytest
 
 from prospection import config, consommateurs, estimation, localisation, operations, run
 
-ENTETE = "operation,type,id,nom,note,source,vu\n"
+ENTETE = "operation,type,id,nom,note,source,vu,zone\n"
 
 
 def ecrire(tmp_path, *lignes):
@@ -16,8 +16,8 @@ def ecrire(tmp_path, *lignes):
 
 
 def test_centrales_et_participants_sortent_du_calcul(tmp_path):
-    f = ecrire(tmp_path, "Op,centrale,c1,,,https://x.fr,2026-12-23", "Op,siret,12345678900011,Vu,,https://x.fr,2026-12-23",
-               "Op,consommateur,m-000000000002,,,https://x.fr,2026-12-23", "Op,siret,99999999900011,Caché,,https://x.fr,2026-12-23")
+    f = ecrire(tmp_path, "Op,centrale,c1,,,https://x.fr,2026-12-23,240100883", "Op,siret,12345678900011,Vu,,https://x.fr,2026-12-23,240100883",
+               "Op,consommateur,m-000000000002,,,https://x.fr,2026-12-23,240100883", "Op,siret,99999999900011,Caché,,https://x.fr,2026-12-23,240100883")
     centrales = [Objet(id="c1"), Objet(id="c2")]
     consos = [Objet(id="e-1", siret="12345678900011", kwh_an=5), Objet(id="m-000000000002", siret=None, kwh_an=7),
               Objet(id="m-3", siret=None, kwh_an=9)]
@@ -32,8 +32,8 @@ def test_sans_fichier_rien_ne_change(tmp_path):
     assert (c, k) == (centrales, consos) and bilan["noms"] == [] and operations.note(bilan) == []
 
 
-@pytest.mark.parametrize("ligne", ["Op,centrale,faute,,,https://x.fr,2026-12-23",
-                                   "Op,consommateur,m-00000000abcd,,,https://x.fr,2026-12-23"])
+@pytest.mark.parametrize("ligne", ["Op,centrale,faute,,,https://x.fr,2026-12-23,240100883",
+                                   "Op,consommateur,m-00000000abcd,,,https://x.fr,2026-12-23,240100883"])
 def test_un_identifiant_disparu_arrete_le_calcul(tmp_path, ligne):
     """L'empreinte m-… change si Enedis réécrit l'adresse : le site qu'on croit retiré reviendrait sans bruit."""
     f = ecrire(tmp_path, ligne)
@@ -42,10 +42,10 @@ def test_un_identifiant_disparu_arrete_le_calcul(tmp_path, ligne):
 
 
 @pytest.mark.parametrize("ligne", [
-    "Op,centrales,c1,,,https://x.fr,2026-12-23", "Op,siret,12345678900011,,,,2026-12-23", "Op,siret,12345678900011,,,https://x.fr,",
-    "Op,siret,12345678900011,,,https://x.fr,hier", ",siret,12345678900011,,,https://x.fr,2026-12-23",
-    'Op,siret,"1,23E+13",,,https://x.fr,2026-12-23', "Op,siret,1234567890001,,,https://x.fr,2026-12-23",
-    "Op,consommateur,12345678900011,,,https://x.fr,2026-12-23", "Op;siret;12345678900011;;;https://x.fr;2026-12-23"])
+    "Op,centrales,c1,,,https://x.fr,2026-12-23,240100883", "Op,siret,12345678900011,,,,2026-12-23,240100883", "Op,siret,12345678900011,,,https://x.fr,,240100883",
+    "Op,siret,12345678900011,,,https://x.fr,hier,240100883", ",siret,12345678900011,,,https://x.fr,2026-12-23,240100883",
+    'Op,siret,"1,23E+13",,,https://x.fr,2026-12-23,240100883', "Op,siret,1234567890001,,,https://x.fr,2026-12-23,240100883",
+    "Op,consommateur,12345678900011,,,https://x.fr,2026-12-23,240100883", "Op;siret;12345678900011;;;https://x.fr;2026-12-23"])
 def test_une_ligne_mal_remplie_est_refusee(tmp_path, ligne):
     with pytest.raises(operations.FichierInvalide, match="operations.csv"):
         operations.lire(ecrire(tmp_path, ligne))
@@ -59,7 +59,7 @@ def test_un_fichier_en_points_virgules_est_refuse(tmp_path):
 
 
 def test_les_espaces_d_un_siret_sont_acceptes(tmp_path):
-    f = ecrire(tmp_path, "Op,siret, 123 456 789 00011 ,,,https://x.fr,2026-12-23")
+    f = ecrire(tmp_path, "Op,siret, 123 456 789 00011 ,,,https://x.fr,2026-12-23,240100883")
     assert operations.lire(f)[0]["id"] == "12345678900011"
 
 
@@ -114,4 +114,21 @@ def test_le_fichier_du_projet_est_valide():
 
 
 def test_une_source_peut_etre_un_article_public_sans_lien(tmp_path):
-    assert operations.lire(ecrire(tmp_path, "Op,siret,12345678900011,,,article public,2026-12-23"))[0]["source"] == "article public"
+    assert operations.lire(ecrire(tmp_path, "Op,siret,12345678900011,,,article public,2026-12-23,240100883"))[0]["source"] == "article public"
+
+
+def test_les_lignes_d_une_autre_zone_ne_s_appliquent_que_si_elles_y_sont(tmp_path):
+    f = ecrire(tmp_path, "Op,centrale,c1,,,https://x.fr,2026-12-23,240100883", "Op,siret,99999999900011,Caché,,https://x.fr,2026-12-23,240100883")
+    lignes = operations.lire(f)
+    _, _, bilan = operations.retirer([Objet(id="c2")], [], lignes, "240100610")
+    assert bilan == {"noms": [], "centrales": 0, "consommateurs": 0, "kwh_an": 0, "introuvables": []} and operations.note(bilan) == []
+    voisin = Objet(id="e-1", siret="99999999900011", kwh_an=5)      # un participant qui déborde sur la zone voisine en sort aussi
+    c, k, bilan = operations.retirer([Objet(id="c2")], [voisin], lignes, "240100610")
+    assert k == [] and bilan["noms"] == ["Op"] and bilan["centrales"] == 0 and bilan["introuvables"] == []
+    with pytest.raises(operations.FichierInvalide, match="c1"):
+        operations.retirer([Objet(id="c2")], [], lignes, "240100883")
+
+
+def test_une_operation_sans_zone_est_refusee(tmp_path):
+    with pytest.raises(operations.FichierInvalide, match="zone"):
+        operations.lire(ecrire(tmp_path, "Op,centrale,c1,,,https://x.fr,2026-12-23,"))

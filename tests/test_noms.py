@@ -6,8 +6,8 @@ import pytest
 from prospection import config, noms, run
 from prospection.consommateurs import Consommateur
 
-ENTETE = "id,nom,siret,preuve,vu\n"
-LIGNE = "m-000000000001,Verrerie,12345678900011,seule verrerie de la commune,2026-12-26"
+ENTETE = "id,nom,siret,preuve,vu,zone\n"
+LIGNE = "m-000000000001,Verrerie,12345678900011,seule verrerie de la commune,2026-12-26,240100883"
 
 
 def ecrire(tmp_path, *lignes):
@@ -56,7 +56,7 @@ def test_le_vrai_fichier_se_lit():
 
 
 # Noms trouvés par recherche : proposés avec leur preuve, jamais présentés comme sûrs.
-PROBABLE = "cle,nom,preuve,vu\nabcdef012345,Scierie Dupont,seule scierie de la rue,2026-12-27\n"
+PROBABLE = "cle,nom,preuve,vu,zone\nabcdef012345,Scierie Dupont,seule scierie de la rue,2026-12-27,240100883\n"
 
 
 def probables(tmp_path, texte=PROBABLE):
@@ -93,3 +93,27 @@ def test_l_app_recoit_les_noms_probables():
     from prospection import app
     code = inspect.getsource(app.exporter); assert code.index("noms.proposer(") < code.rindex("ecrire(")
     assert len(noms.lire_probables(config.RACINE / "donnees" / "noms-probables.csv")) >= 15
+
+
+# Une ligne appartient à une zone : exigée chez elle, appliquée ailleurs si le site y est (les zones voisines se chevauchent).
+
+@pytest.mark.parametrize("zone, arrete", [("240100883", True), ("240100610", False)])
+def test_un_site_disparu_n_arrete_que_sa_zone(tmp_path, zone, arrete):
+    for appel in (lambda: noms.appliquer([], noms.lire(ecrire(tmp_path, LIGNE)), zone), lambda: noms.proposer([], probables(tmp_path), zone)):
+        if arrete:
+            with pytest.raises(noms.FichierInvalide):
+                appel()
+        else:
+            assert not appel()
+
+
+def test_un_nom_d_une_zone_voisine_sert_si_le_site_est_la(tmp_path):
+    c = site()
+    assert noms.appliquer([c], noms.lire(ecrire(tmp_path, LIGNE)), "240100610") == {"12345678900011"} and c.nom == "Verrerie"
+
+
+def test_une_ligne_sans_zone_est_refusee(tmp_path):
+    with pytest.raises(noms.FichierInvalide):
+        noms.lire(ecrire(tmp_path, LIGNE.replace("240100883", "")))
+    with pytest.raises(noms.FichierInvalide):
+        probables(tmp_path, PROBABLE.replace("240100883", "ici"))

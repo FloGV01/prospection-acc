@@ -1,7 +1,7 @@
-id,nom,siret,preuve,vu
-m-176f6f0f742b,Verallia,72203459200104,"seule verrerie active de Lagnieu dans SIRENE, rond-point de Saint-Gobain",2026-12-26
-m-c253e7944550,Carrefour Market,44028375202420,"supermarché de la ZAC de la Billonnette, à environ 150 m",2026-12-26
-m-f041fbda346a,Sonepar (Sonelog),79012178400090,seul grossiste de l'allée de Curebourse dans SIRENE,2026-12-26
-m-f83ade59421d,Bernard Agriculture,51992470800166,seul négociant actif à La Cornaille dans SIRENE,2026-12-26
-m-cc0cf9b24b46,Burger King,91534866800020,même numéro de rue dans OpenStreetMap,2026-12-26
-m-06c0a2a4ba63,Guillet,54582024300016,"seule usine de métal active de Villebois, 875 route de la Gare",2026-12-26
+id,nom,siret,preuve,vu,zone
+m-176f6f0f742b,Verallia,72203459200104,"seule verrerie active de Lagnieu dans SIRENE, rond-point de Saint-Gobain",2026-12-26,240100883
+m-c253e7944550,Carrefour Market,44028375202420,"supermarché de la ZAC de la Billonnette, à environ 150 m",2026-12-26,240100883
+m-f041fbda346a,Sonepar (Sonelog),79012178400090,seul grossiste de l'allée de Curebourse dans SIRENE,2026-12-26,240100883
+m-f83ade59421d,Bernard Agriculture,51992470800166,seul négociant actif à La Cornaille dans SIRENE,2026-12-26,240100883
+m-cc0cf9b24b46,Burger King,91534866800020,même numéro de rue dans OpenStreetMap,2026-12-26,240100883
+m-06c0a2a4ba63,Guillet,54582024300016,"seule usine de métal active de Villebois, 875 route de la Gare",2026-12-26,240100883

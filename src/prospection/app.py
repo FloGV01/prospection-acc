@@ -159,6 +159,11 @@ def _coins(formes) -> list[tuple[float, float]]:
     return [(ouest, sud), (est, nord)]
 
 
+def cles(contenus: dict) -> dict:
+    """Ce que contient la zone, sans rien d'autre : les autres zones y reconnaissent une centrale ou un voisin commun."""
+    return {"centrales": [c["id"] for c in contenus["centrales"]], "voisins": [v["cle"] for v in contenus["voisins"]]}
+
+
 def sommaire(dossier: Path, zones: list[dict]) -> list[dict]:
     """Les zones prêtes, dans l'ordre de config.toml : ce que la page propose au choix."""
     lire = lambda epci, nom: json.loads((dossier / epci / f"{nom}.json").read_text(encoding="utf-8"))
@@ -236,7 +241,7 @@ def exporter(cfg: dict) -> None:
     zone = unary_union([shape(c["contour"]) for c in communes])
     zone_en_km = transform(zone, lambda points: [_km(x, y, centre) for x, y in points])
     contenus = donnees(sortie, cfg["prix"], centre, {k: c["nom"] for k, c in toutes.items()}, proposes, zone_en_km, densite)
-    noms.proposer(contenus["voisins"], noms.lire_probables(config.RACINE / "donnees" / "noms-probables.csv"))
+    noms.proposer(contenus["voisins"], noms.lire_probables(config.RACINE / "donnees" / "noms-probables.csv"), cfg["zone"]["epci"])
     contenus["reglages"] |= {"replie_mwh": cfg["affichage"]["replie_mwh"], "dependance": cfg["affichage"]["dependance"], "baisse": cfg["affichage"]["baisse"], "gain_cercle_min": cfg["affichage"]["gain_cercle_min"], "bp": cfg["bp"]["reglages"], "finance": cfg["finance"], "optimum": cfg["optimum"],
                              "tranches_mwh": cfg["classement"]["tranches_mwh"],
                              "regles": cfg["regles"] | {"puissance_min_kw": cfg["sources"]["registre"]["puissance_min_kw"]}}
@@ -260,6 +265,7 @@ def exporter(cfg: dict) -> None:
     perdues = {c["commune"] for c in contenus["centrales"] if c["localisation"] in INCERTAINES}
     points = [(p["lon"], p["lat"]) for l in contenus["indices"]["propositions"].values() for p in l]
     contenus["detail"], manque = fonds.exporter_detail(cfg, [c for c in communes if c["nom"] in perdues], points, centre, dossier / "detail")
+    contenus["cles"] = cles(contenus)
     ecrire(dossier, contenus | {"carte": carte(communes, traces, centre, densite)})
     ecrire(dossier.parent.parent, {"zones": sommaire(dossier.parent, cfg["zones"])})
     print(f"{len(contenus['voisins'])} voisins, dont {sum(bool(v['lieux']) for v in contenus['voisins'])} avec un nom proposé par l'IGN")

@@ -280,7 +280,7 @@ def test_exporter_ecrit_les_fichiers(sortie, tmp_path, monkeypatch):
     assert json.loads((tmp_path / "app/donnees/zones/240100883/carte.json").read_text())["communes"][0]["jusqua"] == 20
     assert reglages["replie_mwh"] == 10 and reglages["dependance"] == 0.3 and reglages["gain_cercle_min"] == 200 and reglages["optimum"]["min_voisin"] == 300 and reglages["baisse"] == 0.3 and reglages["sources"][-1] == "Indices, earthpv"      # leurs licences demandent de les citer
     assert sorted(f.name for f in (tmp_path / "app/donnees/zones/240100883").iterdir()) == [
-        "autres.json", "baremes.json", "carte.json", "centrales.json", "detail.json", "fonds.json", "indices.json", "moteur.json", "postes.json", "reglages.json", "terrains.json", "voisins.json"]
+        "autres.json", "baremes.json", "carte.json", "centrales.json", "cles.json", "detail.json", "fonds.json", "indices.json", "moteur.json", "postes.json", "reglages.json", "terrains.json", "voisins.json"]
     assert [z["epci"] for z in json.loads((tmp_path / "app/donnees/zones.json").read_text())] == ["240100883"]
     (tmp_path / "infos.json").unlink()
     with pytest.raises(FileNotFoundError, match="exporter"):

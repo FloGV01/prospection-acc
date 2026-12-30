@@ -96,3 +96,16 @@ def test_le_sommaire_liste_les_zones_pretes(tmp_path):
     assert app.sommaire(tmp_path, zones) == [
         {"epci": PLAINE, "nom": "Plaine de l'Ain", "departement": "01", "communes": 3, "centrales": 2, "calcule_le": "2026-12-30"},
         {"epci": COTIERE, "nom": "Côtière à Montluel", "departement": "01", "communes": 3, "centrales": 1, "calcule_le": "2026-12-30"}]
+
+
+def test_les_cles_disent_ce_que_contient_une_zone():
+    contenus = {"centrales": [{"id": "17W1", "kw": 5}], "voisins": [{"cle": "aaa", "nom": "X"}, {"cle": "bbb"}]}
+    assert app.cles(contenus) == {"centrales": ["17W1"], "voisins": ["aaa", "bbb"]}
+
+
+@pytest.mark.parametrize("fichier", ["noms.csv", "noms-probables.csv", "operations.csv"])
+def test_chaque_ligne_ecrite_a_la_main_a_une_zone_connue(fichier):
+    import csv
+    connues = {z["epci"] for z in config.charger()["zones"]}
+    with (config.RACINE / "donnees" / fichier).open(encoding="utf-8") as f:
+        assert {l["zone"] for l in csv.DictReader(f)} <= connues
