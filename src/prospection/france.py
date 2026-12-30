@@ -33,7 +33,9 @@ _DEDIE = set("ecole college lycee gymnase stade ehpad piscine mediatheque creche
 _LIEU = _DEDIE | set("crematorium dechetterie municipal municipaux municipale technique tennis boulodrome aeroport gare parking parkings ombriere ombrieres step "
                      "carrefour intermarche lidl ikea decathlon auchan".split())
 _PROJET = set("centrale parc ferme solaire solaires photovoltaique photovoltaiques pv ombriere ombrieres".split())
-_METIER = set("""energie energies energy enr solar invest investissement investissements developpement services service system systems systeme industrie industries
+# « Durand Énergie » est souvent un particulier et sa toiture : ces mots ne suffisent pas pour une petite centrale.
+_VAGUE = set("energie energies energy enr solar invest investissement investissements developpement services service system systems systeme".split())
+_METIER = set("""industrie industries
 industriel groupe holding logistique logistic transports transport distribution negoce constructions construction menuiserie menuiseries charpente
 charpentes couverture etancheite ventilation paysage paysages emballage emballages granulats carriere carrieres plastiques plastique metallerie mecanique usinage tubes
 chimie chemical materiaux automobiles garage hotel camping restaurant supermarche hypermarche magasin entrepot entrepots imprimerie scierie laiterie
@@ -52,8 +54,10 @@ marcelle margaux marguerite marie marielle marine marion marthe martine mathias 
 micheline mickael mireille monique morgane muriel myriam nadege nadia nadine nathalie nicolas nicole noel odette odile olivier pascal pascale patrice
 patricia patrick paul paulette pauline philippe pierre pierrette quentin rachel raphael raymond raymonde regis remi remy rene renee robert roger roland
 romain rose sabine sabrina samuel sandra sandrine sebastien serge severine simon simone solange sophie stephane stephanie suzanne sylvain sylvia sylviane
-sylvie theo theodore therese thierry thomas valentin valerie vanessa veronique victor vincent virginie viviane william xavier yann yannick yohan yolande
-yves yvette yvon yvonne""".split())
+sylvie theo theodore therese thibaud thibault thibaut thierry thomas valentin valerie vanessa veronique victor vincent virginie viviane william xavier yann yannick yohan yolande
+yves yvette yvon yvonne
+aymeric charly dylan eliane elsa emma enzo ginette gwendal ivan jocelyn jocelyne jordan killian leo loick lucile lydia marius mathis mehdi morgan
+norbert regine richard rodolphe romuald roselyne sarah stephan steven sylvette tanguy teddy tony wilfried yoan yoann yvan""".split())
 _CIVILITE = {"m", "mr", "mme", "mlle", "monsieur", "madame", "ei", "eirl"}
 
 
@@ -70,9 +74,9 @@ def nom_public(nom: str, kw: float, commune: str = "") -> str | None:
     for i, m in enumerate(mots):
         if m in _PRENOMS and not (i and mots[i - 1] in ("saint", "sainte", "st", "ste")) and not (_DEDIE & set(mots[:i]) and not _PROJET & set(mots)):
             return None      # sauf « École Jules Ferry » : le lieu vient avant le prénom
-    if (_LIEU | _SOCIETE | _METIER) & set(mots) or kw > 500 and _PROJET & set(mots):
+    if (_LIEU | _SOCIETE | _METIER) & set(mots) or kw > 500 and (_PROJET | _VAGUE) & set(mots):
         return nom
-    reste = {m for m in mots if len(m) > 3} - _PROJET
+    reste = {m for m in mots if len(m) > 3} - _PROJET - _VAGUE
     return nom if reste and reste <= set(_mots(commune)) else None
 
 

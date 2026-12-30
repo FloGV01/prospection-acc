@@ -23,7 +23,7 @@
 Limite : ces deux zones ont beaucoup d'industrie. Le tri y suit surtout la taille des centrales. Ailleurs, il n'est pas vérifié.
 
 ## Noms
-Le registre contient des noms de particuliers. Un nom ne sort que s'il est celui d'une société, d'un lieu public ou de la commune. Environ 20 000 centrales sur 101 000 ont un nom affiché ; les autres s'appellent « Centrale à » et leur commune.
+Le registre contient des noms de particuliers. Un nom ne sort que s'il est celui d'une société, d'un lieu public ou de la commune. Jusqu'à 500 kW, « Durand Énergie » ne suffit pas : c'est souvent un particulier et sa toiture. 18 121 centrales sur 101 055 ont un nom affiché ; les autres s'appellent « Centrale à » et leur commune.
 
 ## Défauts trouvés et corrigés
 - Une commune non publiée comptait pour zéro dès qu'une voisine l'était (Lavaur : 66 MWh). Elle est maintenant inconnue.

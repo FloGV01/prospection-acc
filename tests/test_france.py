@@ -51,14 +51,14 @@ def test_etat():
 
 @pytest.mark.parametrize("nom, kw", [
     ("SARL DUPONT 1", 100), ("GAEC DE BELLEVUE", 90), ("SAS LES SAINT-JEAN", 90), ("École Jules Ferry", 60), ("Centre technique municipal", 40),
-    ("CENTRALE SOLAIRE TQ 1 - 01150", 8750), ("ANJOS VENTILATION", 100), ("CHARPENTES DU BUGEY", 100), ("DUPONT ENERGIES", 100)])
+    ("CENTRALE SOLAIRE TQ 1 - 01150", 8750), ("ANJOS VENTILATION", 100), ("CHARPENTES DU BUGEY", 100), ("SAS DUPONT ENERGIES", 100), ("DUPONT ENERGIES", 900)])
 def test_un_nom_de_societe_ou_de_lieu_public_se_montre(nom, kw):
     assert nom_public(nom, kw) == nom
 
 
 @pytest.mark.parametrize("nom, kw", [
     ("DUPONT PASCAL_", 100), ("ED99_0000_DUPONT XAVIER_BAT_1", 100), ("DUPONT F", 100), ("Dupont_N", 100), ("PV DUPONT TREVOUX", 100),
-    ("CENTRALE SOLAIRE DURAND", 100), ("CENTRALE SOLAIRE PAUL DURAND", 9000), ("EURL PAUL DURAND", 100), ("EI DURAND", 100), ("M. DURAND", 9000), ("DUPONT PAUL", 100), ("BATIMENT DUPONT", 100), ("HANGAR DURAND", 100), ("DUPONT Damien_Lieu-dit l'Hôpital", 250), ("DURAND Paul école", 100), ("DUPONT 2 - Auto-conso", 100), ("PARKING PAUL DURAND", 100),
+    ("CENTRALE SOLAIRE DURAND", 100), ("CENTRALE SOLAIRE PAUL DURAND", 9000), ("EURL PAUL DURAND", 100), ("EI DURAND", 100), ("M. DURAND", 9000), ("DUPONT PAUL", 100), ("BATIMENT DUPONT", 100), ("HANGAR DURAND", 100), ("DUPONT Damien_Lieu-dit l'Hôpital", 250), ("DURAND Paul école", 100), ("DUPONT 2 - Auto-conso", 100), ("PARKING PAUL DURAND", 100), ("DUPONT ENERGIES", 100), ("DURAND SOLAR 2", 250), ("DURAND INVEST", 90), ("SAS THIBAULT DURAND ENERGIE", 200), ("SAS_RICHARD_DURAND_ENERGIES", 250), ("GAEC YOANN DURAND", 90),
     ("CENTRALE DURAND JEAN-MARC", 9000), ("privé", 100), ("confidentiel", 100), ("-", 100), ("", 100)])
 def test_un_nom_de_particulier_possible_ne_sort_pas(nom, kw):
     assert nom_public(nom, kw) is None
@@ -139,6 +139,11 @@ def test_un_registre_coupe_ne_remplace_rien(cfg):
     with pytest.raises(france.http.SourceIndisponible):
         france.exporter(cfg | {"france": cfg["france"] | {"minimum": 1000}})
     assert ecrit(cfg)[0]["departements"]
+
+
+def test_energie_et_le_nom_de_la_commune():
+    assert nom_public("SOLAR PRIVAS", 100, "Privas") == "SOLAR PRIVAS"
+    assert nom_public("DURAND ENERGIE PRIVAS", 100, "Privas") is None
 
 
 def test_un_nom_avec_un_long_numero_ne_sort_pas():      # numéro de compteur ou SIREN écrit dans le nom
