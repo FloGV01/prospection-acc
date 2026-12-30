@@ -6,9 +6,9 @@ let ouverte = false, z = null, vu = null, panne = false, tout = false, minuteur 
 const auj = () => new Date().toLocaleDateString("sv-SE"), nombre = () => Suivi.agenda(app.suivis, auj()).maintenant.length;
 
 function appel(x) {
-  const la = app.centrales.some(c => c.id === x.centrale), producteur = x.id.startsWith("c_"), note = x.appels.at(-1).note;
-  const dedans = `<span><strong><span>${esc(producteur && la ? app.nomDe(x.centrale) : x.qui || "Sans nom")}</span></strong><span class="cap">${producteur ? `Producteur${la ? `, ${esc(app.centrales.find(c => c.id === x.centrale).commune)}` : ""}` : la ? `Voisin de ${esc(app.nomDe(x.centrale))}` : "Voisin d'une centrale disparue"}${x.contact ? `. ${esc(x.contact)}` : ""}</span><span class="cap">${esc(Suivi.court(x, auj()))}</span>${note ? `<span class="cap">${esc(note)}</span>` : ""}</span>`;
-  return `<li>${la ? `<button class="rang" data-id="${esc(x.centrale)}" data-vers="${esc(x.id)}">${dedans}</button>` : `<div class="rang">${dedans}</div>`}${x.tel ? `<a class="lien nb" href="tel:${x.tel.replace(/[ .]/g, "")}">${esc(x.tel)}</a>` : ""}</li>`;
+  const la = app.centrales.some(c => c.id === x.centrale), loin = la ? null : app.ou(x.centrale), producteur = x.id.startsWith("c_"), note = x.appels.at(-1).note;
+  const dedans = `<span><strong><span>${esc(producteur && la ? app.nomDe(x.centrale) : x.qui || "Sans nom")}</span></strong><span class="cap">${producteur ? `Producteur${la ? `, ${esc(app.centrales.find(c => c.id === x.centrale).commune)}` : loin ? `, ${esc(app.nomZone(loin))}` : ""}` : la ? `Voisin de ${esc(app.nomDe(x.centrale))}` : loin === null ? "Voisin d'une centrale disparue" : `Voisin d'${esc(app.nomDe(x.centrale))}`}${x.contact ? `. ${esc(x.contact)}` : ""}</span><span class="cap">${esc(Suivi.court(x, auj()))}</span>${note ? `<span class="cap">${esc(note)}</span>` : ""}</span>`;
+  return `<li>${la || loin ? `<button class="rang" data-id="${esc(x.centrale)}" data-vers="${esc(x.id)}">${dedans}</button>` : `<div class="rang">${dedans}</div>`}${x.tel ? `<a class="lien nb" href="tel:${x.tel.replace(/[ .]/g, "")}">${esc(x.tel)}</a>` : ""}</li>`;
 }
 function utile(d) {
   const v = d.voisin, s = Suivi.lire(app.suivis["v_" + d.cle]), piste = Calculs.peutEtre(v);

@@ -156,3 +156,17 @@ def test_sans_connexion_la_liste_dit_que_rien_ne_part_en_ligne():
     """Page ouverte sans être connecté à Claude : les projets restent sur l'appareil, et cela se voit dès l'accueil."""
     for projets in ({}, {"p1": PROJET}):
         assert "sur cet appareil seulement" in texte(liste(projets, {}, etat="navigateur")) and "Connecte-toi" not in liste(projets, {}, etat="ok")
+
+
+# Un projet d'une autre zone : son dernier repère, et un clic qui l'ouvre là-bas
+
+def test_un_projet_d_une_autre_zone_montre_son_dernier_repere():
+    i = {"ailleurs": "Côtière à Montluel", "verdict": "creuser", "gain": 5300, "le": "2026-12-28"}
+    h = liste({"Pabcd1234": PROJET | {"nom": "Balan"}}, {"Pabcd1234": i})
+    assert '<button class="rang" data-id="c1" data-projet="Pabcd1234">' in h
+    assert "Côtière à Montluel" in texte(h) and "Chiffres du 28/12/2026" in texte(h) and "5 300 €" in texte(h) and "n'existe plus" not in h
+
+
+def test_un_projet_d_une_autre_zone_sans_repere():
+    h = texte(liste({"Pabcd1234": PROJET}, {"Pabcd1234": {"ailleurs": "Côtière à Montluel"}}))
+    assert "Ouvre-le pour le calculer" in h and "€" not in h and "Calcul en cours" not in h

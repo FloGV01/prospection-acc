@@ -22,7 +22,7 @@ const retires = n => n ? ` ${n === 1 ? "Une phrase retirée" : n + " phrases ret
 /* ---------- Questions libres : Claude choisit le calcul, l'app le fait ---------- */
 const fils = new Map(), fil = sujet => fils.get(sujet) || fils.set(sujet, { texte: "", suite: [], reponses: new Map() }).get(sujet);
 /* zone : la même page parle de toute la zone ou d'une centrale. version : change dès qu'une correction change un chiffre ou un nom. */
-const version = () => { const p = app.projets?.[app.projet]; return JSON.stringify([app.faits, app.affinages, app.implantations, app.nouvelles, app.prix, Object.entries(app.questions || {}).flatMap(([k, q]) => q.ecartes ? [[k, q.ecartes]] : []), ...(p ? [app.projet, p.choix, p.prix, p.cercle, p.optimum] : [])]); };
+const version = () => { const p = app.projets?.[app.projet]; return JSON.stringify([app.zoneOuverte, app.faits, app.affinages, app.implantations, app.nouvelles, app.prix, Object.entries(app.questions || {}).flatMap(([k, q]) => q.ecartes ? [[k, q.ecartes]] : []), ...(p ? [app.projet, p.choix, p.prix, p.cercle, p.optimum] : [])]); };
 function echange(x, f, i) {
   const r = f.reponses.get(x) || {}, vus = r.arret ? x.calculs : x.calculs.filter(k => k.schema), calculs = vus.length ? `<p class="cap">${r.arret ? "Calculs en cours" : "Calculs faits par l'app"} :</p><ul class="calculs">${vus.map(k => `<li>${esc(k.t)}${k.schema ? Schemas[k.schema.sorte](k.schema.lignes || k.schema) : ""}</li>`).join("")}</ul>` : "";
   return `<div class="echange"><h4>${esc(x.q)}</h4>` + (r.arret ? `<p role="status">Claude cherche la réponse…</p>${calculs}<button class="pilule" data-dialogue="arreter" data-i="${i}" data-f="arreter-${i}">Arrêter</button>`

@@ -45,7 +45,7 @@ const Placement = ((I, A, K, X) => {
         const p = I.lirePuissance(champs.kw, contexte.regles); if (p.erreur) return non("kw", p.erreur);
         if (champs.date && !I.valable("date_service", champs.date)) return non("date", "Écris une date entre 1990 et 2035, ou laisse vide.");
         const id = I.identifiant(), ligne = A.ligne.nouvelle(id), { lat, lon } = I.enDegres(point.x, point.y, contexte.origine);
-        ecrire({ [ligne]: { valeur: { lat, lon, kw: p.kw, nom: champs.nom.trim().slice(0, 120), mise_en_service: champs.date || null } } }); return { id, avant: { [ligne]: { valeur: null } } };
+        ecrire({ [ligne]: { valeur: { lat, lon, kw: p.kw, nom: champs.nom.trim().slice(0, 120), mise_en_service: champs.date || null, ...(contexte.zone ? { zone: contexte.zone } : {}) } } }); return { id, avant: { [ligne]: { valeur: null } } };
       },
     };
   }

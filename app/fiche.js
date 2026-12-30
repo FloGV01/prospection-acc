@@ -723,7 +723,7 @@ function garderProjet() {
   if (erreur) { v.erreur = erreur; rafraichir(); $('#projet-f [name="nom"]').focus(); return false; }
   if (!v.neuf) { projetv = null; const l = Projets.changements(app.projet, v.avant, v); if (Object.keys(l).length) ecrire(l); rafraichir(); return true; }
   const id = Projets.identifiant();
-  ecrire({ ...Projets.creer(id, { nom, centrale: c.id }, app.commun(c), app.plan(c)[c.id], Projets.repere(e, jourAuj(), app.reglages)), ...Projets.champ(id, "etape", v.etape), ...(v.note.trim() ? Projets.champ(id, "note", v.note.trim()) : {}) }); app.projet = id; projetv = null; rafraichir(); return true;
+  ecrire({ ...Projets.creer(id, { nom, centrale: c.id, zone: app.zoneOuverte }, app.commun(c), app.plan(c)[c.id], Projets.repere(e, jourAuj(), app.reglages)), ...Projets.champ(id, "etape", v.etape), ...(v.note.trim() ? Projets.champ(id, "note", v.note.trim()) : {}) }); app.projet = id; projetv = null; rafraichir(); return true;
 }
 function basculerVoisin(cle, montrer) {
   if (montrer) allerOnglet("recruter");

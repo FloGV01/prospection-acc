@@ -51,7 +51,7 @@ const Affinage = ((K, P, F, T, Cb, J) => {
      Un projet a ses propres lignes : j_<projet>_<champ>, et c_, p_, b_ avec son identifiant à la place de la centrale. */
   const ligne = { fait: (cle, champ) => `f_${cle}_${champ}`, choix: (centrale, cle) => `c_${centrale}_${cle}`, ajout: (centrale, cle) => `a_${centrale}_${cle}`, prix: (centrale, quoi) => `p_${centrale}_${quoi}`, cercle: portee => `o_${portee}_cercle`, optimum: portee => `o_${portee}_optimum`, implantation: (centrale, champ) => `g_${centrale}_${champ}`, nouvelle: centrale => `n_${centrale}`, suivi: id => `s_${id}`, question: (cle, champ) => `q_${cle}_${champ}`, bp: (portee, quoi) => `b_${portee}_${quoi}` };
   /* Les clés finissent dans des attributs HTML : rien d'autre que des lettres et des chiffres. */
-  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[ca]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwh_an|date_service|contrat|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|etape|note|archive|repere))$/;
+  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[ca]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwh_an|date_service|contrat|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|zone|etape|note|archive|repere))$/;
   const ligneValide = (id, d) => FORME.test(id) && d.valeur !== undefined;
   function depuisLignes(lignes) {
     const faits = {}, affinages = {}, implantations = {}, nouvelles = {}, suivis = {}, bp = {}, bruts = {}, questions = {};
@@ -81,9 +81,10 @@ const Affinage = ((K, P, F, T, Cb, J) => {
   /* Qui a dit oui, et pour quelles centrales : { voisin: [centrales] }. Un site ne peut être que dans une opération
      d'autoconsommation collective à la fois (convention Enedis-MOP-CF_037E, version 2 du 01/10/2026, article 2). */
   /* connues : une centrale absente des données ne retient plus personne. Avec ses voisins (Map), un voisin trop loin depuis un déplacement non plus. */
+  /* connues : { centrale: ses voisins à portée }. null à la place des voisins : la centrale est dans une autre zone, son accord compte quand même. */
   function engagements(affinages, connues) {
     const r = {};
-    for (const [id, a] of Object.entries(affinages)) if (!connues || connues.has(id)) for (const [cle, v] of Object.entries(lireAffinage(a).choix)) if (ditOui(v) && (!(connues instanceof Map) || connues.get(id).has(cle))) (r[cle] ??= []).push(id);
+    for (const [id, a] of Object.entries(affinages)) if (!connues || connues.has(id)) for (const [cle, v] of Object.entries(lireAffinage(a).choix)) if (ditOui(v) && (!(connues instanceof Map) || !connues.get(id) || connues.get(id).has(cle))) (r[cle] ??= []).push(id);
     return r;
   }
 

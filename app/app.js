@@ -2,17 +2,18 @@
 {
 const { $, $$, esc, ico, mobile, borne, lire, garder, Ressort, elan, animer, vitesse, segments, patienter } = Outils;
 const { nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, placee, estimee, nom, titre } = Calculs;
-let C = [], D = [], V = [], origine, geo, prix, base, depart, choisie = null, idees = false, filtre = "toutes", q = "", ordre = "rang", tranches = [], ignorees = [], illisibles = [], baremes, regles, rendements, supprimee = null;
+let C = [], D = [], V = [], origine, geo, prix, base, depart, choisie = null, idees = false, filtre = "toutes", q = "", ordre = "rang", tranches = [], ignorees = [], illisibles = [], baremes, regles, rendements, supprimee = null, zones = [], zone = null, demande = 0, autres = Zones.ailleurs([], null, {});
+const cles = {};      // ce que contient chaque zone : { zone: { centrales, voisins } }
 
 /* C : les centrales telles que Florent les voit ; D : celles des données, jamais modifiées par un déplacement ; V : tous les voisins possibles.
    Avant l'arrivée des données, aucune centrale n'est « disparue ». */
-const engager = a => Affinage.engagements(a, C.length ? new Map(C.map(c => [c.id, new Set(Implantation.portee(c, V))])) : undefined);
+const engager = a => Affinage.engagements(a, C.length ? new Map([...Object.keys(a).filter(id => app.ou(id) !== null).map(id => [id, null]), ...C.map(c => [c.id, new Set(Implantation.portee(c, V))])]) : undefined);
 /* Tout ce que la fiche lit. Le tri et les corrections vivent chacun dans leur dépôt ; on ne recalcule que s'ils changent. */
 const app = { moteur: null, panne: false, par: {}, faits: {}, affinages: {}, implantations: {}, nouvelles: {}, suivis: {}, bp: {}, projets: {}, questions: {}, projet: null, hypotheses: [], finances: null, engages: {}, indices: null, portee: new Map(), dossiers: null, coupeContacts: false, sample: null, fichiers: null, autres: null, limites: null, replie: 10, tri: {},
   /* Seules entrées pour lire ce qui est choisi pour une centrale, et savoir où l'écrire : le projet ouvert, sinon la version de travail. */
   leProjet: c => { const p = app.projets[app.projet]; return p?.centrale === c.id ? p : null; }, commun: c => app.affinages[c.id], affinage: c => { const p = app.leProjet(c); return p ? Projets.vue(app.affinages[c.id], p) : app.affinages[c.id]; }, plan: c => { const p = app.leProjet(c); return p ? Projets.plan(app.bp, p) : app.bp; }, portee_ecriture: c => app.leProjet(c) ? app.projet : c.id,
   get reglages() { const g = prixAGarder(prix, depart); return g ? JSON.stringify(g.prix) : ""; },
-  get prix() { return prix; }, get tarifs() { return base; }, reglerTaxe: due => { prix = Prix.avecTaxe(prix, base, due); caleCurseurs(); recalculer(); }, get centrales() { return C; }, get voisins() { return V; }, contexte: () => ({ origine, communes: geo.communes, voisins: V, baremes, regles, rendements }), redessiner: () => redessiner(), cherche: () => !!q,  nomDe: id => { const c = C.find(c => c.id === id); return c ? Assistant.nomSeul(c, C) : "une autre centrale"; }, resultat(c, e) { Object.assign(c, { kwh: e.total_kwh, e: e.euros, verdict: e.verdict, affine: e.affine, si_garde: e.si_garde }); redessiner(); } };
+  get prix() { return prix; }, get tarifs() { return base; }, reglerTaxe: due => { prix = Prix.avecTaxe(prix, base, due); caleCurseurs(); recalculer(); }, get centrales() { return C; }, get voisins() { return V; }, ou: id => C.some(c => c.id === id) ? null : autres.zone(id), get zoneOuverte() { return zone?.epci ?? null; }, nomZone: epci => zones.find(z => z.epci === epci)?.nom || "", contexte: () => ({ zone: zone?.epci, origine, communes: geo.communes, voisins: V, baremes, regles, rendements }), redessiner: () => redessiner(), cherche: () => !!q,  nomDe: id => { const c = C.find(c => c.id === id); return c ? Assistant.nomSeul(c, C) : autres.zone(id) ? `une centrale de la zone ${app.nomZone(autres.zone(id))}` : autres.zone(id) === "" ? "une centrale d'une autre zone" : "une autre centrale"; }, resultat(c, e) { Object.assign(c, { kwh: e.total_kwh, e: e.euros, verdict: e.verdict, affine: e.affine, si_garde: e.si_garde }); redessiner(); } };
 app.garde = Garde({ lire, garder, change() {
   const avant = JSON.stringify(app.tri); app.tri = app.garde.tri();
   if (C.length && avant !== JSON.stringify(app.tri)) { lister(); if (choisie) { fiche.caler(app.tri[choisie.id] || "etude"); fiche.direContacts(); } }
@@ -26,7 +27,7 @@ app.corrections = Depot({ nom: "affinages", valider: Affinage.ligneValide, lire,
   if (JSON.stringify(bp) !== JSON.stringify(app.bp)) { app.bp = bp; fiche.rafraichir(); }
   if (JSON.stringify(projets) !== JSON.stringify(app.projets)) { app.projets = projets; if (C.length) lister(); fiche.rafraichir(); }
   app.mesprojets.dessiner(); app.noms.dessiner(); if (neuf === app.lu) return fiche.direGarde(); app.lu = neuf; const place = x => JSON.stringify([x.implantations, x.nouvelles, Affinage.accords(x.affinages), Affinage.consommations(x.faits)]), deplacee = D.length && place({ faits, affinages, implantations, nouvelles }) !== place(app);
-  Object.assign(app, { faits, affinages, implantations, nouvelles }); if (deplacee) implanter(); app.engages = engager(affinages);
+  Object.assign(app, { faits, affinages, implantations, nouvelles }); if (zone) situer(); if (deplacee) implanter(); app.engages = engager(affinages);
   if (C.length) recalculer();
 } });
 app.tri = app.garde.tri(); Object.assign(app, Affinage.depuisLignes(app.corrections.tout())); app.engages = engager(app.affinages);
@@ -91,7 +92,7 @@ function photo(k, fine) {
   const net = v => Math.round(v * (devicePixelRatio || 1)) / (devicePixelRatio || 1), o = (x, y) => ecran(x, y, k).map(net); ctx.globalAlpha = fine || visitee && !choisie ? 1 : couches.opacite() * Couches.fondu(k); ctx.imageSmoothingQuality = "high";
   for (const [dossier, f] of [...fonds.dalles.map(f => ["fonds/", f]), ...(fine && (!placer.neuve() || k > PRES) ? placer.dalles().map(f => ["detail/", f]) : [])]) {
     const [x0, y0] = o(f.x0, f.y0), [x1, y1] = o(f.x1, f.y1); if (x1 < 0 || y1 < 0 || x0 > W || y0 > HT) continue;
-    let i = images.get(dossier + f.fichier); if (!i) { images.set(dossier + f.fichier, i = new Image()); i.onload = () => redessiner(); if (dossier === "detail/") i.onerror = () => { images.delete(dossier + f.fichier); placer.manque(f.fichier); legender(); }; i.src = "donnees/" + dossier + f.fichier; }
+    let i = images.get(dossier + f.fichier); if (!i) { images.set(dossier + f.fichier, i = new Image()); i.onload = () => redessiner(); if (dossier === "detail/") i.onerror = () => { images.delete(dossier + f.fichier); placer.manque(f.fichier); legender(); }; i.src = Zones.dossier(zone.epci) + dossier + f.fichier; }
     if (i.complete && i.naturalWidth) ctx.drawImage(i, x0, y0, x1 - x0, y1 - y0);      // calées au pixel : ni trait ni recouvrement entre deux dalles
   }
   ctx.globalAlpha = 1;
@@ -284,7 +285,7 @@ function aFaire() {
     { esc, detail: id => { const c = C.find(x => x.id === id); return `${c.commune}, ${nb(c.kw)} kW${c.e?.prod ? `. Gain estimé du producteur : ${euro(c.e.prod[1])} par an` : ""}`; } });
 }
 function lister() {
-  if (!C.length) return; const disparus = Affinage.perdus(app.corrections.tout(), app.par), absentes = [...new Set([...Object.keys(app.affinages), ...Object.keys(app.implantations)])].filter(id => !(id in app.nouvelles) && !C.some(c => c.id === id)).length;
+  if (!C.length) return; const disparus = Affinage.perdus(app.corrections.tout(), app.par).length && autres.pret ? Affinage.perdus(Object.fromEntries(Object.entries(app.corrections.tout()).filter(([id]) => !autres.voisin(id.split("_")[1]))), app.par) : [], absentes = [...new Set([...Object.keys(app.affinages), ...Object.keys(app.implantations)])].filter(id => !(id in app.nouvelles) && !C.some(c => c.id === id) && autres.zone(id) === null).length;
   const montrees = q || idees ? trier(C.filter(dansFiltre), q ? "rang" : ordre) : trier(C.filter(suivie), "rang"), n = v => C.filter(c => c.verdict === v).length;
   $("#reglages").hidden = !idees || !!q; $("#b-idees").setAttribute("aria-pressed", idees && !q);
   $("#aide").innerHTML = (supprimee ? `<p class="depart" role="status"><span>« ${esc(supprimee.nom)} » ${supprimee.remet ? "est supprimée." : "n'existe plus : elle a été supprimée sur un autre appareil."}</span>${supprimee.remet ? '<button class="lien" data-act="remettre">Annuler</button>' : ""}</p>` : "") + (q ? `<h3>${montrees.length > 1 ? montrees.length + " centrales trouvées" : montrees.length ? "Une centrale trouvée" : ""}</h3>` : idees ? `<p class="cap">Aux prix actuels : ${n("interessant")} intéressantes, ${n("creuser")} à creuser, ${n("non")} pas intéressantes.</p>` : (disparus.length ? `<div class="avis">${ico("triangle")}<div>${disparus.length > 1 ? "Voisins corrigés, mais absents" : "Voisin corrigé, mais absent"} des dernières données : ${esc(disparus.join(", "))}. Ta correction est gardée, mais ne compte plus.</div></div>` : "") + (absentes ? `<div class="avis">${ico("triangle")}<div>${absentes > 1 ? `${absentes} centrales corrigées sont absentes` : "Une centrale corrigée est absente"} des dernières données. Tes corrections sont gardées, mais ne comptent plus.</div></div>` : "") + (illisibles.length ? `<div class="avis">${ico("triangle")}<div>${illisibles.length > 1 ? `${illisibles.length} centrales ajoutées par toi ne comptent` : "Une centrale ajoutée par toi ne compte"} plus, car illisible${illisibles.length > 1 ? "s" : ""} ou hors de la zone étudiée : ${esc(illisibles.map(x => typeof x?.nom === "string" && x.nom.trim() || "sans nom").join(", "))}.</div></div>` : "") + (ignorees.length ? `<div class="avis">${ico("triangle")}<div>Position hors de la zone étudiée, donc ignorée : ${esc(ignorees.map(nom).join(", "))}. Replace-la sur la photo.</div></div>` : ""));
@@ -328,7 +329,7 @@ const recalculer = () => { prevu ||= requestAnimationFrame(() => { prevu = 0; di
 const ajoutees = new Map();
 function ajoutes() {
   illisibles = [];
-  return Object.entries(app.nouvelles).map(([id, x]) => {
+  return Object.entries(app.nouvelles).filter(([, x]) => Zones.de(x?.zone) === zone.epci).map(([id, x]) => {
     const cle = JSON.stringify(x), f = ajoutees.get(id); if (f?.cle === cle) { if (!f.c) illisibles.push(x); return f.c; }
     const c = Implantation.nouvelle({ ...(x && typeof x === "object" ? x : {}), id }, app.contexte()); if (!c) illisibles.push(x); if (c) c.rang = f?.rang ?? D.length + ajoutees.size + 1;
     ajoutees.set(id, { cle, c, rang: c?.rang ?? D.length + ajoutees.size + 1 }); return c;
@@ -455,7 +456,7 @@ function panneauPrix() {
 }
 const caleCurseurs = () => { $("#r-taxe").checked = !Prix.taxeDue(prix, base); CURSEURS.forEach(([k, , a, b, , u]) => { const r = $("#r-" + k), v = Array.isArray(prix[k]) ? prix[k][1] : Math.round(prix[k] * 100); r.value = v; r.style.setProperty("--v", (v - a) / (b - a) * 100 + "%"); $("#o-" + k).textContent = `${nb(v)} ${u}`; }); };
 function limites(r) {
-  $("#date").textContent = `Plaine de l'Ain, calcul du ${r.calcule_le.split("-").reverse().join("/")}`;
+  $("#date").textContent = `${zone.nom}, calcul du ${r.calcule_le.split("-").reverse().join("/")}`;
   $("#p-limites").innerHTML = `<div class="haut"><h2 tabindex="-1">À savoir avant d'appeler</h2><button class="rond" data-act="fermer-flot" aria-label="Fermer">${ico("croix", "width:15px")}</button></div><h3>Les euros</h3><ul><li>Des ordres de grandeur, à confirmer par l'étude.</li><li><b>Prix de vente d'une centrale</b> : supposé, d'après les barèmes officiels S17 et S21 (mise en service un an après la demande de raccordement) ou la moyenne de son appel d'offres. Sans l'indexation annuelle.</li><li><b>Prix payé par un voisin</b> : supposé selon sa taille, d'après le tarif réglementé d'août 2026, sans le réseau. Un contrat de 2025 coûte moins, un contrat signé aujourd'hui près de moitié plus. Au-dessus de 250 kVA, ces écarts sont repris des sites plus petits. Sa facture remplace l'estimation.</li><li><b>Taxe évitée</b> : seulement sous 1 MW, réduite pour les grosses industries. Comptée comme payée au départ, car la loi de finances 2027, votée mais pas encore promulguée, met fin à l'avantage.</li><li><b>Frais d'un voisin</b> : 5, 66 ou 132 € par an selon sa taille, déjà retirés de son économie. S'il y perd, il n'est pas proposé.</li><li><b>Au-dessus de 500 kW</b> : deux cas, complément de rémunération gardé ou perdu. Le ministère dit gardé pour les appels d'offres de 2024 et 2025. Avant, à vérifier dans le contrat.</li></ul>
 <h3>Les voisins</h3><ul><li>Une adresse peut regrouper plusieurs entreprises : il faut alors plusieurs accords.</li><li>« Mesuré » vient d'Enedis.${r.part_facteur_2 === null ? "" : ` « Estimé » : ${nb(r.part_facteur_2 * 100)} % des consommations tombent à un facteur 2 près.`}</li><li>Les courbes sont des courbes types par activité.</li><li>Un site ne peut être que dans une opération à la fois (convention Enedis-MOP-CF_037E, version 2 du 01/10/2026, article 2). D'accord avec une centrale, il sort du calcul des autres.</li>${r.operations?.noms.length ? `<li>${esc(r.operations.noms.join(", "))} : autoconsommation collective déjà en place. ${r.operations.centrales} centrales, très probablement les siennes, et ${r.operations.consommateurs} points de consommation sont retirés du calcul. Des participants non publiés restent comptés.</li>` : ""}</ul>
 <h3>Les centrales</h3><ul><li>Calculées une par une : deux centrales proches comptent les mêmes voisins. Leurs énergies ne s'additionnent pas.</li><li><b>Périmètre</b> : 2 km sans demande. 10 km si toutes les communes sont périurbaines ou rurales, 20 km si toutes sont rurales, avec une dérogation du ministère. Le gain y est sans doute surestimé : les frais de gestion restent les mêmes.</li><li><b>Position probable</b> : trouvée par recoupement (terrain loué, nom, panneaux sur la photo). À confirmer avant de t'appuyer dessus. Sa note ne dépasse pas C.</li><li><b>À localiser</b> : placée au centre de sa commune tant que tu ne l'as pas placée. Les pistes sont des indices, jamais une preuve.</li></ul>
@@ -473,6 +474,8 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (flot && !e.target.closest(".flot") && !b?.dataset.act && !(flot.id === "p-couches" && e.target === toile)) fermerFlot(); if (!b) return;
   if (b.closest("#projets") && app.mesprojets.trop_vite()) return;
   if (b.dataset.act) ACTIONS[b.dataset.act](b);
+  const la = app.projets[b.dataset.projet]?.zone || b.dataset.id && app.ou(b.dataset.id);
+  if (la && la !== zone.epci) return changerZone(la, { id: b.dataset.id, projet: b.dataset.projet, vers: b.dataset.vers });
   if (b.dataset.id) { ouvrir(C.find(c => c.id === b.dataset.id), b.dataset.projet); if (b.dataset.vers) fiche.vers(b.dataset.vers); if (e.detail === 0) $("#titre h2").focus({ preventScroll: true }); }   // au clavier : on entre dans la fiche
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (flot) fermerFlot(); else if (objet) montrerObjet(null); else if (e.target.id === "q") chercher(""); else if (e.target.matches("input,textarea,select")) e.target.blur(); else if (placer.actif()) placer.quitter(); else fermer(); } if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !e.target.closest("input,textarea"))) { e.preventDefault(); ACTIONS.chercher(); } });
@@ -492,10 +495,12 @@ matchMedia("(prefers-color-scheme:dark)").onchange = teinter; new MutationObserv
 /* Base et Claude : seulement dans la page publiée, et après le premier affichage. */
 const capacite = async nom => { try { return await window.claude?.use?.(nom) || null; } catch { return null; } };
 capacite("db").then(db => { app.garde.brancher(db); app.corrections.brancher(db); suivreContacts(db); }); capacite("downloads").then(d => { app.fichiers = d; fiche.rafraichir(); }); capacite("sample").then(async s => { app.sample = s || null; app.limites = await s?.limits?.().catch(() => null) || null; app.zone.dessiner(); fiche.rafraichir(); fiche.direContacts(); });
-const reessayer = () => { app.garde.reessayer(); app.corrections.reessayer(); if (app.panne) chargerMoteur(); if (app.indices?.panne) chargerIndices(); };
+const reessayer = () => { app.garde.reessayer(); app.corrections.reessayer(); if (app.panne) chargerMoteur(); if (app.indices?.panne) chargerIndices(); if (zone && !autres.pret) chargerAutresZones(); };
 addEventListener("online", reessayer); document.addEventListener("visibilitychange", () => { if (!document.hidden) reessayer(); });
 
-const json = f => fetch("donnees/" + f + ".json").then(r => { if (!r.ok) throw new Error(f); return r.json(); });
+/* Une réponse qui arrive après un changement de zone est oubliée. */
+const lireFichier = f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); }), jamais = new Promise(() => {});
+const json = f => { const z = zone; return lireFichier(Zones.dossier(z.epci) + f + ".json").then(o => z === zone ? o : jamais, e => { if (z !== zone) return jamais; throw e; }); };
 /* Les courbes pèsent 1,5 Mo : la carte s'affiche sans les attendre. */
 const chargerMoteur = () => { app.panne = false; return json("moteur").then(m => { app.moteur = Moteur(m); recalculer(); if (choisie?.a_recalculer && !placer.actif()) { evaluer(choisie); fiche.ouvrir(choisie, true); } }).catch(e => { app.panne = true; fiche.rafraichir(); app.zone.dessiner(); console.error(e); }); };
 /* Les couches ne bloquent rien : sans elles, le reste de l'outil marche. */
@@ -505,15 +510,39 @@ const chargerAutres = () => json("autres").then(l => { app.autres = l; if (flot?
 const chargerPostes = () => json("postes").then(b => { app.postes = Postes(b); fiche.rafraichir(); }).catch(e => console.error(e));
 let indicesPrets = null;
 const chargerIndices = () => indicesPrets ||= json("indices").then(i => { for (const s of i.sites) s.type = "indice"; app.indices = i; if (C.length) { attribuer(); lister(); fiche.rafraichir(); } }).catch(e => { indicesPrets = null; app.indices = { sites: [], propositions: {}, panne: true }; console.error(e); }).then(() => { if (flot?.id === "p-couches") panneauCouches(); redessiner(); });
-Promise.all(["centrales", "carte", "reglages", "voisins", "baremes"].map(json)).then(([c, g, p, v, b]) => {
-  C = D = c; baremes = b; regles = p.regles; rendements = p.rendements; V = v; origine = p.origine; app.par = Object.fromEntries(v.map(x => [x.cle, x])); app.replie = p.replie_mwh; app.dependance = p.dependance; app.gain_cercle_min = p.gain_cercle_min; app.seuils = p.optimum || null; app.hypotheses = p.bp || []; app.finances = p.finance || null; for (const x of v) x.tendance = Calculs.tendance(x, p.baisse); Seance.marquer(V, app.questions); tranches = p.tranches_mwh;
-  base = p.prix; depart = Prix.depart(base); prix = prixGardes(lire("prospection-prix", null), depart); limites(p); geo = g; chemins = Object.fromEntries(["fleuves", "riviere", "autoroute", "routes"].map(k => [k, new Path2D(g[k])]));
-  g.communes.sort((a, b) => b.pop - a.pop).forEach(k => k.path = new Path2D(k.d)); const n = g.communes.flatMap(k => k.d.match(/-?[\d.]+ -?[\d.]+/g).map(s => s.split(" ").map(Number))), X = n.map(p => p[0]), Y = n.map(p => p[1]); g.boite = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)];
-  implanter(); app.engages = engager(app.affinages);
-  direPrix(); C.forEach(evaluer);
+/* Ce que contiennent les autres zones : un voisin d'accord là-bas n'est plus libre ici. */
+const chargerAutresZones = () => Promise.all(zones.filter(z => !cles[z.epci]).map(z => lireFichier(Zones.dossier(z.epci) + "cles.json").then(c => { cles[z.epci] = c; }))).catch(e => console.error(e)).then(() => { situer(); app.engages = engager(app.affinages); recalculer(); });
+const situer = () => { autres = Zones.ailleurs(zones, zone.epci, cles, app.nouvelles); };
+function preparerEcran() {
   $("#tri").innerHTML = Object.entries(TRIS).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join(""); $("#tri").onchange = e => { ordre = e.target.value; lister(); $("#accueil .defile").scrollTop = 0; };
   segments($("#vues"), Onglets.vues({ projets: 0, appels: 0 }), "centrales", allerVue, { role: "tab", etat: "aria-selected", plus: k => ` id="b-${k}"` });
   segments($("#filtre"), [["toutes", "Toutes"], ["interessant", "Intéressantes"], ["creuser", "À creuser"], ["localiser", "À localiser"]], filtre, x => { filtre = x; lister(); });
-  lister(); legender(); panneauPrix(); teinter(); format(); if (W) { toutVoir(true); dessiner(); } nommer(); chargerMoteur(); chargerCouches(); chargerAutres(); chargerIndices(); chargerPostes();
-}).catch(e => { $("#rangs").innerHTML = '<li class="vide"><b>Données introuvables</b>Recharge la page.</li>'; console.error(e); });
+  $("#zone-choix").innerHTML = zones.map(z => `<option value="${esc(z.epci)}">${esc(z.nom)}, ${nb(z.centrales)} centrales</option>`).join(""); $("#zones").hidden = zones.length < 2; $("#zone-choix").onchange = e => changerZone(e.target.value);
+}
+const direZone = (texte, but) => { $("#zone-etat").innerHTML = !texte ? "" : but ? `<div class="avis">${ico("triangle")}<div>${esc(texte)} <button class="lien" data-act="zone-reessayer">Réessayer</button></div></div>` : `<p class="cap">${esc(texte)}</p>`; };
+/* L'ancienne zone reste à l'écran tant que la nouvelle n'est pas là en entier. but : la centrale ou le projet à ouvrir ensuite. */
+let voulue = null;
+async function changerZone(epci, but = {}) {
+  const z = Zones.lire(zones, epci); if (!z || z.epci !== epci) return; if (z === zone) { demande++; direZone(""); return viserBut(but); }
+  const n = ++demande; voulue = [epci, but]; $("#zone-choix").value = epci; direZone(`Chargement : ${z.nom}…`);
+  let d; try { d = await essentiels(z); } catch (e) { console.error(e); if (n === demande) { $("#zone-choix").value = zone.epci; direZone(`Impossible de charger ${z.nom}. Tu es toujours sur ${zone.nom}.`, but); } return; }
+  if (n !== demande) return; fermerFlot(); fermer(); placer.fermer(); montrerObjet(null); app.noms.montrer(false); feuille.actif && feuille.aller(1);
+  direZone(""); garder("prospection-zone", z.epci); installer(z, d); viserBut(but);
+}
+ACTIONS["zone-reessayer"] = () => changerZone(...voulue);
+function viserBut({ id, projet, vers }) { const c = id && C.find(c => c.id === id); if (!c) return; ouvrir(c, projet); if (vers) fiche.vers(vers); $("#titre h2")?.focus({ preventScroll: true }); }
+const essentiels = z => Promise.all(["centrales", "carte", "reglages", "voisins", "baremes"].map(f => lireFichier(Zones.dossier(z.epci) + f + ".json")));
+function installer(z, [c, g, p, v, b]) {
+  /* Rien de l'ancienne zone ne doit rester : ni courbes, ni couches, ni photos, ni recherche. */
+  zone = z; situer(); Object.assign(app, { moteur: null, panne: false, indices: null, autres: null, postes: null }); indicesPrets = null; terrains = { sources: {}, objets: [] }; fonds = { credit: "", dalles: [] };
+  for (const m of [images, faites, ajoutees, questions]) m.clear(); visitee = null; libre = false; idees = false; q = $("#q").value = ""; supprimee = null;
+  C = D = c; baremes = b; regles = p.regles; rendements = p.rendements; V = v; origine = p.origine; app.par = Object.fromEntries(v.map(x => [x.cle, x])); app.replie = p.replie_mwh; app.dependance = p.dependance; app.gain_cercle_min = p.gain_cercle_min; app.seuils = p.optimum || null; app.hypotheses = p.bp || []; app.finances = p.finance || null; for (const x of v) x.tendance = Calculs.tendance(x, p.baisse); Seance.marquer(V, app.questions); tranches = p.tranches_mwh;
+  base = p.prix; depart = Prix.depart(base); prix = prixGardes(lire("prospection-prix", null), depart); limites(p); geo = g; chemins = Object.fromEntries(["fleuves", "riviere", "autoroute", "routes"].map(k => [k, new Path2D(g[k])]));
+  g.communes.sort((a, b) => b.pop - a.pop).forEach(k => k.path = new Path2D(k.d)); const n = g.communes.flatMap(k => k.d.match(/-?[\d.]+ -?[\d.]+/g).map(s => s.split(" ").map(Number))), X = n.map(p => p[0]), Y = n.map(p => p[1]); g.boite = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)];
+  implanter(); Object.assign(app, recercler(Affinage.depuisLignes(app.corrections.tout()))); app.engages = engager(app.affinages);
+  direPrix(); C.forEach(evaluer);
+  lister(); legender(); panneauPrix(); teinter(); format(); if (W) { toutVoir(true); dessiner(); } nommer(); chargerMoteur(); chargerCouches(); chargerAutres(); chargerIndices(); chargerPostes(); if (!autres.pret) chargerAutresZones();
+}
+lireFichier("donnees/zones.json").then(l => { zones = l; const z = Zones.lire(l, lire("prospection-zone", null)); return essentiels(z).then(d => { preparerEcran(); installer(z, d); }); })
+  .catch(e => { $("#rangs").innerHTML = '<li class="vide"><b>Données introuvables</b>Recharge la page.</li>'; console.error(e); });
 }

@@ -247,7 +247,7 @@ ${question}`;
 
   /* ---------- Nom d'un voisin sur le web : seule son adresse part ---------- */
   const cherchable = v => /^\d+\s*\p{L}/u.test(v.adresse || "") && !!v.commune;
-  const consigneNom = v => `Cherche sur le web quelle entreprise ou quel organisme occupe cette adresse professionnelle, dans l'Ain, en France :
+  const consigneNom = v => `Cherche sur le web quelle entreprise ou quel organisme occupe cette adresse professionnelle, en France :
 ${K.minus(v.adresse)}, ${v.commune}
 
 Règles :

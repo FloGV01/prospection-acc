@@ -10,7 +10,8 @@ function calculer(id, p, c) {
   return m.e;
 }
 function info(id) {
-  const p = app.projets[id], c = app.centrales.find(c => c.id === p.centrale); if (!c) return null;
+  const p = app.projets[id]; if (p.zone !== app.zoneOuverte) { const r = p.repere; return { ailleurs: app.nomZone(p.zone), ...(r ? { verdict: r.verdict, gain: r.gain?.[1], le: r.le } : {}) }; }
+  const c = app.centrales.find(c => c.id === p.centrale); if (!c) return null;
   const nomme = { centrale: Calculs.titre(c), commune: c.commune }; if (!app.moteur) return { ...nomme, verdict: p.repere?.verdict, gain: p.repere?.gain?.[1], kwh: p.repere?.kwh };
   const e = calculer(id, p, c); return { ...nomme, verdict: e.verdict, gain: e.euros.prod?.[1], kwh: e.total_kwh, avancement: Suivi.avancement(e, app.suivis, auj()), ecart: Projets.ecart(p.repere, e) };
 }
@@ -21,7 +22,7 @@ const dernier = () => { while (gestes.length && !Object.keys(Projets.defaire(ges
 function viser(quoi) { $("#accueil .defile").scrollTop = 0; ($(quoi) || $("#b-projets")).focus({ preventScroll: true }); }
 function faire(ecrit, remet, texte) { fait = performance.now(); app.corrections.ecrire(ecrit); gestes.push({ texte, ecrit, remet }); dessiner(); viser('#projets [data-act="projet-annuler"]'); }
 const dessiner = () => { if (ouverte && app.centrales.length) remplacer($("#projets"), Classeur.liste(app.projets, info, { archives, etat: app.corrections.etat(""), dit: dernier()?.texte })); };
-return { dessiner, trop_vite, retenir: g => { gestes.push(g); }, nombre: () => Object.values(app.projets).filter(p => !p.archive && app.centrales.some(c => c.id === p.centrale)).length, ouverte: () => ouverte, montrer(v) { ouverte = v; dessiner(); }, actions: { "projets-archives": () => { archives = !archives; dessiner(); }, 
+return { dessiner, trop_vite, retenir: g => { gestes.push(g); }, nombre: () => Object.values(app.projets).filter(p => !p.archive && (p.zone !== app.zoneOuverte || app.centrales.some(c => c.id === p.centrale))).length, ouverte: () => ouverte, montrer(v) { ouverte = v; dessiner(); }, actions: { "projets-archives": () => { archives = !archives; dessiner(); }, 
   "projet-archiver": b => { const id = b.dataset.projet, p = app.projets[id]; if (p && !trop_vite()) faire(Projets.champ(id, "archive", !p.archive), Projets.champ(id, "archive", p.archive), `« ${p.nom} » ${p.archive ? "sorti des archives" : "archivé"}.`); },
   "projet-supprimer": b => { const id = b.dataset.projet, p = app.projets[id]; if (!p || trop_vite()) return; const { efface, remet } = Projets.supprimer(app.corrections.tout(), id); if (app.projet === id) app.projet = null; faire(efface, remet, `« ${p.nom} » supprimé.`); },
   "projet-annuler": () => { const g = dernier(); if (!g || trop_vite()) return; fait = performance.now(); gestes.pop(); app.corrections.ecrire(Projets.defaire(g, app.corrections.tout())); dessiner(); viser("#projets [data-act]"); } } };
