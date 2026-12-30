@@ -138,7 +138,7 @@ function dessinerVisite(k) {
 function montrerPlacement(v) {
   $("#placer").hidden = !v; toile.setAttribute("aria-label", v ? "Photo de la commune. Flèches pour bouger, plus et moins pour zoomer, Entrée pour poser le repère au centre." : TOILE); $("#b-couches").hidden = v;
   if (v) {
-    choisie = placer.centrale(); fiche.fermer(); fermerFlot(); montrerObjet(null); $("#accueil").hidden = $("#fiche").hidden = true; $("#panneau").setAttribute("aria-label", "Placer la centrale sur la photo"); if (mobile.matches) feuille.aller(1);
+    rester(); choisie = placer.centrale(); fiche.fermer(); fermerFlot(); montrerObjet(null); $("#accueil").hidden = $("#fiche").hidden = true; $("#panneau").setAttribute("aria-label", "Placer la centrale sur la photo"); if (mobile.matches) feuille.aller(1);
     if (!finePrete) finePrete = json("detail").then(d => { placer.charger(d); legender(); }).catch(e => { finePrete = null; placer.charger(null); console.error(e); });
   } else for (const k of [...images.keys()]) if (k.startsWith("detail/")) images.delete(k);      // 1 Mo de points par carré : rien ne reste en mémoire
   legender(); redessiner();
@@ -365,6 +365,7 @@ function implanter() {
 /* projet : identifiant du projet à ouvrir, sinon la version de travail. */
 function ouvrir(c, projet = null) {
   if (!c) return;      // un lien peut viser une centrale disparue des données
+  rester();
   placer.fermer(); supprimee = null; if (c.a_recalculer) evaluer(c);
   /* La même centrale, retouchée ou replacée, garde son projet ouvert. */
   app.projet = projet || (choisie?.id === c.id ? app.projet : null); choisie = c; libre = false; $("#accueil").hidden = true; $("#fiche").hidden = false; fiche.ouvrir(c); $("#fiche .defile").scrollTop = 0; $("#panneau").setAttribute("aria-label", "Fiche de la centrale");
@@ -474,7 +475,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (flot && !e.target.closest(".flot") && !b?.dataset.act && !(flot.id === "p-couches" && e.target === toile)) fermerFlot(); if (!b) return;
   if (b.closest("#projets") && app.mesprojets.trop_vite()) return;
   if (b.dataset.act) ACTIONS[b.dataset.act](b);
-  const la = app.projets[b.dataset.projet]?.zone || b.dataset.id && app.ou(b.dataset.id);
+  const la = b.dataset.id && (app.projets[b.dataset.projet]?.zone || app.ou(b.dataset.id));
   if (la && la !== zone.epci) return changerZone(la, { id: b.dataset.id, projet: b.dataset.projet, vers: b.dataset.vers });
   if (b.dataset.id) { ouvrir(C.find(c => c.id === b.dataset.id), b.dataset.projet); if (b.dataset.vers) fiche.vers(b.dataset.vers); if (e.detail === 0) $("#titre h2").focus({ preventScroll: true }); }   // au clavier : on entre dans la fiche
 });
@@ -521,12 +522,14 @@ function preparerEcran() {
 }
 const direZone = (texte, but) => { $("#zone-etat").innerHTML = !texte ? "" : but ? `<div class="avis">${ico("triangle")}<div>${esc(texte)} <button class="lien" data-act="zone-reessayer">Réessayer</button></div></div>` : `<p class="cap">${esc(texte)}</p>`; };
 /* L'ancienne zone reste à l'écran tant que la nouvelle n'est pas là en entier. but : la centrale ou le projet à ouvrir ensuite. */
-let voulue = null;
+let voulue = null, enRoute = false;
+/* Ouvrir une centrale pendant le chargement : c'est qu'on reste ici. */
+function rester() { if (!enRoute) return; enRoute = false; demande++; $("#zone-choix").value = zone.epci; direZone(""); }
 async function changerZone(epci, but = {}) {
-  const z = Zones.lire(zones, epci); if (!z || z.epci !== epci) return; if (z === zone) { demande++; direZone(""); return viserBut(but); }
-  const n = ++demande; voulue = [epci, but]; $("#zone-choix").value = epci; direZone(`Chargement : ${z.nom}…`);
-  let d; try { d = await essentiels(z); } catch (e) { console.error(e); if (n === demande) { $("#zone-choix").value = zone.epci; direZone(`Impossible de charger ${z.nom}. Tu es toujours sur ${zone.nom}.`, but); } return; }
-  if (n !== demande) return; fermerFlot(); fermer(); placer.fermer(); montrerObjet(null); app.noms.montrer(false); feuille.actif && feuille.aller(1);
+  const z = Zones.lire(zones, epci); if (!z || z.epci !== epci) return; if (z === zone) { rester(); direZone(""); return viserBut(but); }
+  const n = ++demande; enRoute = true; voulue = [epci, but]; $("#zone-choix").value = epci; direZone(`Chargement : ${z.nom}…`);
+  let d; try { d = await essentiels(z); } catch (e) { console.error(e); if (n === demande) { enRoute = false; $("#zone-choix").value = zone.epci; direZone(`Impossible de charger ${z.nom}. Tu es toujours sur ${zone.nom}.`, but); } return; }
+  if (n !== demande) return; enRoute = false; fermerFlot(); fermer(); placer.fermer(); montrerObjet(null); app.noms.montrer(false); feuille.actif && feuille.aller(1);
   direZone(""); garder("prospection-zone", z.epci); installer(z, d); viserBut(but);
 }
 ACTIONS["zone-reessayer"] = () => changerZone(...voulue);
@@ -534,15 +537,23 @@ function viserBut({ id, projet, vers }) { const c = id && C.find(c => c.id === i
 const essentiels = z => Promise.all(["centrales", "carte", "reglages", "voisins", "baremes"].map(f => lireFichier(Zones.dossier(z.epci) + f + ".json")));
 function installer(z, [c, g, p, v, b]) {
   /* Rien de l'ancienne zone ne doit rester : ni courbes, ni couches, ni photos, ni recherche. */
-  zone = z; situer(); Object.assign(app, { moteur: null, panne: false, indices: null, autres: null, postes: null }); indicesPrets = null; terrains = { sources: {}, objets: [] }; fonds = { credit: "", dalles: [] };
+  zone = z; situer(); Object.assign(app, { moteur: null, panne: false, indices: null, autres: null, postes: null }); indicesPrets = finePrete = null; placer.vider(); app.zone.oublier(); app.agenda.oublier(); terrains = { sources: {}, objets: [] }; fonds = { credit: "", dalles: [] };
   for (const m of [images, faites, ajoutees, questions]) m.clear(); visitee = null; libre = false; idees = false; q = $("#q").value = ""; supprimee = null;
   C = D = c; baremes = b; regles = p.regles; rendements = p.rendements; V = v; origine = p.origine; app.par = Object.fromEntries(v.map(x => [x.cle, x])); app.replie = p.replie_mwh; app.dependance = p.dependance; app.gain_cercle_min = p.gain_cercle_min; app.seuils = p.optimum || null; app.hypotheses = p.bp || []; app.finances = p.finance || null; for (const x of v) x.tendance = Calculs.tendance(x, p.baisse); Seance.marquer(V, app.questions); tranches = p.tranches_mwh;
   base = p.prix; depart = Prix.depart(base); prix = prixGardes(lire("prospection-prix", null), depart); limites(p); geo = g; chemins = Object.fromEntries(["fleuves", "riviere", "autoroute", "routes"].map(k => [k, new Path2D(g[k])]));
   g.communes.sort((a, b) => b.pop - a.pop).forEach(k => k.path = new Path2D(k.d)); const n = g.communes.flatMap(k => k.d.match(/-?[\d.]+ -?[\d.]+/g).map(s => s.split(" ").map(Number))), X = n.map(p => p[0]), Y = n.map(p => p[1]); g.boite = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)];
   implanter(); Object.assign(app, recercler(Affinage.depuisLignes(app.corrections.tout()))); app.engages = engager(app.affinages);
   direPrix(); C.forEach(evaluer);
-  lister(); legender(); panneauPrix(); teinter(); format(); if (W) { toutVoir(true); dessiner(); } nommer(); chargerMoteur(); chargerCouches(); chargerAutres(); chargerIndices(); chargerPostes(); if (!autres.pret) chargerAutresZones();
+  lister(); app.zone.dessiner(); app.agenda.changer(); app.mesprojets.dessiner(); legender(); panneauPrix(); teinter(); format(); if (W) { toutVoir(true); dessiner(); } nommer(); chargerMoteur(); chargerCouches(); chargerAutres(); chargerIndices(); chargerPostes(); if (!autres.pret) chargerAutresZones();
 }
-lireFichier("donnees/zones.json").then(l => { zones = l; const z = Zones.lire(l, lire("prospection-zone", null)); return essentiels(z).then(d => { preparerEcran(); installer(z, d); }); })
+/* La zone gardée d'abord ; si elle ne se charge pas, une autre vaut mieux qu'un écran vide. */
+lireFichier("donnees/zones.json").then(async l => {
+  zones = l; const premiere = Zones.lire(l, lire("prospection-zone", null)); let echec;
+  for (const z of [premiere, ...l.filter(z => z !== premiere)]) {
+    let d; try { d = await essentiels(z); } catch (e) { echec ||= e; continue; }
+    preparerEcran(); installer(z, d); $("#zone-choix").value = z.epci; if (z !== premiere) { voulue = [premiere.epci, {}]; direZone(`Impossible de charger ${premiere.nom}. Voici ${z.nom}.`, {}); } return;
+  }
+  throw echec;
+})
   .catch(e => { $("#rangs").innerHTML = '<li class="vide"><b>Données introuvables</b>Recharge la page.</li>'; console.error(e); });
 }

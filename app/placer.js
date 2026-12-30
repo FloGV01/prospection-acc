@@ -108,6 +108,8 @@ const Placer = (app, carte) => {
     /* Un carré de photo injoignable : la photo récente n'est plus annoncée. */
     manque(fichier) { if (!detail) return; detail = { ...detail, dalles: detail.dalles.filter(d => d.fichier !== fichier) }; dessiner(); },
     oublier() { recent = null; },
+    /* On change de zone : la photo récente est celle de l'autre. */
+    vider() { detail = undefined; recent = attendue = null; passees.clear(); },
     recent: id => recent?.id === id ? recent.quoi : null,
     actions: {
       placer: b => { const c = app.centrales.find(c => c.id === b.dataset.centrale); if (!c) return; ouvrir(c); if (attendue) { b.textContent = "Ouverture…"; b.setAttribute("aria-busy", "true"); } }, "placer-annuler": quitter, "placer-aucun": () => { p.aucun(); dessiner(); carte.cadrer(p.centrale); }, "placer-suivante": suivante,

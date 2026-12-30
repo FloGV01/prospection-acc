@@ -42,3 +42,9 @@ def test_claude_explique_une_proposition_avec_les_chiffres_de_l_app():
     """Les chiffres de la proposition ne sont pas dans la fiche : l'app les donne, Claude peut donc les citer."""
     r = js("D.expliquer('p', 'Vaut-il le coup ?', 'Gain : 100 € devient 900 €'); await new Promise(r => setTimeout(r, 5)); const un = connu; D.expliquer('p', 'Vaut-il le coup ?', 'Gain : 100 € devient 950 €'); await new Promise(r => setTimeout(r, 5)); return [un, connu, D.bloc('p', '').split('echange').length - 1];")
     assert "devient 900 €" in r[0] and "devient 950 €" in r[1] and r[2] == 1
+
+
+def test_les_questions_sur_une_zone_ne_suivent_pas_dans_une_autre():
+    ici, la, retour = js("const bloc = () => D.bloc('zone', 'x'), demander = async q => { const champ = { value: q }; ecoute.submit({ preventDefault() {}, target: { matches: () => true, closest: () => ({ dataset: { sujet: 'zone' } }), elements: { q: champ } } }); await new Promise(r => setTimeout(r, 5)); };"
+                       "app.zoneOuverte = '240100883'; await demander('Par où commencer ?'); const ici = bloc(); app.zoneOuverte = '240100610'; const la = bloc(); app.zoneOuverte = '240100883'; return [ici, la, bloc()];")
+    assert "Par où commencer" in ici and "Par où commencer" not in la and "Par où commencer" in retour

@@ -38,7 +38,7 @@ ${schema ? `<div class="pan"><h3>Qui se dispute qui</h3><p class="leg"><span><i 
 }
 /* Claude choisit les centrales, l'app dessine leurs vrais chiffres. */
 const choisies = l => { const L = new Map(dernier.z.lignes.map(x => [x.id, x])), vues = l.filter(c => L.has(c.id)); return vues.length ? `<h4>À travailler d'abord</h4>${LEGENDE}${Schemas.barres(vues.map(c => barre(L.get(c.id), c.pourquoi)))}` : ""; };
-const enCours = () => [...analyses.values()].find(a => a.arret);      // une correction pendant l'analyse ne doit pas cacher « Arrêter »
+const ici = v => JSON.parse(v)[0] === app.zoneOuverte, enCours = () => [...analyses].find(([v, a]) => a.arret && ici(v))?.[1];      // une correction pendant l'analyse ne doit pas cacher « Arrêter »
 function claude() {
   if (!app.sample) return '<h3>Analyse par Claude</h3><p class="cap">Disponible dans la page publiée sur claude.ai.</p>';
   const a = analyses.get(app.dialogue.version()) || enCours(), { retires, bloc } = app.dialogue, bouton = (act, t) => `<button class="pilule" data-act="${act}" data-f="${act}">${t}</button>`;
@@ -51,6 +51,8 @@ function analyser() {
   const etat = Assistant.figer(app), v = app.dialogue.version(), refs = Assistant.references(etat); let faits;
   return app.dialogue.demander(analyses, v, async signal => { faits = Assistant.faitsZone(await bilan(etat, v), etat, refs); return app.sample.json(Assistant.consigneZone(faits), { signal }); }, r => Assistant.nettoyerZone(r, faits, refs), dessiner);
 }
-return { bilan, dessiner, changer, ouverte: () => ouverte, montrer(v) { ouverte = v; dessiner(); changer(); },
+/* On change de zone : ces chiffres ne sont plus ceux de la page. */
+function oublier() { calcul = dernier = null; clearTimeout(minuteur); }
+return { bilan, oublier, dessiner, changer, ouverte: () => ouverte, montrer(v) { ouverte = v; dessiner(); changer(); },
   actions: { "analyser-zone": analyser, "arreter-zone": () => enCours()?.arret.abort() } };
 };

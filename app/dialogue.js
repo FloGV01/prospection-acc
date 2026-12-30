@@ -20,7 +20,7 @@ async function demander(ou, cle, lancer, nettoyer, afficher) {
 const retires = n => n ? ` ${n === 1 ? "Une phrase retirée" : n + " phrases retirées"} : chiffre que l'app n'a pas calculé.` : "";
 
 /* ---------- Questions libres : Claude choisit le calcul, l'app le fait ---------- */
-const fils = new Map(), fil = sujet => fils.get(sujet) || fils.set(sujet, { texte: "", suite: [], reponses: new Map() }).get(sujet);
+const fils = new Map(), fil = sujet => { const cle = sujet === "zone" ? `zone ${app.zoneOuverte}` : sujet; return fils.get(cle) || fils.set(cle, { texte: "", suite: [], reponses: new Map() }).get(cle); };
 /* zone : la même page parle de toute la zone ou d'une centrale. version : change dès qu'une correction change un chiffre ou un nom. */
 const version = () => { const p = app.projets?.[app.projet]; return JSON.stringify([app.zoneOuverte, app.faits, app.affinages, app.implantations, app.nouvelles, app.prix, Object.entries(app.questions || {}).flatMap(([k, q]) => q.ecartes ? [[k, q.ecartes]] : []), ...(p ? [app.projet, p.choix, p.prix, p.cercle, p.optimum] : [])]); };
 function echange(x, f, i) {

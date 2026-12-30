@@ -30,5 +30,6 @@ function calculer() {
   vu = v; app.zone.bilan().then(r => { if (vu === v) { z = r; panne = false; dessiner(); } }, e => { console.error(e); if (vu === v) { vu = null; panne = true; dessiner(); } });
 }
 function changer() { if (!ouverte) return; dessiner(); clearTimeout(minuteur); minuteur = setTimeout(calculer, 250); }
-return { changer, nombre, ouverte: () => ouverte, montrer(v) { ouverte = v; tout = false; dessiner(); calculer(); }, actions: { "agenda-tout": () => { tout = !tout; dessiner(); } } };
+function oublier() { z = vu = null; panne = tout = false; clearTimeout(minuteur); }      // on change de zone
+return { changer, oublier, nombre, ouverte: () => ouverte, montrer(v) { ouverte = v; tout = false; dessiner(); calculer(); }, actions: { "agenda-tout": () => { tout = !tout; dessiner(); } } };
 };

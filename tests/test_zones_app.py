@@ -96,3 +96,34 @@ def test_les_donnees_se_lisent_par_zone():
     assert not re.search(r'"donnees/"', (APP / "app.js").read_text())
     scripts = re.findall(r'src="([\w.-]+\.js)"', (APP / "index.html").read_text())
     assert scripts.index("zones.js") < scripts.index("projets.js")
+
+
+FAUX = """
+const el = {}; global.document = { querySelector: s => el[s] ||= { hidden: false }, addEventListener() {} };
+const K = require(APP + 'calculs.js'), S = require(APP + 'schemas.js'), poses = [];
+const Outils = { $: s => global.document.querySelector(s), esc: String, remplacer: (e, h) => { e.h = h; poses.push(h); } };
+let finir; const bilan = () => new Promise(r => { finir = r; });
+const Assistant = { figer: a => a, zone: bilan, references: () => ({}) }, Suivi = require(APP + 'suivi.js');
+const app = { zoneOuverte: '240100883', centrales: [], suivis: {}, engages: {}, moteur: {}, cherche: () => false, nomDe: String, dialogue: { version: () => JSON.stringify([app.zoneOuverte]), bloc: () => '', retires: () => '' } };
+const charger = (f, nom) => new Function('Outils', 'Calculs', 'Schemas', 'Assistant', 'Suivi', 'document', require('fs').readFileSync(APP + f, 'utf8') + ';return ' + nom)(Outils, K, S, Assistant, Suivi, document)(app);
+const Z = { total_kwh: 8002000, somme_kwh: 9000000, lignes: [], disputes: [], voisins: 0, libres: { nombre: 0 }, localiser: { nombre: 0 }, doubles: [] };
+"""
+
+
+def ecran(corps):
+    code = f"const APP = {json.dumps(str(APP) + '/')};" + FAUX + f"(async () => {{ {corps} }})().then(r => process.stdout.write(JSON.stringify(r).replace(/[\\u202f\\u00a0]/g, ' ')))"
+    r = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_le_bilan_d_une_zone_ne_s_affiche_pas_dans_une_autre():
+    avant, apres, tard = ecran("""const z = app.zone = charger('zone.js', 'Zone'); z.montrer(true); const p = z.bilan(); finir(Z); await p; await new Promise(r => setTimeout(r, 5)); const avant = el['#zone'].h;
+      const q = z.bilan(); app.zoneOuverte = '240100610'; app.moteur = null; z.oublier(); z.dessiner(); const apres = el['#zone'].h; await new Promise(r => setTimeout(r, 5)); return [avant, apres, el['#zone'].h];""")
+    assert "8 002" in avant and "8 002" not in apres and "Calcul en cours" in apres and "8 002" not in tard
+
+
+def test_les_appels_partages_d_une_zone_ne_restent_pas():
+    avant, apres = ecran("""app.zone = { bilan: async () => Z }; const a = charger('agenda.js', 'Agenda'); a.montrer(true); await new Promise(r => setTimeout(r, 5)); const avant = el['#agenda'].h;
+      app.moteur = null; a.oublier(); a.changer(); return [avant, el['#agenda'].h];""")
+    assert "Aucun voisin partagé" in avant and "Calcul en cours" in apres
