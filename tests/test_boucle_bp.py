@@ -169,3 +169,14 @@ def test_un_reglage_commun_ne_se_change_qu_une_fois():
     vu, voulu = tableur.recalculer(s), tableur_de(proprietaire="'A'", qui="A", c="{ A: { inflation: 3 } }")[1]
     ligne = next(x[0].row for x in w["Synthèse"].iter_rows() if str(x[0].value).startswith("Valeur créée"))
     assert vu[("Synthèse", f"C{ligne}")] == pytest.approx(voulu["van"], rel=1e-6)
+
+
+def test_le_plan_simple_compense_les_pertes_d_un_meme_proprietaire():
+    """L'impôt porte sur le gain du propriétaire, pas sur chaque centrale."""
+    corps = ("const f = (qui, impot) => { const d = { ...B.exemple(), producteurs: [{ id: 'A', nom: 'Un', proprietaire: 'A', vente: 40, fin: null, garde: false }, { id: 'B', nom: 'Deux', proprietaire: qui, vente: 400, fin: '2040-01-01', garde: false }], fractions: cles => ({ A: Object.fromEntries(cles.map(k => [k, .9])), B: Object.fromEntries(cles.map(k => [k, .1])) }) };"
+             "  const h = { ...B.cote(B.lire(v.bp, {}, 'x'), v.bp, 1), impot }; return B.simuler(d, h).annees[0]; }; return [f('A', 0), f('A', 25), f('B', 25)];")
+    brut, meme, separes = js(corps)
+    a, b = brut["producteurs"]["A"], brut["producteurs"]["B"]
+    assert a > 0 > b and a + b > 0
+    assert meme["gain"] == pytest.approx((a + b) * .75) and separes["gain"] == pytest.approx(a * .75 + b)
+    assert sum(meme["producteurs"].values()) == pytest.approx(meme["gain"])

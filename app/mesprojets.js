@@ -5,15 +5,15 @@ let ouverte = false, archives = false, fait = 0; const SOUFFLE_MS = 500, gestes 
 
 /* Un projet ne se recalcule que si quelque chose a changé pour lui. */
 function calculer(id, p, c) {
-  const cle = JSON.stringify([app.faits, app.affinages[c.id], p.choix, p.prix, p.cercle, app.prix, app.engages]); let m = memoire.get(id);
-  if (m?.cle !== cle || m.c !== c) memoire.set(id, m = { cle, c, e: Affinage.calculer(app.moteur, c, app.par, app.faits, Projets.vue(app.affinages[c.id], p), app.prix, false, app.engages) });
+  const boucle = app.boucle(id, p, c), cle = JSON.stringify([app.faits, app.affinages[c.id], p.choix, p.prix, p.cercle, p.optimum, p.producteurs, app.prix, app.engages]); let m = memoire.get(id);
+  if (m?.cle !== cle || m.c !== c || m.boucle !== boucle) memoire.set(id, m = { cle, c, boucle, e: Affinage.calculer(app.moteur, c, app.par, app.faits, { ...Projets.vue(app.affinages[c.id], p), ...(boucle ? { boucle } : {}) }, app.prix, false, app.engages) });
   return m.e;
 }
 function info(id) {
   const p = app.projets[id]; if (p.zone !== app.zoneOuverte) { const r = p.repere; return { ailleurs: app.nomZone(p.zone), ...(r ? { verdict: r.verdict, gain: r.gain?.[1], le: r.le } : {}) }; }
   const c = app.centrales.find(c => c.id === p.centrale); if (!c) return null;
   const nomme = { centrale: Calculs.titre(c), commune: c.commune }; if (!app.moteur) return { ...nomme, verdict: p.repere?.verdict, gain: p.repere?.gain?.[1], kwh: p.repere?.kwh };
-  const e = calculer(id, p, c); return { ...nomme, verdict: e.verdict, gain: e.euros.prod?.[1], kwh: e.total_kwh, avancement: Suivi.avancement(e, app.suivis, auj()), ecart: Projets.ecart(p.repere, e) };
+  const e = calculer(id, p, c), n = (e.producteurs?.length || 1) - 1; return { ...nomme, ...(n ? { centrale: `${nomme.centrale} et ${n} autre${n > 1 ? "s" : ""}` } : {}), verdict: e.verdict, gain: e.euros.prod?.[1], kwh: e.total_kwh, avancement: Suivi.avancement(e, app.suivis, auj()), ecart: Projets.ecart(p.repere, e) };
 }
 /* Un double clic ne touche pas aussi le projet qui remonte sous la souris. */
 const trop_vite = () => performance.now() - fait < SOUFFLE_MS;

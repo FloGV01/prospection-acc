@@ -9,10 +9,18 @@ const cles = {};      // ce que contient chaque zone : { zone: { centrales, vois
    Avant l'arrivée des données, aucune centrale n'est « disparue ». */
 const lireSaisies = () => { const x = Affinage.depuisLignes(app.corrections.tout()); return recercler({ ...x, demandes: France.demandes(x.demandes) }); };
 const engager = a => Affinage.engagements(a, C.length ? new Map([...Object.keys(a).filter(id => app.ou(id) !== null).map(id => [id, null]), ...C.map(c => [c.id, new Set(Implantation.portee(c, V))])]) : undefined);
+/* Les producteurs d'un projet, et le cercle qui les contient tous. Refait seulement si l'un d'eux, un accord ou une consommation a changé. Rien si le projet n'a que sa centrale. */
+const formees = new Map();
+function laBoucle(id, p, c) {
+  const ids = Object.keys(p.producteurs || {}); if (!ids.length || !regles) return null;
+  const autres = ids.map(k => C.find(x => x.id === k)).filter(Boolean), a = Affinage.accords(app.affinages), accords = new Set([c.id, ...ids].flatMap(k => a[k] || []).filter(k => !p.choix[k])), kwh = Affinage.consommations(app.faits), cle = JSON.stringify([p.producteurs, [...accords], kwh]); let m = formees.get(id);
+  if (m?.cle !== cle || m.V !== V || m.l.length !== autres.length + 1 || [c, ...autres].some((x, i) => x !== m.l[i])) formees.set(id, m = { cle, V, l: [c, ...autres], b: { ...Implantation.former(c, autres, p.producteurs, app.contexte(), accords, kwh), absents: ids.filter(k => !autres.some(x => x.id === k)) } });
+  return m.b;
+}
 /* Tout ce que la fiche lit. Le tri et les corrections vivent chacun dans leur dépôt ; on ne recalcule que s'ils changent. */
 const app = { moteur: null, panne: false, par: {}, faits: {}, affinages: {}, implantations: {}, nouvelles: {}, suivis: {}, bp: {}, projets: {}, questions: {}, demandes: {}, projet: null, hypotheses: [], finances: null, engages: {}, indices: null, portee: new Map(), dossiers: null, coupeContacts: false, sample: null, fichiers: null, autres: null, limites: null, replie: 10, tri: {},
   /* Seules entrées pour lire ce qui est choisi pour une centrale, et savoir où l'écrire : le projet ouvert, sinon la version de travail. */
-  leProjet: c => { const p = app.projets[app.projet]; return p?.centrale === c.id ? p : null; }, commun: c => app.affinages[c.id], affinage: c => { const p = app.leProjet(c); return p ? Projets.vue(app.affinages[c.id], p) : app.affinages[c.id]; }, plan: c => { const p = app.leProjet(c); return p ? Projets.plan(app.bp, p) : app.bp; }, portee_ecriture: c => app.leProjet(c) ? app.projet : c.id,
+  leProjet: c => { const p = app.projets[app.projet]; return p?.centrale === c.id ? p : null; }, commun: c => app.affinages[c.id], affinage: c => { const p = app.leProjet(c), boucle = p && app.boucle(app.projet, p, c); return p ? { ...Projets.vue(app.affinages[c.id], p), ...(boucle ? { boucle } : {}) } : app.affinages[c.id]; }, boucle: (id, p, c) => laBoucle(id, p, c), cadrer: () => choisie && viserCentrale(choisie), plan: c => { const p = app.leProjet(c); return p ? Projets.plan(app.bp, p) : app.bp; }, portee_ecriture: c => app.leProjet(c) ? app.projet : c.id,
   get reglages() { const g = prixAGarder(prix, depart); return g ? JSON.stringify(g.prix) : ""; },
   get prix() { return prix; }, get tarifs() { return base; }, reglerTaxe: due => { prix = Prix.avecTaxe(prix, base, due); caleCurseurs(); recalculer(); }, get centrales() { return C; }, get voisins() { return V; }, ou: id => C.some(c => c.id === id) ? null : autres.zone(id), get zoneOuverte() { return zone?.epci ?? null; }, get zonesEtudiees() { return zones; }, nomZone: epci => zones.find(z => z.epci === epci)?.nom || "", contexte: () => ({ zone: zone?.epci, origine, communes: geo.communes, voisins: V, baremes, regles, rendements }), redessiner: () => redessiner(), cherche: () => !!q,  nomDe: id => { const c = C.find(c => c.id === id); return c ? Assistant.nomSeul(c, C) : autres.zone(id) ? `une centrale de la zone ${app.nomZone(autres.zone(id))}` : autres.zone(id) === "" ? "une centrale d'une autre zone" : "une autre centrale"; }, resultat(c, e) { Object.assign(c, { kwh: e.total_kwh, e: e.euros, verdict: e.verdict, affine: e.affine, si_garde: e.si_garde }); redessiner(); } };
 app.garde = Garde({ lire, garder, change() {
@@ -82,7 +90,7 @@ const carteAnim = dt => { let a = 0; a |= cam.x.pas(dt, .0005); a |= cam.y.pas(d
 function viser(x, y, k, o = {}) { const v = zoneVisible(); cam.z.vers(Math.log(k), { r: .5, ...o }); cam.x.vers(x - (v.cx - W / 2) / k, { r: .5, ...o }); cam.y.vers(y - (v.cy - HT / 2) / k, { r: .5, ...o }); animer(carteAnim); }
 function toutVoir(sec) { const v = zoneVisible(), [x0, y0, x1, y1] = geo.boite, k = Math.min(v.w / (x1 - x0), v.h / (y1 - y0)) * .94; viser((x0 + x1) / 2, (y0 + y1) / 2, k); if (sec) for (const c of ["x", "y", "z"]) cam[c].poser(cam[c].but); }
 /* Le cercle entier, aussi grand que possible : c'est là qu'on recrute. */
-const cercleDe = c => { const o = fiche.cercle(); return o && c === choisie ? { x: c.x + o.x, y: c.y + o.y, rayon: 1 } : rondDe(c); };
+const cercleDe = c => { const o = fiche.cercle(), b = c === choisie && fiche.boucle(); return b ? { ...b.centre, rayon: b.rayon } : o && c === choisie ? { x: c.x + o.x, y: c.y + o.y, rayon: 1 } : rondDe(c); };
 function viserCentrale(c) { const v = zoneVisible(), o = cercleDe(c); viser(o.x, o.y, Couches.echelle(o.rayon, v.w, v.h)); }
 const boiteDe = k => k.boite ||= (n => { const X = n.map(p => p[0]), Y = n.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; })(k.d.match(/-?[\d.]+ -?[\d.]+/g).map(s => s.split(" ").map(Number)));
 function cadrerCommune(c) { if (c.neuve) return libre || toutVoir(); const v = zoneVisible(), k = geo.communes.find(k => k.nom === c.commune); libre = false; if (!k) return viserCentrale(c); const [x0, y0, x1, y1] = boiteDe(k); viser((x0 + x1) / 2, (y0 + y1) / 2, Math.min(v.w / (x1 - x0), v.h / (y1 - y0)) * .92); }
@@ -210,12 +218,12 @@ function dessiner() {
   }
   /* Places calculées par paliers de zoom et sans la position de la carte : rien ne saute quand on la fait glisser. */
   const kq = Math.exp(Math.round(Math.log(k) * 6) / 6), pris = [], boite = (x, y, r) => pris.push([x - r, y - r, x + r, y + r]);
-  const vues = C.filter(c => placee(c) && (c === sel || (couches.visible("centrales") && dansFiltre(c)))).sort((a, b) => (a === sel) - (b === sel) || (POIDS[a.verdict] || 0) - (POIDS[b.verdict] || 0) || b.r - a.r);      // les intéressantes par-dessus les autres, puis les petites par-dessus les grandes
+  const siens = new Set(sel && fiche.boucle()?.ids || []), vues = C.filter(c => placee(c) && (c === sel || siens.has(c.id) || (couches.visible("centrales") && dansFiltre(c)))).sort((a, b) => (a === sel) - (b === sel) || siens.has(a.id) - siens.has(b.id) || (POIDS[a.verdict] || 0) - (POIDS[b.verdict] || 0) || b.r - a.r);      // les intéressantes par-dessus les autres, puis les petites par-dessus les grandes
   for (const c of vues) {
-    let [x, y] = ecran(c.x, c.y, k); const e = c.ecart, r = c === sel ? c.r + 3 : POIDS[c.verdict] ? c.r : c.r * .7; x += e[0]; y += e[1]; points.push({ x, y, r, c }); ctx.globalAlpha = c === sel ? 1 : 1 - .72 * foc;
+    let [x, y] = ecran(c.x, c.y, k); const e = c.ecart, r = c === sel ? c.r + 3 : POIDS[c.verdict] ? c.r : c.r * .7; x += e[0]; y += e[1]; points.push({ x, y, r, c }); ctx.globalAlpha = c === sel || siens.has(c.id) ? 1 : 1 - .72 * foc;
     if (c.verdict === "interessant" && c !== sel && foc < .5) { ctx.save(); ctx.globalAlpha = .22; ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 7); ctx.fillStyle = T.vert; ctx.fill(); ctx.restore(); }
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = T[{ interessant: "vert", creuser: "orange" }[c.verdict] || "eteint"]; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c === sel ? T.encre : T.carte; ctx.stroke(); boite(c.x * kq + e[0], c.y * kq + e[1], r + 1);
-    if (c === sel) soleil(x, y, r * .42);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = T[{ interessant: "vert", creuser: "orange" }[c.verdict] || "eteint"]; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c === sel || siens.has(c.id) ? T.encre : T.carte; ctx.stroke(); boite(c.x * kq + e[0], c.y * kq + e[1], r + 1);
+    if (c === sel || siens.has(c.id)) soleil(x, y, r * .42);
     else if (app.tri[c.id] === "retenue") { ctx.fillStyle = T.carte; ctx.beginPath(); ctx.arc(x, y, r * .38, 0, 7); ctx.fill(); }
   }
   const compteur = k > 22; if (couches.visible("localiser")) for (const g of geo.vides) {

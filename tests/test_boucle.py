@@ -1,5 +1,6 @@
 """Une boucle à plusieurs producteurs : une seule centrale pour les voisins, chacun ses comptes pour les producteurs."""
 import json
+import math
 import subprocess
 
 import numpy as np
@@ -106,7 +107,15 @@ def test_deux_centrales_du_meme_proprietaire_se_reunissent(brut):
 def test_le_meme_nom_fait_le_meme_proprietaire_sauf_avis_contraire(brut):
     ps = [{"id": "c1", "nom": "Ferme"}, {"id": "c2", "nom": " ferme"}, {"id": "c3", "nom": None}, {"id": "c4", "nom": None}]
     r = js(brut, "return [B.proprietaires(v.ps), B.proprietaires(v.ps, { c2: { proprietaire: 'c2' }, c4: { proprietaire: 'c3' } }), B.proprietaires(v.ps, { c2: { proprietaire: 'parti' } })];", ps=ps)
-    assert r[0] == {"c1": "c1", "c2": "c1", "c3": "c3", "c4": "c4"} and r[1] == {"c1": "c1", "c2": "c2", "c3": "c3", "c4": "c3"} and r[2]["c2"] == "c2"
+    assert r[0] == {"c1": "c1", "c2": "c1", "c3": "c3", "c4": "c4"} and r[1] == {"c1": "c1", "c2": "c2", "c3": "c3", "c4": "c3"}
+    assert r[2]["c2"] == "c1"      # celle qu'il désignait n'est plus là : on revient au nom
+
+
+def test_le_meme_proprietaire_se_designe_dans_les_deux_sens(brut):
+    """« Même que » une centrale rangée après, ou de proche en proche."""
+    ps = [{"id": f"c{i}", "nom": f"N{i}"} for i in range(1, 5)]
+    r = js(brut, "return [B.proprietaires(v.ps, { c2: { proprietaire: 'c3' } }), B.proprietaires(v.ps, { c2: { proprietaire: 'c4' }, c4: { proprietaire: 'c3' } }), B.proprietaires(v.ps, { c3: { proprietaire: 'c2' }, c2: { proprietaire: 'c3' } })];", ps=ps)
+    assert r[0] == {"c1": "c1", "c2": "c2", "c3": "c2", "c4": "c4"} and r[1] == {"c1": "c1", "c2": "c2", "c3": "c2", "c4": "c2"} and r[2]["c3"] == "c2"
 
 
 def test_la_taxe_n_est_evitee_que_pour_les_petites_centrales(brut):
@@ -219,3 +228,11 @@ def test_a_dix_kilometres_seules_les_communes_admises(brut):
     r = former(brut, [{"id": "c2", "x": 6}, {"id": "c3", "x": 1, "commune": "B"}], [{"cle": "loin", "x": 7}, {"cle": "ville", "x": 1, "jusqua": 2}], c={"perimetre": 10})
     assert [p["id"] for p in r["producteurs"]] == ["c1", "c2"] and r["hors"][0]["raison"] == "Commune trop urbaine"
     assert [k for k, _ in r["voisins"]] == ["loin"] and r["rayon"] == 5
+
+
+def test_trois_centrales_en_triangle_tiennent_dans_le_cercle(brut):
+    """À 1,7 km l'une de l'autre, le plus petit cercle fait 981 m : le milieu des deux plus éloignées ne suffit pas."""
+    for degres in range(0, 120, 6):
+        a, b = math.radians(degres), math.radians(degres + 60)
+        r = former(brut, [{"id": "c2", "x": 1.69 * math.cos(a), "y": 1.69 * math.sin(a)}, {"id": "c3", "x": 1.69 * math.cos(b), "y": 1.69 * math.sin(b)}])
+        assert r["hors"] == [], degres

@@ -101,11 +101,20 @@ const Implantation = ((A, K, Cb, P) => {
     return { ...c, voisins: l, centre, depart: c.depart || c, partage_kwh: null, derogations: {}, a_recalculer: true };
   }
 
+  /* Le centre du plus petit cercle qui contient ces points : il passe par deux ou trois d'entre eux. */
+  function centreDe(points) {
+    let mieux = points[0], court = Infinity; const essayer = (x, y) => { const r = Math.max(...points.map(([a, b]) => Math.hypot(a - x, b - y))); if (r < court) { court = r; mieux = [x, y]; } };
+    points.forEach(([a, b], i) => points.slice(i + 1).forEach(([c, d], j) => {
+      essayer((a + c) / 2, (b + d) / 2);
+      for (const [e, f] of points.slice(i + j + 2)) { const k = 2 * (a * (d - f) + c * (f - b) + e * (b - d)); if (Math.abs(k) < 1e-6) continue; const p = a * a + b * b, q = c * c + d * d, r = e * e + f * f; essayer((p * (d - f) + q * (f - b) + r * (b - d)) / k, (p * (e - c) + q * (a - e) + r * (c - a)) / k); }
+    }));
+    return mieux;
+  }
   /* Le cercle d'une boucle : il contient tous ses producteurs, garde les accords, puis capte le plus de consommation. null : ils n'y tiennent pas tous.
      Les distances se lisent jusqu'au producteur le plus proche. */
   function entourer(ps, contexte, accords, kwh) {
     const c = ps[0], loin = c.perimetre || 2, R = loin * 500, ici = l93(...degres(c.x, c.y, contexte.origine)), ecart = v => { const [a, b] = l93(...degres(v.x, v.y, contexte.origine)); return [a - ici[0], b - ici[1]]; }, points = ps.map(ecart), tient = ([x, y]) => points.every(([a, b]) => Math.hypot(a - x, b - y) <= R + 2);
-    let milieu = [0, 0], max = 0; for (const [a, b] of points) for (const [x, y] of points) if (Math.hypot(a - x, b - y) > max) { max = Math.hypot(a - x, b - y); milieu = [(a + x) / 2, (b + y) / 2]; }
+    const milieu = centreDe(points);
     const essais = (loin === 2 ? [...CENTRES, milieu] : [[0, 0], milieu]).filter(tient); if (!essais.length) return null;
     const proches = contexte.voisins.filter(v => (loin === 2 || v.jusqua >= loin) && Math.hypot(v.x - c.x, v.y - c.y) < loin + .1).map(v => { const [dx, dy] = ecart(v), k = kwh[v.cle] ?? v.kwh_an; return { cle: v.cle, dx, dy, kwh: k, acquis: accords.has(v.cle) ? k : 0 }; }), somme = (l, k) => l.reduce((s, v) => s + v[k], 0);
     let mieux = null; for (const [cx, cy] of loin === 2 ? essais : essais.slice(0, 1)) { const dedans = proches.filter(v => (v.dx - cx) ** 2 + (v.dy - cy) ** 2 <= R * R), x = { dedans, cx, cy, acquis: somme(dedans, "acquis"), kwh: somme(dedans, "kwh") }; if (!mieux || x.acquis > mieux.acquis + 1e-6 || x.acquis > mieux.acquis - 1e-6 && x.kwh > mieux.kwh + 1e-6) mieux = x; }

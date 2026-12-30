@@ -19,7 +19,7 @@ const Preparation = ((K, A, An, P, S) => {
       `- Site à appeler : ${A.activite(v.naf2)}${v.naf2 === "98" ? ", un immeuble : chaque foyer doit donner son accord" : ""}`,
       `- Sa consommation : ${mwh(v.kwh_an)} par an (${v.source})${v.confiance === "A" && v.source === "mesuré" ? ", à cette adresse, qui peut regrouper plusieurs entreprises" : ""}`,
       ...(v.tendance?.alerte ? [`- Sa consommation baisse : ${K.nb(-v.tendance.ecart * 100)} % de moins que la moyenne de ${K.periode(v.tendance)}`] : []),
-      `- Centrale solaire voisine : ${K.nb(c.kw)} kW, déjà en service${v.distance_m === null || v.distance_m === undefined ? "" : `, à environ ${K.nb(v.distance_m / 1000, 1)} km`}`,
+      `- ${c.producteurs ? `${c.producteurs.length} centrales solaires voisines : ${K.nb(c.kw)} kW en tout` : `Centrale solaire voisine : ${K.nb(c.kw)} kW`}, déjà en service${v.distance_m === null || v.distance_m === undefined ? "" : `, à environ ${K.nb(v.distance_m / 1000, 1)} km`}`,
       `- Part de ses besoins que la centrale couvrirait : environ ${K.nb(v.couverture * 100)} %`,
       `- Prix proposé, estimé, fourniture seule, hors TVA : ${v.prix === null ? "pas encore fixé" : eur(v.prix)}`,
       v.paye ? `- Prix qu'il paie aujourd'hui, fourniture seule : ${eur(v.paye)}, lu sur sa facture` : `- Prix qu'il paie aujourd'hui, fourniture seule, supposé d'après son contrat probable (${k.nom}) : ${eur(k.paye[1])}, de ${eur(k.paye[0])} à ${eur(k.paye[2])} selon la date de signature`,

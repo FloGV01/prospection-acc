@@ -39,7 +39,9 @@ const Bp = (() => {
       const l = Object.values(par), partage_kwh = somme(l, x => x.kwh), ventes = somme(l, x => x.verse);
       const perdu = partage_kwh / 1000 * renonce, impayes = ventes * h.impayes / 100, frais = l.length ? d.frais_an * hausse(h.frais_pct, t) + h.gestion_centrale * reseau * (d.producteurs?.length || 1) : 0, net = brut => brut > 0 ? brut * (1 - h.impot / 100) : brut;
       /* Chaque producteur : ses ventes, ce à quoi il renonce, sa part des frais et sa propre gestion réseau. */
-      const producteurs = parts && Object.fromEntries(d.producteurs.map(p => { const x = parts[p.id], vendu = somme(Object.entries(par), ([k, v]) => v.verse * x.voisins[k]), kwh = somme(Object.entries(par), ([k, v]) => v.kwh * x.voisins[k]); return [p.id, net(vendu * (1 - h.impayes / 100) - kwh / 1000 * renoncer(p) - (l.length ? d.frais_an * hausse(h.frais_pct, t) * x.part + h.gestion_centrale * reseau : 0))]; }));
+      const bruts = parts && Object.fromEntries(d.producteurs.map(p => { const x = parts[p.id], vendu = somme(Object.entries(par), ([k, v]) => v.verse * x.voisins[k]), kwh = somme(Object.entries(par), ([k, v]) => v.kwh * x.voisins[k]); return [p.id, vendu * (1 - h.impayes / 100) - kwh / 1000 * renoncer(p) - (l.length ? d.frais_an * hausse(h.frais_pct, t) * x.part + h.gestion_centrale * reseau : 0)]; }));
+      /* L'impôt porte sur le gain du propriétaire : la perte d'une de ses centrales compense l'autre. */
+      const sien = p => p.proprietaire || p.id, taxable = p => somme(d.producteurs.filter(q => sien(q) === sien(p)), q => bruts[q.id]) > 0, producteurs = parts && Object.fromEntries(d.producteurs.map(p => [p.id, taxable(p) ? bruts[p.id] * (1 - h.impot / 100) : bruts[p.id]]));
       const gain = producteurs ? somme(Object.values(producteurs), x => x) : net(ventes - perdu - impayes - frais);
       if (retour_ans === null && cumul + gain >= 0) retour_ans = t - cumul / gain;
       cumul += gain; const valeur = gain / hausse(h.actualisation, t + 1); dix += valeur; if (t < h.duree_ferme) ferme += valeur;
@@ -135,7 +137,7 @@ const Bp = (() => {
   function dossier(M, c, e, su, debut, repartage, repartir) {
     const ps = e.centrale?.producteurs, x = e.centrale || c, oui = e.rangs.filter(v => v.etat === "accord"), { frais_an } = e.prix_donnes;
     const lire = (c, { vente, complement }) => { const fin = jour(su[c.id]?.fin), libre = /^vente libre/i.test(c.contrat || ""); return { courbe: c.courbe, vente, fin, ecrit: jour(su[c.id]?.ecrit), libre, complement: !!c.plancher.complement, dit: complement, frais_an, garde: !!c.plancher.complement && complement === 1 }; };
-    const sait = ps ? ps.map((p, i) => ({ ...lire(p, p.reglages), qui: p.titre, ...(i ? { id: p.id } : {}) })) : lire(c, e.prix_donnes), un = ps ? sait[0] : sait, producteurs = ps?.map((p, i) => ({ id: p.id, nom: p.titre, kwh_an: p.kwh_an, vente: sait[i].vente ?? 0, fin: sait[i].libre ? null : sait[i].fin, garde: sait[i].garde })), nom = v => v.mention_nom === "inconnue" ? v.adresse || "Voisin sans nom" : v.nom;
+    const sait = ps ? ps.map((p, i) => ({ ...lire(p, p.reglages), qui: p.titre, ...(i ? { id: p.id } : {}) })) : lire(c, e.prix_donnes), un = ps ? sait[0] : sait, producteurs = ps?.map((p, i) => ({ id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, kwh_an: p.kwh_an, vente: sait[i].vente ?? 0, fin: sait[i].libre ? null : sait[i].fin, garde: sait[i].garde })), nom = v => v.mention_nom === "inconnue" ? v.adresse || "Voisin sans nom" : v.nom;
     const trous = manque(sait, oui.map(v => ({ cle: v.cle, nom: nom(v), facture: v.facture, courbe: v.courbe, fin: v.signe?.fin, minimum: v.signe?.minimum }))); if (trous.length) return { manque: trous, dossier: null };
     const memoire = new Map(), voulu = jour(su[c.id]?.debut);
     return { manque: [], dossier: {

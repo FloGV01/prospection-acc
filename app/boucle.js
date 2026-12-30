@@ -12,9 +12,13 @@ const Boucle = (K => {
 
   /* À qui est chaque centrale : { id: première centrale du même propriétaire }. */
   function proprietaires(ps, reglages = {}) {
-    const chef = new Map(), sien = p => (p.nom || p.proprietaire || "").trim().toLowerCase(), meme = p => sien(p) && ps.find(q => chef.has(q.id) && sien(q) === sien(p));
-    for (const p of ps) { const v = chef.size ? reglages[p.id]?.proprietaire : p.id; chef.set(p.id, chef.has(v) ? chef.get(v) : v === undefined && meme(p) ? chef.get(meme(p).id) : p.id); }
-    return Object.fromEntries(chef);
+    const sien = p => (p.nom || p.proprietaire || "").trim().toLowerCase(), rang = new Map(ps.map((p, i) => [p.id, i])), lie = new Map(ps.map(p => [p.id, p.id])), chef = id => { while (lie.get(id) !== id) id = lie.get(id); return id; };
+    const unir = (a, b) => { a = chef(a); b = chef(b); if (rang.get(a) < rang.get(b)) lie.set(b, a); else lie.set(a, b); };
+    ps.forEach((p, i) => {
+      const v = i ? reglages[p.id]?.proprietaire : p.id; if (lie.has(v)) return unir(p.id, v);      // elle-même : à part
+      const q = sien(p) && ps.slice(0, i).find(q => sien(q) === sien(p)); if (q) unir(p.id, q.id);
+    });
+    return Object.fromEntries(ps.map(p => [p.id, chef(p.id)]));
   }
   /* Deux centrales du même nom se reconnaissent à leur puissance. */
   const nommer = (p, ps) => K.nom(p) + (ps.some(q => q !== p && K.nom(q) === K.nom(p)) ? ` de ${K.nb(p.kw)} kW` : "");

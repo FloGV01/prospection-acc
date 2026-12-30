@@ -82,10 +82,11 @@ const Optimum = ((K, A, B, P) => {
     const { nb } = K, mwh = v => `${nb(v / 1000)} MWh`, eur = v => { const t = K.euro(v).replace(/^[+−]/, ""); return t === "0 €" ? t : (v > 0 ? "gain de " : "perte de ") + t; }, sept = r.groupe.slice(0, 7), { fixe, choisie } = r.cles;
     return [
       "Optimum cherché par l'app, pas encore pris, chiffres estimés. C'est le meilleur groupe trouvé, pas une preuve.",
-      `- Règle : le plus d'énergie partagée, avec au moins ${nb(x.min_voisin)} € par an pour chaque voisin et ${nb(x.min_prod)} € par an pour le producteur`,
+      `- Règle : le plus d'énergie partagée, avec au moins ${nb(x.min_voisin)} € par an pour chaque voisin et ${nb(x.min_prod)} € par an pour ${r.proprietaires ? "chaque propriétaire" : "le producteur"}`,
       `- Énergie partagée : ${mwh(r.avant.total_kwh)} par an aujourd'hui, ${mwh(r.total_kwh)} avec l'optimum, soit ${nb(r.autoconsommation * 100)} % de la production`,
       `- Voisins : ${nb(r.avant.nombre)} aujourd'hui, ${nb(r.groupe.length)} avec l'optimum`,
-      `- Producteur : ${eur(r.avant.gain_prod)} par an aujourd'hui, ${eur(r.gain_prod)} avec l'optimum`,
+      `- ${r.proprietaires ? "Producteurs, tous ensemble" : "Producteur"} : ${eur(r.avant.gain_prod)} par an aujourd'hui, ${eur(r.gain_prod)} avec l'optimum`,
+      ...(r.proprietaires || []).map(p => `  - ${p.nom} : ${eur(p.euros[1])} par an avec l'optimum`),
       `- Voisins, tous ensemble : ${eur(r.gain_voisins)} par an avec l'optimum`,
       ...(r.cas === "perdu" ? ["- Compté au cas prudent : le producteur perd son complément de rémunération sur l'énergie vendue aux voisins"] : r.cas === "garde" ? ["- Tous ces chiffres, aujourd'hui compris, supposent que le producteur garde son complément de rémunération : à vérifier dans son contrat"] : []),
       ...sept.map(v => `- ${nommer(v)} : reçoit ${mwh(v.recu_kwh)} par an, à ${nb(v.prix)} €/MWh, ${eur(v.gain)} par an pour lui${acquis(v) ? ", déjà d'accord, garde son prix" : ""}`),

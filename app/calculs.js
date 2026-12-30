@@ -56,7 +56,7 @@ const Calculs = (() => {
     if (!placee(c)) return "Placer la centrale sur la photo : le calcul se refait tout seul.";
     const muet = producteurs?.find(p => !p.plancher), perd = nombre && euros?.prod?.[1] > 0 && proprietaires?.find(p => p.euros?.[1] <= 0);
     if (muet) return `Demander son prix de vente actuel à ${muet.nom} : il n'est dans aucun barème connu.`;
-    if (perd) return `Vérifier le prix de vente de ${perd.nom} : c'est lui qui bloque la boucle.`;
+    if (perd) return `Vérifier le prix de vente ${de(perd.nom)} : c'est lui qui bloque la boucle.`;
     if (euros && !euros.prod && (c.nom || c.proprietaire)) return "Demander au producteur son prix de vente actuel : il n'est dans aucun barème connu.";
     if (nombre === 0 && !hors.some(v => v.etat === "prix")) return "Trouver des voisins : aucun n'est retenu pour cette centrale.";
     if (verdict === "non") return "Ne pas appeler le producteur pour l'instant. Une vraie facture de voisin peut tout changer.";
@@ -104,6 +104,7 @@ const Calculs = (() => {
   /* Assez probable pour le dire dans la liste : loin devant les autres. */
   const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
 
-  return { possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, production, nom, titre, lieu, minus, casse, MOTS };
+  const de = nom => (/^[aeiouyàâéèêîôû]/i.test(nom) ? "d'" : "de ") + nom;
+  return { de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, production, nom, titre, lieu, minus, casse, MOTS };
 })();
 if (typeof module !== "undefined") module.exports = Calculs;

@@ -1,16 +1,16 @@
 /* L'information qui changerait le plus le gain du producteur, et la question à poser pour l'avoir. Testé par tests/test_incertitude.py.
    Une inconnue à la fois varie entre ses deux bornes, les autres restent au centre. Rien n'est inventé : les bornes sont celles du calcul. */
 const Incertitude = ((A, K) => {
-  const GROS = 3, de = nom => (/^[aeiouyàâéèêîôû]/i.test(nom) ? "d'" : "de ") + nom;
+  const GROS = 3, { de } = K;
   /* e : le calcul de la fiche. Rend [{ quoi, titre, question, a, gain: [bas, haut], poids }], la plus lourde en tête. */
   function peser(M, c, par, faits, affinage, base, engages, e) {
     if (!e.nombre) return [];
-    const VENTE = { quoi: "vente", titre: "Son prix de vente actuel", a: "producteur", question: "À quel prix vendez-vous votre électricité aujourd'hui, en €/MWh ?" };
+    const ps = e.producteurs, garants = (ps && e.centrale.producteurs || []).filter(p => p.plancher.complement), creux = ps?.find(p => !p.plancher), lui = !ps ? "" : `, ${(creux || ps[0]).nom}`, VENTE = { quoi: "vente", titre: "Son prix de vente actuel" + lui, a: "producteur", question: "À quel prix vendez-vous votre électricité aujourd'hui, en €/MWh ?" };
     if (!e.euros.prod) return [{ ...VENTE, gain: null, poids: Infinity }];      // dans aucun barème : rien à chiffrer sans lui
     const prix = e.prix_donnes, l = [], refaire = (p, f = faits) => A.calculer(M, c, par, f, { ...affinage, prix: { ...prix, ...p } }, base, false, engages).cas[0].euros.prod?.[1];
     const noter = (quoi, x, y, plus) => { if (Number.isFinite(x) && Number.isFinite(y)) l.push({ quoi, ...plus, gain: [Math.min(x, y), Math.max(x, y)], poids: Math.abs(y - x) }); };
-    if (e.cas.length > 1) noter("complement", e.cas[0].euros.prod?.[1], e.cas[1].euros.prod?.[1], { titre: "Son complément de rémunération", a: "producteur", question: "Gardez-vous votre complément de rémunération sur l'électricité vendue à vos voisins ?" });
-    if (prix.vente === undefined && e.plancher && e.cas[0].quoi !== "garde") noter("vente", refaire({ vente: e.plancher[0] }), refaire({ vente: e.plancher[2] }), VENTE);
+    if (e.cas.length > 1) noter("complement", e.cas[0].euros.prod?.[1], e.cas[1].euros.prod?.[1], { titre: garants.length > 1 ? "Le complément de rémunération de chacun" : garants[0] ? `Le complément de rémunération ${de(garants[0].nom)}` : "Son complément de rémunération", a: "producteur", question: "Gardez-vous votre complément de rémunération sur l'électricité vendue à vos voisins ?" });
+    if (prix.vente === undefined && e.plancher && e.cas[0].quoi !== "garde") noter("vente", refaire({ vente: (ps ? ps[0].plancher : e.plancher)[0] }), refaire({ vente: (ps ? ps[0].plancher : e.plancher)[2] }), VENTE);
     if (prix.frais_an === undefined) noter("frais_an", refaire({ frais_an: e.frais[0] }), refaire({ frais_an: e.frais[2] }), { titre: "Les frais de gestion", a: "organisateur", question: "Combien coûte la gestion de l'opération par an ?" });
     for (const v of [...e.gardes].sort((a, b) => e.cas[0].par[b.cle] - e.cas[0].par[a.cle]).slice(0, GROS)) {
       if (v.ajoute || v.paye !== undefined || v.facture) continue; const essai = x => refaire({}, { ...faits, [v.cle]: { ...faits?.[v.cle], paye: x } });

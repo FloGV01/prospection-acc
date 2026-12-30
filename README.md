@@ -35,6 +35,11 @@ Dans `noms.csv`, `noms-probables.csv` et `operations.csv`, la colonne `zone` dit
 - Données sources : `donnees/brut` est un lien vers `~/Desktop/Prospection ACC/Données sources`, synchronisé par iCloud. Sur un autre Mac, recréer le lien : `ln -s "$HOME/Desktop/Prospection ACC/Données sources" donnees/brut`.
 - Rafraîchir une source : mettre son dossier de `donnees/brut/` à la Corbeille, puis tout relancer. Garder `simulateur/` (météo).
 
+## Plusieurs producteurs dans une boucle
+Dans la fiche d'une centrale, enregistrer un projet, puis « Ajouter un producteur ». L'app ne propose que les centrales
+qui tiennent dans le périmètre et sous la puissance permise, et dit pourquoi les autres n'y entrent pas. Chaque producteur
+montre son propre gain ; l'onglet BP a un plan par propriétaire et le total.
+
 ## L'app
 `app/` : page web. `index.html` l'écran, `app.js` les gestes, et trois fichiers testés : `calculs.js` les règles, `prix.js` les 5 règles de prix,
 `garde.js` le tri enregistré, `analyse.js` ce que Claude lit et le contrôle de ses chiffres,
