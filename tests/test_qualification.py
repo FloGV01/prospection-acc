@@ -147,7 +147,7 @@ def test_sans_annee_l_ecart_est_inconnu(brut):
 
 
 def test_les_donnees_de_l_app_disent_leur_annee():
-    f = config.RACINE / "app" / "donnees" / "moteur.json"
+    f = config.RACINE / "app" / "donnees" / "zones" / "240100883" / "moteur.json"
     if not f.exists():
         pytest.skip("données non exportées")
     assert json.loads(f.read_text())["annee"] == config.charger()["zone"]["annee"]

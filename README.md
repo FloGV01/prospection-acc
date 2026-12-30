@@ -4,7 +4,7 @@ Voir `CLAUDE.md` et `docs/specs/`.
 
 ## Refaire le classement
 ```bash
-uv run python -m prospection.run telecharger preparer calculer exporter app
+uv run python -m prospection.run --zone 240100883 telecharger preparer calculer exporter app
 ```
 Les résultats sont dans `donnees/sortie/` (`classement.csv`, `rapport.md`), la version d'avant dans `donnees/sortie.precedent/`.
 

@@ -10,6 +10,7 @@ Pas de courbe à part pour les autres petits sites : la moyenne régionale 2025 
 """
 import datetime as dt
 import functools
+import json
 import tempfile
 import urllib.parse
 import zipfile
@@ -224,18 +225,37 @@ def construire(cfg: dict) -> list[str]:
     remplaces = completer(formes)
     dest = _fichier_formes(cfg)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(dest, **formes)
-    charger_formes.cache_clear()
+    http.ecrire(_fichier_remplacees(cfg), json.dumps(remplaces).encode())
+    partiel = dest.with_suffix(".part.npz")
+    np.savez_compressed(partiel, **formes)
+    partiel.replace(dest)      # en dernier : sa présence dit que tout est prêt
+    _lire_formes.cache_clear()
     return remplaces
 
 
 def _fichier_formes(cfg: dict) -> Path:
-    return config.RACINE / cfg["chemins"]["travail"] / "formes.npz"
+    """Commun aux zones d'une même région : les courbes publiées par Enedis sont régionales."""
+    return config.RACINE / cfg["chemins"]["commun"] / f"formes-{cfg['sources']['enedis']['region']}-{cfg['zone']['annee']}.npz"
+
+
+def _fichier_remplacees(cfg: dict) -> Path:
+    f = _fichier_formes(cfg)
+    return f.with_name(f.stem.replace("formes", "remplacees") + ".json")
+
+
+def remplacees(cfg: dict) -> list[str]:
+    """Les plages secrètes chez Enedis, qui ont pris la courbe tertiaire."""
+    if not _fichier_remplacees(cfg).exists():
+        raise FileNotFoundError("Lancer d'abord l'étape « telecharger ».")
+    return json.loads(_fichier_remplacees(cfg).read_text())
+
+
+def charger_formes(cfg: dict | None = None) -> dict[str, np.ndarray]:
+    return _lire_formes(_fichier_formes(cfg or config.charger()))
 
 
 @functools.cache
-def charger_formes() -> dict[str, np.ndarray]:
-    fichier = _fichier_formes(config.charger())
+def _lire_formes(fichier: Path) -> dict[str, np.ndarray]:
     if not fichier.exists():
         raise FileNotFoundError(f"Courbes types absentes : {fichier}. Lancer l'étape de préparation.")
     with np.load(fichier) as z:

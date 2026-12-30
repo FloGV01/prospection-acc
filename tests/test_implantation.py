@@ -12,7 +12,7 @@ from prospection.calendrier import Calendrier
 from prospection.centrales import Centrale
 
 APP = config.RACINE / "app"
-DONNEES = APP / "donnees"
+DONNEES = APP / "donnees" / "zones" / "240100883"
 ORIGINE = [5.3, 45.9]
 CAL = Calendrier(2025)
 

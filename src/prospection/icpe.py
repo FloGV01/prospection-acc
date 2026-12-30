@@ -2,7 +2,12 @@
 import re
 
 from . import config, http
+from .localisation import cadre
 from .entreprises import _TYPES, _VOIES, _mots, decouper_adresse
+
+
+PAGE = 1000
+MARGE_DEGRES = 0.15      # d'un centre de commune à son bord, largement
 
 
 def _adresse(texte: str) -> tuple[str | None, str]:
@@ -33,6 +38,12 @@ def diffusibles(l: list[dict], connus: set[str], entites) -> list[dict]:
     return [s for s in l if s["siret"] and (s["siret"] in connus or not trouvees.get(s["siret"][:9], {"personne": True})["personne"])]
 
 
-def lire(insees: set[str], cfg: dict) -> list[dict]:
-    src = cfg["sources"]["icpe"]
-    return sites(http.get_json(src["url"], config.RACINE / cfg["chemins"]["brut"] / "icpe")["features"], insees)
+def lire(communes: dict[str, dict], cfg: dict) -> list[dict]:
+    """communes : insee -> lat, lon, telles que localisation.communes_zone les donne."""
+    ouest, sud, est, nord = cadre([(c["lon"], c["lat"]) for c in communes.values()], MARGE_DEGRES)
+    objets, page = [], None
+    while page is None or len(page) == PAGE:
+        url = cfg["sources"]["icpe"]["url"].format(cadre=f"{sud},{ouest},{nord},{est}", debut=len(objets))
+        page = http.get_json(url, config.RACINE / cfg["chemins"]["brut"] / "icpe")["features"]
+        objets += page
+    return sites(objets, set(communes))

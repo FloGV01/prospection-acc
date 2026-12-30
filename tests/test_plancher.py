@@ -89,7 +89,7 @@ def test_bareme_range_par_dates():
 
 
 def test_laureats_encore_dans_les_donnees():
-    f = config.RACINE / "app" / "donnees" / "centrales.json"
+    f = config.RACINE / "app" / "donnees" / "zones" / "240100883" / "centrales.json"
     if not f.exists():
         pytest.skip("données non calculées")
     kw = {c["id"]: c["kw"] for c in json.loads(f.read_text())}

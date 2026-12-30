@@ -1,6 +1,7 @@
 """Chaîne complète : telecharger, preparer, calculer, exporter, app.
 
-Usage : uv run python -m prospection.run ETAPE [ETAPE...]
+Usage : uv run python -m prospection.run [--zone EPCI] ETAPE [ETAPE...]
+Sans --zone : la première zone de config.toml.
 """
 import csv
 import json
@@ -238,12 +239,12 @@ def _sources(cfg: dict) -> dict:
                  for e in groupe]
     return {"communes": communes, "centrales": liste, "registre": centrales.date_registre(cfg),
             "toits": localisation.lire_toits(cfg), "candidats": localisation.candidats_par_nom(liste, cfg),
-            "consos": consommateurs.lire_enedis(set(communes), cfg), "etabs": etabs, "classes": icpe.diffusibles(icpe.lire(set(communes), cfg), {e.siret for e in etabs}, lambda sirens: proprietaires.entites(sirens, cfg))}
+            "consos": consommateurs.lire_enedis(set(communes), cfg), "etabs": etabs, "classes": icpe.diffusibles(icpe.lire(communes, cfg), {e.siret for e in etabs}, lambda sirens: proprietaires.entites(sirens, cfg))}
 
 
 def telecharger(cfg: dict) -> None:
-    remplacees = courbes.construire(cfg)
-    _garder(cfg, "remplacees.pkl", remplacees)
+    if not courbes._fichier_formes(cfg).exists():      # une fois par région et par année
+        courbes.construire(cfg)
     s = _sources(cfg)
     print(f"{len(s['centrales'])} centrales, {len(s['consos'][0])} consommations, {len(s['etabs'])} établissements")
 
@@ -273,7 +274,7 @@ def preparer(cfg: dict) -> None:
     notes += [f"Établissements non estimés, {raison} : {n}" for raison, n in non_estimes.items()]
     notes.append(_note_petits(estimes, s["etabs"]))
     notes += [f"Courbe secrète chez Enedis, remplacée par la courbe tertiaire : {courbes.LIBELLES[k]}"
-              for k in _reprendre(cfg, "remplacees.pkl", "telecharger")]
+              for k in courbes.remplacees(cfg)]
     liste, consos, deja = operations.retirer(s["centrales"], mesures + estimes,
                                              operations.lire(config.RACINE / "donnees" / "operations.csv"))
     _garder(cfg, "prepare.pkl", {"centrales": liste, "consos": consos, "erreur": erreur, "operations": deja,
@@ -297,7 +298,7 @@ def calculer_tout(cfg: dict) -> None:
         return series[cle]
 
     densite = perimetre.lire_densite()
-    lignes = calculer(d["centrales"], d["consos"], production, courbes.charger_formes(),
+    lignes = calculer(d["centrales"], d["consos"], production, courbes.charger_formes(cfg),
                       Calendrier(cfg["zone"]["annee"]), densite, d["registre"], cfg)
     _garder(cfg, "resultats.pkl", d | {"lignes": lignes, "productions": list(series.values()), "production_de": production_de})
     print(f"{len(lignes)} centrales classées")
@@ -319,7 +320,7 @@ def exporter(cfg: dict) -> None:
 
     def ecrire(dossier: Path) -> None:
         ecrire_sorties(dossier, d["lignes"], d["consos"], d["erreur"], d["notes"], cfg, d["production_de"])
-        _json(dossier / "moteur.json", app.moteur(Calendrier(cfg["zone"]["annee"]), courbes.charger_formes(), d["productions"]))
+        _json(dossier / "moteur.json", app.moteur(Calendrier(cfg["zone"]["annee"]), courbes.charger_formes(cfg), d["productions"]))
         with (dossier / "rapport.md").open("a", encoding="utf-8") as f:
             f.write("\n## Sources\n\n" + "\n".join(f"- {s}" for s in credits) + "\n")
 
@@ -339,12 +340,20 @@ ETAPES = {"telecharger": telecharger, "preparer": preparer, "calculer": calculer
 
 
 def main(argv: list[str], etapes: dict[str, Callable[[dict], None]] = ETAPES) -> int:
+    epci = None
+    if argv[:1] == ["--zone"]:
+        epci, argv = (argv[1] if len(argv) > 1 else ""), argv[2:]
+    try:
+        config.charger(epci=epci)
+    except ValueError as erreur:
+        print(erreur, file=sys.stderr)
+        return 2
     if not argv or any(a not in etapes for a in argv):
-        print(f"Usage : python -m prospection.run ETAPE, parmi : {', '.join(etapes)}", file=sys.stderr)
+        print(f"Usage : python -m prospection.run [--zone EPCI] ETAPE, parmi : {', '.join(etapes)}", file=sys.stderr)
         return 2
     for nom in argv:
         try:
-            etapes[nom](config.charger())
+            etapes[nom](config.charger(epci=epci))
         except (http.SourceIndisponible, FileNotFoundError, operations.FichierInvalide) as erreur:
             print(f"Arrêt à l'étape « {nom} » : {erreur}\nElle n'a rien remplacé. Les étapes d'avant sont faites.",
                   file=sys.stderr)

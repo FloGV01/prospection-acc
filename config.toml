@@ -1,14 +1,38 @@
 # Valeurs réglementaires, seuils et prix : toujours ici, avec leur source et leur date.
 
 [zone]
-epci = "240100883"          # CC de la Plaine de l'Ain
+annee = 2025                 # commune à toutes les zones
+
+# Une zone étudiée = une intercommunalité. La première s'ouvre par défaut. Lignes dessinées sur la carte : [couche IGN, champ, valeurs].
+[[zones]]
+epci = "240100883"
+nom = "Plaine de l'Ain"
 departement = "01"
-annee = 2025
+departements_voisins = ["01", "38", "69", "71"]
+
+[zones.lignes]
+fleuves = ["BDTOPO_V3:cours_d_eau", "toponyme", ["le Rhône", "l'Ain"]]
+riviere = ["BDTOPO_V3:cours_d_eau", "toponyme", ["l'Albarine"]]
+autoroute = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["A42"]]
+routes = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["D1075", "D1084"]]
+
+[[zones]]
+epci = "240100610"
+nom = "Côtière à Montluel"
+departement = "01"
+departements_voisins = ["01", "38", "69"]
+
+[zones.lignes]
+fleuves = ["BDTOPO_V3:cours_d_eau", "toponyme", ["le Rhône", "l'Ain"]]
+riviere = ["BDTOPO_V3:cours_d_eau", "toponyme", ["la Sereine"]]
+autoroute = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["A42", "A432"]]
+routes = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["D1084"]]
 
 [chemins]
 brut = "donnees/brut"
 travail = "donnees/travail"
 sortie = "donnees/sortie"
+app = "app/donnees/zones"          # travail, sortie et app : un dossier par zone
 
 [pv]
 # Réglages de gabrielkasmi/acc-simulator (config.toml, commit 19f3825).
@@ -111,7 +135,6 @@ classe_min_mwh = 300
 
 [sources.geo]
 base = "https://geo.api.gouv.fr"
-departements_voisins = ["01", "38", "69", "71"]
 voisinage_km = 12                     # communes hors EPCI prises en compte autour de la zone
 
 [sources.toits]
@@ -145,13 +168,7 @@ url = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe01tertiaire/lines"
 url = "https://data.geopf.fr/wfs/ows"   # IGN BD TOPO
 
 [sources.carte]
-url = "https://data.geopf.fr/wfs/ows"   # IGN BD TOPO ; nom de la ligne dans l'app = [couche, champ, valeurs]
-
-[sources.carte.lignes]
-fleuves = ["BDTOPO_V3:cours_d_eau", "toponyme", ["le Rhône", "l'Ain"]]
-riviere = ["BDTOPO_V3:cours_d_eau", "toponyme", ["l'Albarine"]]
-autoroute = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["A42"]]
-routes = ["BDTOPO_V3:route_numerotee_ou_nommee", "numero", ["D1075", "D1084"]]
+url = "https://data.geopf.fr/wfs/ows"   # IGN BD TOPO ; les lignes dessinées sont dans chaque zone
 
 [sources.totaux]
 url = "https://opendata.enedis.fr/data-fair/api/v1/datasets/j75xc8cglfk5cp800y9uwqx9/lines"   # commune et NAF
@@ -256,10 +273,9 @@ url = "https://apicarto.ign.fr/api/cadastre/parcelle"
 url = "https://static.data.gouv.fr/resources/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee/20261117-165448/parcelles-personnes-morales-latest.parquet"
 date = "2026-11-17"
 edition = "2026"
-departement = "01"
 
 [sources.icpe]                       # sites classés, BRGM et ministère de l'Écologie, licence ouverte ; lu le 27/12/2026
-url = "https://mapsref.brgm.fr/wxs/georisques/georisques_dl?service=wfs&version=2.0.0&request=GetFeature&typenames=ms:InstallationsClassees&count=5000&srsname=EPSG:4326&bbox=45.60,4.95,46.15,5.65,urn:ogc:def:crs:EPSG::4326&outputFormat=geojson"
+url = "https://mapsref.brgm.fr/wxs/georisques/georisques_dl?service=wfs&version=2.0.0&request=GetFeature&typenames=ms:InstallationsClassees&count=1000&startindex={debut}&srsname=EPSG:4326&bbox={cadre},urn:ogc:def:crs:EPSG::4326&outputFormat=geojson"
 
 [sources.photo]
 url = "https://data.geopf.fr/wms-r/wms"
@@ -287,7 +303,6 @@ date = "2026-07-03"
 url = "https://github.com/open-energy-transition/earthpv/releases/download/pv-polygons-2026-11-11/france_pv_polygons.parquet"
 date = "2026-11-11"
 nom = "Surfaces solaires, earthpv (MIT), contours OpenStreetMap (ODbL)"
-cadre = [4.9, 45.6, 5.7, 46.2]        # ouest, sud, est, nord
 surface_min_m2 = 200
 
 [postes]                              # poste électrique probable : un indice, à confirmer par Enedis

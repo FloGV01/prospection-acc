@@ -35,7 +35,7 @@ def lire(insees: list[str], cfg: dict) -> list[dict]:
             lignes = base.execute(
                 "SELECT code_insee, section, numero_parcelle, numero_siren, denomination, code_droit, contenance_parcelle_centiare "
                 f"FROM read_parquet(?) WHERE departement = ? AND code_insee IN ({','.join('?' * len(insees))})",
-                [src["url"], src["departement"], *insees]).fetchall()
+                [src["url"], cfg["zone"]["departement"], *insees]).fetchall()
         except duckdb.Error as erreur:
             raise http.SourceIndisponible(f"Propriétaires de parcelles illisibles : {src['url']} ({erreur})") from erreur
         http.ecrire(cache, json.dumps([{"insee": i, "section": s.strip().lstrip("0"), "numero": int(n), "siren": (r or "").strip(), "nom": d, "droit": c, "m2": int(m or 0)}

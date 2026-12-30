@@ -10,7 +10,7 @@ from prospection import app, bilan, config
 from prospection.calendrier import Calendrier
 
 MOTEUR = config.RACINE / "app" / "moteur.js"
-DONNEES = config.RACINE / "app" / "donnees"
+DONNEES = config.RACINE / "app" / "donnees" / "zones" / "240100883"
 CAL = Calendrier(2025)
 ALEA = np.random.default_rng(3)
 FORMES = {k: ALEA.random((12, 3, 96)) ** 2 + 0.02 for k in ("F1", "F2", "F3")}

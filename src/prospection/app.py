@@ -1,4 +1,4 @@
-"""Données de l'app : lit donnees/sortie et la carte publique, écrit app/donnees."""
+"""Données de l'app, zone par zone : lit donnees/sortie/<epci> et la carte publique, écrit app/donnees/zones/<epci>."""
 import base64
 import hashlib
 import json
@@ -21,6 +21,7 @@ from .trace import KM_PAR_DEGRE, km as _km, trace as _trace
 
 PORTEE_KM = {2: 2.1, 10: 5.1, 20: 10.1}      # distance maximale entre une centrale et un voisin selon le périmètre, avec un peu de marge
 INCERTAINES = ("à localiser", localisation.PROBABLE)      # la photo récente et les pistes restent proposées
+LIGNES = ("fleuves", "riviere", "autoroute", "routes")      # ce que la page sait dessiner
 MARGE_KM = 25                 # fleuves et routes dessinés autour des communes
 CENTRALE = ("rang", "id", "nom", "commune", "kw", "date_service", "contrat", "acc", "kwh_an", "origine_production",
             "localisation", "interet", "confiance", "partage_kwh", "autoconsommation", "nb_consommateurs", "bons_consommateurs",
@@ -65,8 +66,8 @@ def telecharger_carte(cfg: dict) -> tuple[list[dict], dict[str, list[dict]]]:
     communes = http.get_json(f"{cfg['sources']['geo']['base']}/epcis/{cfg['zone']['epci']}/communes"
                              "?fields=code,nom,population,centre,contour&format=json", cache)
     source = cfg["sources"]["carte"]
-    traces = {}
-    for nom, (couche, champ, valeurs) in source["lignes"].items():
+    traces = {nom: [] for nom in LIGNES}
+    for nom, (couche, champ, valeurs) in cfg["zone"].get("lignes", {}).items():
         filtre = f"{champ} IN (" + ",".join("'" + v.replace("'", "''") + "'" for v in valeurs) + ")"
         question = urllib.parse.urlencode({
             "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": couche, "COUNT": 200,
@@ -153,12 +154,25 @@ def ecrire(dossier: Path, contenus: dict) -> None:
         (dossier / f"{nom}.json").write_text(texte, encoding="utf-8")
 
 
+def _coins(formes) -> list[tuple[float, float]]:
+    ouest, sud, est, nord = unary_union(list(formes)).bounds
+    return [(ouest, sud), (est, nord)]
+
+
+def sommaire(dossier: Path, zones: list[dict]) -> list[dict]:
+    """Les zones prêtes, dans l'ordre de config.toml : ce que la page propose au choix."""
+    lire = lambda epci, nom: json.loads((dossier / epci / f"{nom}.json").read_text(encoding="utf-8"))
+    return [{"epci": z["epci"], "nom": z["nom"], "departement": z["departement"], "communes": len(lire(z["epci"], "carte")["communes"]),
+             "centrales": len(lire(z["epci"], "centrales")), "calcule_le": lire(z["epci"], "reglages")["calcule_le"]}
+            for z in zones if (dossier / z["epci"] / "carte.json").exists()]
+
+
 def emplacements(cfg: dict, communes: list[dict], fiches: list[dict], origine: tuple[float, float], objets: list[dict], loues: list[dict] = ()) -> dict:
     """Les panneaux repérés dans la zone, et pour chaque centrale les endroits où elle peut être."""
     regles, contours = cfg["indices"], {c["code"]: shape(c["contour"]) for c in communes}
     codes = {c["nom"]: c["code"] for c in communes}
     toits = [s for s in indices.toits(localisation.lire_toits(cfg)) if s["insee"] in contours]
-    sites = indices.reunir(toits, indices.satellites(indices.lire_earthpv(cfg), contours, regles["kwc_par_m2"]), regles["meme_site_m"])
+    sites = indices.reunir(toits, indices.satellites(indices.lire_earthpv(cfg, localisation.cadre(_coins(contours.values()), 0)), contours, regles["kwc_par_m2"]), regles["meme_site_m"])
     prises = [{k: f[k] for k in ("id", "nom", "lat", "lon")} for f in fiches if f["localisation"] != "à localiser"]
     reperes = indices.lire_reperes(config.RACINE / "donnees" / "reperes.csv")
     en_km = lambda o: dict(zip("xy", _km(o["lon"], o["lat"], origine)))
@@ -218,7 +232,7 @@ def exporter(cfg: dict) -> None:
     densite = perimetre.lire_densite()
     objets = lieux.telecharger(cfg, {k: c for k, c in toutes.items() if c.get("epci")})
     proposes = lieux.proposer(consos, objets)
-    dossier = config.RACINE / "app" / "donnees"
+    dossier = config.RACINE / cfg["chemins"]["app"]
     zone = unary_union([shape(c["contour"]) for c in communes])
     zone_en_km = transform(zone, lambda points: [_km(x, y, centre) for x, y in points])
     contenus = donnees(sortie, cfg["prix"], centre, {k: c["nom"] for k, c in toutes.items()}, proposes, zone_en_km, densite)
@@ -247,7 +261,7 @@ def exporter(cfg: dict) -> None:
     points = [(p["lon"], p["lat"]) for l in contenus["indices"]["propositions"].values() for p in l]
     contenus["detail"], manque = fonds.exporter_detail(cfg, [c for c in communes if c["nom"] in perdues], points, centre, dossier / "detail")
     ecrire(dossier, contenus | {"carte": carte(communes, traces, centre, densite)})
-    (dossier / "courbes.json").unlink(missing_ok=True)   # remplacé par moteur.json
+    ecrire(dossier.parent.parent, {"zones": sommaire(dossier.parent, cfg["zones"])})
     print(f"{len(contenus['voisins'])} voisins, dont {sum(bool(v['lieux']) for v in contenus['voisins'])} avec un nom proposé par l'IGN")
     sortes = Counter(o["type"] for o in contenus["terrains"]["objets"])
     print(f"Terrains : {dict(sortes)}, {len(contenus['fonds']['dalles'])} dalles de photo")
@@ -257,4 +271,4 @@ def exporter(cfg: dict) -> None:
     avec = [c for c in contenus["centrales"] if c["localisation"] == "à localiser" and c["id"] in contenus["indices"]["propositions"]]
     print(f"Indices : {len(contenus['indices']['sites'])} sites, une piste pour {len(avec)} centrales à localiser sur "
           f"{sum(c['localisation'] == 'à localiser' for c in contenus['centrales'])}")
-    print(f"App prête : {dossier.parent}")
+    print(f"App prête : {dossier}")

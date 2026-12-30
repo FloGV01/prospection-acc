@@ -19,16 +19,16 @@ VUES = {"toit": "sur photo", "satellite": "par satellite", "osm": "sur OpenStree
 SEULES = {"toit": "Panneaux vus sur photo", "satellite": "Surface vue par satellite", "osm": "Dessiné sur OpenStreetMap"}
 
 
-def lire_earthpv(cfg: dict) -> list[dict]:
-    """Surfaces solaires du fichier public earthpv dans le cadre de la zone, gardées en cache."""
+def lire_earthpv(cfg: dict, boite: tuple[float, float, float, float]) -> list[dict]:
+    """Surfaces solaires du fichier public earthpv dans un cadre (ouest, sud, est, nord), gardées en cache."""
     src = cfg["sources"]["earthpv"]
     brut = config.RACINE / cfg["chemins"]["brut"]
-    cache = brut / f"earthpv_{src['date']}.json"
+    cache = brut / f"earthpv_{src['date']}_{'_'.join(map(str, boite))}.json"
     if not cache.exists():
         base = duckdb.connect()
         base.execute(f"SET extension_directory='{brut / 'duckdb_ext'}'")
         base.execute("SET enable_progress_bar=false")
-        ouest, sud, est, nord = src["cadre"]
+        ouest, sud, est, nord = boite
         try:
             base.execute("INSTALL httpfs")
             base.execute("LOAD httpfs")

@@ -10,7 +10,7 @@ from prospection import app, config
 from prospection.calendrier import Calendrier
 
 APP = config.RACINE / "app"
-DONNEES = APP / "donnees"
+DONNEES = APP / "donnees" / "zones" / "240100883"
 CAL = Calendrier(2025)
 PRIX = config.charger()["prix"]
 SOLEIL = np.clip(np.sin((CAL.quart - 28) / 44 * np.pi), 0, None) * ((CAL.quart >= 28) & (CAL.quart < 72))

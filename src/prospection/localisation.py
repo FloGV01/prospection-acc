@@ -176,6 +176,14 @@ def voisines(zone: dict, autres: dict, km: float) -> dict:
             if insee not in zone and min(math.dist(l93(c["lat"], c["lon"]), p) for p in centres) < km * 1000}
 
 
+def cadre(points: list[tuple[float, float]], marge: float) -> tuple[float, float, float, float]:
+    """Ouest, sud, est, nord autour de points (lon, lat), au centième de degré, arrondi vers l'extérieur."""
+    lons, lats = zip(*points)
+    bas = lambda v: math.floor(round((v - marge) * 100, 6)) / 100
+    haut = lambda v: math.ceil(round((v + marge) * 100, 6)) / 100
+    return bas(min(lons)), bas(min(lats)), haut(max(lons)), haut(max(lats))
+
+
 def communes_zone(cfg: dict) -> dict[str, dict]:
     """Communes de l'EPCI et communes proches : insee -> nom, lat, lon, population, epci (bool)."""
     geo = cfg["sources"]["geo"]
@@ -190,7 +198,7 @@ def communes_zone(cfg: dict) -> dict[str, dict]:
 
     zone = lire(f"{geo['base']}/epcis/{cfg['zone']['epci']}/communes{champs}", True)
     autres = {}
-    for departement in geo["departements_voisins"]:
+    for departement in cfg["zone"]["departements_voisins"]:
         autres |= lire(f"{geo['base']}/departements/{departement}/communes{champs}", False)
     return zone | voisines(zone, autres, geo["voisinage_km"])
 

@@ -192,9 +192,12 @@ def exporter(cfg: dict, communes: list[dict], origine) -> dict:
     """communes : telles que geo.api.gouv.fr les donne, avec code, nom et contour."""
     zone = {c["code"]: c["nom"] for c in communes}
     contours = {c["nom"]: _forme(c["contour"]) for c in communes}
-    sources = cfg["sources"]["terrains"]
-    cadre, introuvables = document_cadre(lire_csv(config.RACINE / "donnees" / "document-cadre-01.csv"), zone, origine,
-                                         lambda p: cadastre(p, cfg))
+    sources = dict(cfg["sources"]["terrains"])
+    annexe = config.RACINE / "donnees" / f"document-cadre-{cfg['zone']['departement']}.csv"
+    if not annexe.exists():
+        sources.pop("cadre")
+        print(f"Document-cadre du département {cfg['zone']['departement']} absent : ces terrains ne sont pas montrés.")
+    cadre, introuvables = document_cadre(lire_csv(annexe) if annexe.exists() else [], zone, origine, lambda p: cadastre(p, cfg))
     fichier = http.telecharger(sources["friche"]["fichier"], config.RACINE / cfg["chemins"]["brut"] / "friches"
                                / sources["friche"]["fichier"].split("/")[-2] / "friches.csv")
     with fichier.open(encoding="utf-8") as f:
