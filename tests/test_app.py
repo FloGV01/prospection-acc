@@ -275,7 +275,7 @@ def test_exporter_ecrit_les_fichiers(sortie, tmp_path, monkeypatch):
     app.exporter(cfg)
     reglages = json.loads((tmp_path / "app/donnees/zones/240100883/reglages.json").read_text())
     assert reglages["finance"] == CFG["finance"] and reglages["bp"] == CFG["bp"]["reglages"]
-    assert reglages["regles"] == CFG["regles"] | {"puissance_min_kw": 36}
+    assert reglages["regles"] == CFG["regles"] | {"puissance_min_kw": 36, "perimetre": CFG["perimetre"]}
     assert json.loads((tmp_path / "app/donnees/zones/240100883/baremes.json").read_text())["tranches"] == ["100", "500", "plus"]
     assert json.loads((tmp_path / "app/donnees/zones/240100883/carte.json").read_text())["communes"][0]["jusqua"] == 20
     assert reglages["replie_mwh"] == 10 and reglages["dependance"] == 0.3 and reglages["gain_cercle_min"] == 200 and reglages["optimum"]["min_voisin"] == 300 and reglages["baisse"] == 0.3 and reglages["sources"][-1] == "Indices, earthpv"      # leurs licences demandent de les citer
