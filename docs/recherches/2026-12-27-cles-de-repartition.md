@@ -42,5 +42,5 @@ Le tableau « Mesuré » plus haut était un essai rapide ; celui-ci fait foi po
 ## Décisions
 
 - Cercle : construit dans l'outil, appliqué sur un clic, propre au projet ouvert.
-- Clés : rien dans l'outil pour l'instant, on attend qu'Enedis propose l'ordre de priorité (Florent, 27/12/2026). L'outil garde le partage au prorata des consommations. À rouvrir quand Enedis l'annonce.
+- Clés : revu le 30/12/2026, l'outil propose une clé sans la gérer (`docs/specs/2026-12-30-optimum.md`). Avant : rien dans l'outil pour l'instant, on attend qu'Enedis propose l'ordre de priorité (Florent, 27/12/2026). L'outil garde le partage au prorata des consommations. À rouvrir quand Enedis l'annonce.
 - Règle exacte des 2 km : non retenue pour l'instant, le cercle reste.

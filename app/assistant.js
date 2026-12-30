@@ -1,6 +1,6 @@
 /* Claude et toute la zone. L'app calcule, Claude choisit quoi calculer et explique. Aucun écran ici, rien n'est enregistré.
-   Testé par tests/test_assistant.py. etat : moteur, centrales, par, faits, affinages, engages, prix, portee, tri. */
-const Assistant = ((K, A, An, P) => {
+   Testé par tests/test_assistant.py. etat : moteur, centrales, par, faits, affinages, engages, prix, portee, tri, seuils. */
+const Assistant = ((K, A, An, P, O) => {
   const { nb } = K, { mwh, montant } = An;
   const VERDICT = { interessant: "intéressant", creuser: "à creuser", non: "pas intéressant" }, SUIVI = { retenue: "retenue par le prospecteur", ecartee: "écartée par le prospecteur" };
   const lieu = v => K.lieu(v) + (v.mention_nom === "inconnue" ? ", " + K.minus(v.adresse || "adresse inconnue") : "");
@@ -13,7 +13,7 @@ const Assistant = ((K, A, An, P) => {
   const lus = (e, sujet) => { const c = sujet && e.centrales.find(c => c.id === sujet), a = c && e.affinage(c); return a ? { ...e.affinages, [sujet]: a } : e.affinages; };
 
   /* L'état au moment de la demande : une correction ou un curseur de prix bougé pendant le calcul ne s'y mélange pas. */
-  const figer = (e, sujet) => ({ moteur: e.moteur, centrales: e.centrales, par: e.par, portee: e.portee, dependance: e.dependance, ...structuredClone({ tri: e.tri, faits: e.faits, affinages: lus(e, sujet), engages: e.engages, prix: e.prix }) });
+  const figer = (e, sujet) => ({ moteur: e.moteur, centrales: e.centrales, par: e.par, portee: e.portee, dependance: e.dependance, ...structuredClone({ tri: e.tri, faits: e.faits, affinages: lus(e, sujet), engages: e.engages, prix: e.prix, seuils: e.seuils }) });
   /* D'où viennent les données derrière un résultat. Le résultat lui-même est toujours calculé par l'app. */
   const large = c => c.perimetre ? `, périmètre de ${c.perimetre} km, sur dérogation à obtenir` : "";
   const contrat = c => `Contrat ${c.origines?.contrat ? "confirmé par le prospecteur" : "supposé"} : ${c.contrat}`;
@@ -96,21 +96,23 @@ const Assistant = ((K, A, An, P) => {
 
   /* ---------- Outils : ils lisent et simulent, ils n'enregistrent jamais ---------- */
   const liste = v => Array.isArray(v) ? v : [];
-  const { complement: _, ...LIMITES } = A.PRIX, MOTS_PRIX = { acc: "prix proposé à tous", vente: "vente actuelle", frais_an: "frais" };
+  const { complement: _, min_voisin: _v, min_prod: _p, ...LIMITES } = A.PRIX, MOTS_PRIX = { acc: "prix proposé à tous", vente: "vente actuelle", frais_an: "frais" };
   function outils(etat, refs, { zone, noter }) {
     const CENTRALE = { type: "string", description: "Référence de la centrale, par exemple C12" }, VOISINS = d => ({ type: "array", items: { type: "string" }, description: d });
     function simuler({ id, retirer, garder, remettre, consommations, factures, complement, prix } = {}) {
       const c = refs.lireCentrale(id), avant = calculer(etat, c, true), ici = new Map([...avant.rangs, ...avant.hors].map(v => [v.cle, v])), dit = [];
       const lire = r => { const v = refs.lireVoisin(r); if (!ici.has(v.cle)) throw new Error(`${r} n'est pas un voisin de ${id}.`); return v; };
       const a = etat.affinages[c.id] || {}, affinage = { ...a, choix: { ...a.choix }, ajoutes: { ...a.ajoutes }, prix: { ...a.prix } }, faits = { ...etat.faits };
+      const compte = v => { if (ici.get(v.cle).etat === "optimum") throw new Error(`${refs.voisin(v)} n'est pas dans l'optimum pris, donc pas compté. Utilise trouver_optimum, ou dis au prospecteur de noter son accord ou de revenir au calcul habituel.`); return v; };
       const poser = (v, etatVoisin) => { if (affinage.ajoutes[v.cle]) affinage.ajoutes[v.cle] = { ...affinage.ajoutes[v.cle], etat: etatVoisin }; else affinage.choix[v.cle] = { etat: etatVoisin }; };
       const sortis = liste(retirer).map(lire), gardes = liste(garder).map(lire), remis = liste(remettre).map(lire), chers = avant.hors.filter(v => v.etat === "prix"), dehors = new Set(avant.hors.filter(v => v.etat !== "prix").map(v => v.cle)), essais = new Set();
       const cher = remis.find(v => chers.some(x => x.cle === v.cle)); if (cher) throw new Error(`${refs.voisin(cher)} n'a pas refusé : à ces prix, il n'y gagnerait pas assez. Simule plutôt factures, complement ou prix.`);
       for (const v of sortis) poser(v, "retire"); if (sortis.length) dit.push("sans " + sortis.map(sien).join(", "));
       if (gardes.length) { const oui = new Set(gardes.map(v => v.cle)); for (const v of [...avant.rangs, ...chers]) if (!oui.has(v.cle)) poser(v, "retire"); for (const v of gardes) if (dehors.has(v.cle)) remis.push(v); dit.push("seulement avec " + gardes.map(sien).join(", ")); }
+      remis.forEach(compte);
       for (const v of remis) { poser(v, "recruter"); dehors.delete(v.cle); } if (remis.length) dit.push("en remettant " + remis.map(sien).join(", "));
       for (const x of liste(consommations)) {
-        const v = lire(x?.voisin), n = Number(x?.mwh); if (!(n > 0 && n <= 50000)) throw new Error("Consommation à donner en MWh par an, entre 0 et 50 000.");
+        const v = compte(lire(x?.voisin)), n = Number(x?.mwh); if (!(n > 0 && n <= 50000)) throw new Error("Consommation à donner en MWh par an, entre 0 et 50 000.");
         if (dehors.has(v.cle)) throw new Error(`${x.voisin} est hors du calcul : il a refusé, il est retiré ou il est d'accord ailleurs. Ajoute-le à remettre.`);
         essais.add(v.cle);
         if (affinage.ajoutes[v.cle]) affinage.ajoutes[v.cle] = { ...affinage.ajoutes[v.cle], kwh_an: n * 1000 }; else faits[v.cle] = { ...faits[v.cle], kwh_an: n * 1000 };
@@ -118,7 +120,7 @@ const Assistant = ((K, A, An, P) => {
         dit.push(`${v.mention_nom === "inconnue" ? "le site " + K.minus(v.adresse || "à l'adresse inconnue") : K.lieu(v)} à ${nb(n, n % 1 ? 1 : 0)} MWh`);
       }
       for (const x of liste(factures)) {
-        const v = lire(x?.voisin), n = Number(x?.prix); if (!(n >= A.PRIX_MIN && n <= LIMITES.vente)) throw new Error("Prix payé à donner en €/MWh, fourniture seule, entre 10 et 400.");
+        const v = compte(lire(x?.voisin)), n = Number(x?.prix); if (!(n >= A.PRIX_MIN && n <= LIMITES.vente)) throw new Error("Prix payé à donner en €/MWh, fourniture seule, entre 10 et 400.");
         if (affinage.ajoutes[v.cle]) affinage.ajoutes[v.cle] = { ...affinage.ajoutes[v.cle], paye: n, facture: undefined }; else faits[v.cle] = { ...faits[v.cle], paye: n, facture: undefined };
         dit.push(`${K.lieu(v)} qui paie ${An.eur(n)}`);
       }
@@ -143,6 +145,17 @@ const Assistant = ((K, A, An, P) => {
         `- Voisins gardés : ${e.nombre}. Économie des voisins, tous ensemble : ${e.euros.conso ? `${montant(e.euros.conso[1])} par an au prix central` : "inconnue"}`,
         ...e.rangs.slice(0, 5).map(r => `  - ${refs.voisin(r)}, ${lieu(r)} : ajoute ${mwh(r.ajout_kwh)} par an, consomme ${mwh(r.kwh_an)} par an (${r.source})`)].join("\n");
     }
+    /* La recherche de l'app, avec d'autres minimums si on les demande. */
+    function optimum({ id, gain_voisin, gain_producteur, complement } = {}) {
+      const c = refs.lireCentrale(id); if (!etat.seuils) throw new Error("La recherche de l'optimum n'est pas disponible.");
+      if (complement !== undefined && (!["garde", "perdu"].includes(complement) || !c.plancher.complement)) throw new Error("complement : garde ou perdu, seulement pour une centrale de plus de 500 kW.");
+      const { optimum: _o, ...a } = etat.affinages[c.id] || {}, { acc, ...prix } = a.prix || {};
+      for (const [k, v] of [["min_voisin", gain_voisin], ["min_prod", gain_producteur]]) if (v !== undefined) { const n = Number(v); if (!(n >= 0 && n <= A.PRIX[k])) throw new Error("Un gain minimum se donne en euros par an, zéro ou plus."); prix[k] = n; }
+      const pris = etat.affinages[c.id] || {}, meme = { ...pris.prix }; if (complement) meme.complement = prix.complement = complement === "garde" ? 1 : 0;      // aujourd'hui et l'optimum, sous la même hypothèse
+      const e = calculer(etat, c, false, etat.faits, { ...a, prix }), x = O.lireSeuils(etat.seuils, prix), r = O.chercher(etat.moteur, c, e, etat.prix, etat.seuils, calculer(etat, c, false, etat.faits, { ...pris, prix: meme }));
+      noter(`Optimum de ${nomSeul(c, etat.centrales)}, au moins ${nb(x.min_voisin)} € par voisin et ${nb(x.min_prod)} € pour le producteur`, r.etat === "trouve" ? { sorte: "avantApres", avant: { kwh: r.avant.total_kwh, gain: r.avant.gain_prod }, apres: { kwh: r.total_kwh, gain: r.gain_prod } } : undefined);
+      return r.etat === "trouve" ? `Pour ${refs.centrale(c)}. ${O.faits(r, v => refs.voisin(v), x)}` : r.etat === "inconnu" ? "Impossible : le prix de vente du producteur est inconnu, à demander." : r.raison === "prix" ? "Aucun groupe : aucun voisin ne paie plus que ce que le producteur touche déjà." : r.raison === "voisin" ? `Aucun groupe : aucun voisin n'y gagnerait ${nb(x.min_voisin)} € par an.` : `Aucun groupe n'atteint ces minimums : il manque ${nb(r.manque)} € par an.`;
+    }
     function comparer({ ids } = {}) {
       const L = [...new Set(liste(ids))].map(refs.lireCentrale); if (L.length < 2 || L.length > 5) throw new Error("Donne entre deux et cinq centrales différentes.");
       const E = L.map(c => [c, calculer(etat, c, true)]), communs = new Map(); for (const [c, e] of E) for (const r of e.rangs) communs.set(r.cle, { v: r, chez: [...(communs.get(r.cle)?.chez || []), refs.centrale(c)] });
@@ -162,6 +175,8 @@ const Assistant = ((K, A, An, P) => {
           complement: { type: "string", enum: ["garde", "perdu"], description: "Centrale de plus de 500 kW : complément de rémunération gardé ou perdu sur l'énergie vendue aux voisins" },
           prix: { type: "object", description: "acc : un même prix proposé à tous les voisins ; vente : prix de vente actuel du producteur, en €/MWh ; frais_an : frais en € par an",
             properties: Object.fromEntries(Object.keys(LIMITES).map(k => [k, { type: "number" }])) } } }, execute: simuler },
+      { name: "trouver_optimum", description: "Cherche le groupe de voisins qui partage le plus d'énergie, avec un prix pour chacun et la clé de répartition conseillée, si chacun y gagne assez. N'enregistre rien.",
+        inputSchema: { type: "object", required: ["id"], properties: { id: CENTRALE, gain_voisin: { type: "number", description: "Gain minimum par voisin, en € par an" }, gain_producteur: { type: "number", description: "Gain minimum du producteur, en € par an" }, complement: { type: "string", enum: ["garde", "perdu"], description: "Centrale de plus de 500 kW seulement" } } }, execute: optimum },
       { name: "comparer", description: "Compare de deux à cinq centrales et dit quels voisins elles se disputent.",
         inputSchema: { type: "object", properties: { ids: VOISINS("Références des centrales, par exemple [\"C1\", \"C4\"]") }, required: ["ids"] }, execute: comparer },
       { name: "voir_zone", description: "Rend le bilan de toute la zone, chaque voisin compté une seule fois, avec toutes les centrales placées et les voisins disputés.", inputSchema: { type: "object", properties: {} },
@@ -255,5 +270,5 @@ Si tu ne trouves rien de sûr : {"noms": []}`;
   }
 
   return { references, figer, faitsCentrale, zone, faitsZone, outils, consigneZone, consigneQuestion, nettoyerQuestion, nettoyerZone, cherchable, consigneNom, nettoyerNom, nomSeul, sien };
-})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./affinage.js"), require("./analyse.js"), require("./prix.js")] : [Calculs, Affinage, Analyse, Prix]));
+})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./affinage.js"), require("./analyse.js"), require("./prix.js"), require("./optimum.js")] : [Calculs, Affinage, Analyse, Prix, Optimum]));
 if (typeof module !== "undefined") module.exports = Assistant;

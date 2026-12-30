@@ -22,20 +22,20 @@ const Projets = (K => {
   /* brut : les lignes de la base, rangées par champ. Sans nom ni centrale, ce n'est pas un projet. */
   function lire(brut) {
     const nom = texte(brut.nom, NOM_MAX), centrale = /^[A-Za-z0-9]+$/.test(brut.centrale) && typeof brut.centrale === "string" ? brut.centrale : ""; if (!nom || !centrale) return null;
-    return { nom, centrale, etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, bp: sauf(brut.bp, FAITS_BP) };
+    return { nom, centrale, etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, optimum: objet(brut.optimum).voisins ? brut.optimum : null, bp: sauf(brut.bp, FAITS_BP) };
   }
 
   /* ---------- Écrire ---------- */
   const champ = (id, quoi, valeur) => ({ [`j_${id}_${quoi}`]: { valeur } });
   const lignes = (id, p) => ({
     ...champ(id, "nom", p.nom), ...champ(id, "centrale", p.centrale), ...champ(id, "etape", p.etape || "idee"), ...(p.note ? champ(id, "note", p.note) : {}), ...(p.repere ? champ(id, "repere", p.repere) : {}),
-    ...(p.cercle ? { [`o_${id}_cercle`]: { valeur: p.cercle } } : {}),
+    ...(p.cercle ? { [`o_${id}_cercle`]: { valeur: p.cercle } } : {}), ...(p.optimum ? { [`o_${id}_optimum`]: { valeur: p.optimum } } : {}),
     ...Object.fromEntries([...Object.entries(p.choix).map(([k, v]) => [`c_${id}_${k}`, v]), ...Object.entries(p.prix).map(([k, v]) => [`p_${id}_${k}`, v]), ...Object.entries(p.bp).map(([k, v]) => [`b_${id}_${k}`, v])].map(([k, valeur]) => [k, { valeur }])),
   });
   /* affinage et bp : ce qui est déjà choisi pour la centrale, copié tel quel. */
   function creer(id, { nom, centrale }, affinage, bp, repere) {
     const a = objet(affinage), retires = Object.entries(objet(a.ajoutes)).filter(([, x]) => objet(x).etat === "retire").map(([k]) => [k, { etat: "retire" }]);
-    return lignes(id, { nom, centrale, repere, choix: { ...ecartes(a.choix), ...Object.fromEntries(retires) }, prix: objet(a.prix), cercle: a.cercle, bp: sauf(bp, FAITS_BP) });
+    return lignes(id, { nom, centrale, repere, choix: { ...ecartes(a.choix), ...Object.fromEntries(retires) }, prix: objet(a.prix), cercle: a.cercle, optimum: a.optimum, bp: sauf(bp, FAITS_BP) });
   }
   /* Seulement ce qui a changé depuis l'ouverture de la saisie : un autre appareil a pu modifier le reste. */
   function changements(id, avant, apres) {
@@ -64,7 +64,7 @@ const Projets = (K => {
     const ajoutes = Object.fromEntries(Object.entries(objet(a.ajoutes)).map(([k, x]) => [k, projet.choix[k] ? { ...x, etat: "retire" } : objet(x).etat === "retire" ? { ...x, etat: reponse(x)?.etat || "recruter" } : x]));
     /* Un voisin ajouté à la main, puis supprimé : rien à écarter. */
     const siens = Object.fromEntries(Object.entries(projet.choix).filter(([k]) => !/^x\d+$/.test(k) || ajoutes[k]));
-    return { choix: { ...communs, ...siens }, ajoutes, prix: projet.prix, ...(projet.cercle ? { cercle: projet.cercle } : {}) };
+    return { choix: { ...communs, ...siens }, ajoutes, prix: projet.prix, ...(projet.cercle ? { cercle: projet.cercle } : {}), ...(projet.optimum ? { optimum: projet.optimum } : {}) };
   }
   /* Les réglages du business plan vus depuis le projet : les siens, les communs, et les faits de la centrale. */
   const plan = (bp, projet) => ({ ...bp, [projet.centrale]: { ...Object.fromEntries(FAITS_BP.filter(k => bp[projet.centrale]?.[k] !== undefined).map(k => [k, bp[projet.centrale][k]])), ...projet.bp } });

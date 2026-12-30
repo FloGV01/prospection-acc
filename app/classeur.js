@@ -28,10 +28,10 @@ const Classeur = ((K, J, S) => {
     const b = (quoi, t) => `<button class="lien" data-fiche="${quoi}" data-f="${quoi}">${t}</button>`;
     return `${l.length ? `<label><span class="sr">Projet ouvert</span><span class="saisie"><select data-projets="choisir" data-f="projet-choix">${options([["", "Version de travail"], ...l.map(p => [p.id, p.nom + (p.archive ? " (archivé)" : "")])], ouvert || "")}</select></span></label>` : ""}${ouvert ? b("projetGerer", "Gérer") : '<button class="pilule" data-fiche="projetNeuf" data-f="projetNeuf" aria-label="Enregistrer comme projet"><svg class="i" style="width:15px"><use href="#signet"/></svg>Enregistrer</button>'}`;
   }
-  /* « Optimiser ma boucle ». o.etat : propose, attente, inconnu, rien, mieux, pris. Rien ne change sans un clic sur « Prendre ce cercle ». */
+  /* « Chercher un meilleur cercle ». o.etat : propose, attente, inconnu, rien, mieux, pris. Rien ne change sans un clic sur « Prendre ce cercle ». */
   function optimiser(o) {
     const b = (quoi, t, classe = "pilule") => `<button class="${classe}" type="button" data-fiche="${quoi}" data-f="${quoi}">${t}</button>`, dit = t => `<p class="cap" role="status">${t}</p>`;
-    if (o.etat === "propose") return `${o.perdu ? dit("Ton cercle déplacé ne compte plus : la centrale a bougé depuis.") : ""}<p class="gestes">${b("optimiser", "Optimiser ma boucle")}</p>`;
+    if (o.etat === "propose") return `${o.perdu ? dit("Ton cercle déplacé ne compte plus : la centrale a bougé depuis.") : ""}<p class="gestes">${b("optimiser", "Chercher un meilleur cercle")}</p>`;
     if (o.etat === "attente") return dit("Recherche du meilleur cercle…");
     if (o.etat === "inconnu") return dit("Impossible de comparer : il faut le prix de vente du producteur.");
     if (o.etat === "rien") return dit(`Aucun autre cercle ne rapporte au moins ${nb(o.min)} € de plus par an.`);

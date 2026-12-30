@@ -86,13 +86,13 @@ def test_l_ecart_accuse_les_prix_generaux_quand_ce_sont_eux():
     assert "sur cet appareil" in js("C.ecart({ le: '2026-12-01' }, v.l, false)", l=l) and "sur cet appareil" not in js("C.ecart({ le: '2026-12-01' }, v.l, true)", l=l)
 
 
-# ---------- « Optimiser ma boucle » ----------
+# ---------- « Chercher un meilleur cercle » ----------
 def boucle(**o):
     return js("C.optimiser(v.o)", o=o)
 
 
 def test_le_bouton_puis_les_reponses_sans_proposition():
-    assert 'data-fiche="optimiser"' in boucle(etat="propose") and "Optimiser ma boucle" in texte(boucle(etat="propose"))
+    assert 'data-fiche="optimiser"' in boucle(etat="propose") and "Chercher un meilleur cercle" in texte(boucle(etat="propose"))
     assert "Recherche" in texte(boucle(etat="attente"))
     assert "200 € de plus" in texte(boucle(etat="rien", min=200)) and "prix de vente" in texte(boucle(etat="inconnu"))
     assert boucle(etat=None) == ""

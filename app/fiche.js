@@ -3,7 +3,7 @@
 const Fiche = app => {
 const { ENREGISTRE, $, $$, esc, ico, calme, borne, Ressort, animer, segments, remplacer, enPlace } = Outils;
 const K_FIN = Calculs.finContrat, { nb, euro, couleur, prochaineAction, placee, estimee, production, titre, minus, casse, MOTS } = Calculs, A = Affinage;
-let onglet = "centrale", hauteurs = {}, c = null, e = null, fragiles = [], ouvert = null, tout = false, petits = false, chers = false, parRue = false, ajout = false, annexe = false, neuf = {}, papier = null, engage = null, coup = null, annulation = null, projetv = null, saison = 2, jour = 0;
+let onglet = "centrale", hauteurs = {}, c = null, e = null, fragiles = [], ouvert = null, tout = false, petits = false, chers = false, laissesVus = false, parRue = false, ajout = false, annexe = false, neuf = {}, papier = null, engage = null, coup = null, annulation = null, projetv = null, saison = 2, jour = 0;
 
 const mwh = v => nb(v / 1000, v < 9950 ? 1 : 0);
 /* Une valeur donnée par Florent se relit telle qu'il l'a écrite. */
@@ -37,12 +37,12 @@ function resserrer() {
   const [x] = manque.l; if (!x) return "";
   return `<div id="manque"><h4>L'information à obtenir d'abord</h4><p><b>${esc(x.titre)}</b></p>${x.gain ? `<p class="cap">Gain du producteur : de <span class="nb">${euro(x.gain[0])}</span> à <span class="nb">${euro(x.gain[1])}</span> par an selon la réponse.</p>` : ""}<p>${x.a === "organisateur" ? "À chiffrer de ton côté" : x.a === "voisin" ? "À demander au voisin" : "À demander au producteur"} : « ${esc(x.question)} »</p></div>`;
 }
-const aLui = p => [p.choix, p.prix, p.bp, p.cercle || {}].some(o => Object.keys(o).length);
+const aLui = p => [p.choix, p.prix, p.bp, p.cercle || {}, p.optimum || {}].some(o => Object.keys(o).length);
 function verdict() {
-  const d = e.depart, deux = e.cas.length > 1, dehors = e.hors.filter(v => v.etat !== "prix");
+  const d = e.depart, deux = e.cas.length > 1, dehors = e.hors.filter(v => !["prix", "optimum"].includes(v.etat));
   const ailleurs = dehors.filter(v => v.etat === "ailleurs").length, sortis = dehors.length - ailleurs;
   const change = Object.keys(c.origines || {}).map(k => CHAMPS[k]).join(", ");
-  const faits = [change && `centrale corrigée (${change})`, e.confirmes && pluriel(e.confirmes, "voisin corrigé ou ajouté", "voisins corrigés ou ajoutés"), e.accords && pluriel(e.accords, "voisin d'accord", "voisins d'accord"), sortis && pluriel(sortis, "voisin refuse ou est retiré", "voisins refusent ou sont retirés"), ailleurs && pluriel(ailleurs, "voisin d'accord avec une autre centrale", "voisins d'accord avec une autre centrale"), Object.keys(e.prix_donnes).length && "prix changés", e.cercle && "cercle déplacé"].filter(Boolean).join(", ");
+  const faits = [change && `centrale corrigée (${change})`, e.confirmes && pluriel(e.confirmes, "voisin corrigé ou ajouté", "voisins corrigés ou ajoutés"), e.accords && pluriel(e.accords, "voisin d'accord", "voisins d'accord"), sortis && pluriel(sortis, "voisin refuse ou est retiré", "voisins refusent ou sont retirés"), ailleurs && pluriel(ailleurs, "voisin d'accord avec une autre centrale", "voisins d'accord avec une autre centrale"), Object.keys(e.prix_donnes).some(k => !A.SEUILS.includes(k)) && "prix changés", e.cercle && "cercle déplacé", e.optimum && "optimum pris"].filter(Boolean).join(", ");
   /* Le verdict est déjà dans l'en-tête : la phrase ne sert que s'il y a une réserve à expliquer. */
   return `${e.verdict === "interessant" ? "" : `<p class="phrase"><span class="pt ${VERDICT[e.verdict]}"></span><span>${esc(A.phrase(e))}</span></p>`}
 ${deux ? `<h3 class="lib seul">Gain du producteur</h3><div class="deux colle">${e.cas.map(x => `<div><h4>${COMPLEMENT[x.quoi]}</h4>${gainDe(x.euros.prod)}${x.nombre ? `<p class="cap">${nb(x.total_kwh / 1000)} MWh avec ${pluriel(x.nombre, "voisin", "voisins")}. Gain des voisins : ${x.euros.conso ? euro(x.euros.conso[1]) : "inconnu"}</p>` : ""}</div>`).join("")}</div>`
@@ -207,7 +207,7 @@ function prepa(v) {
 const choixActivite = (v, f) => `<select ${f}>${v ? "" : '<option value="">Choisis</option>'}${v && !A.ACTIVITES[v] ? `<option value="${esc(v)}" selected>Activité inconnue</option>` : ""}${Object.entries(A.ACTIVITES).map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
 function editeur(v) {
   if (v.etat === "ailleurs") return `<div class="edit"><p class="cap">D'accord avec ${autres(v)}. Un site ne peut être que dans une opération à la fois.</p><p class="liens">${v.ailleurs.map(id => `<button class="lien" data-id="${esc(id)}">Ouvrir ${esc(app.nomDe(id))}</button>`).join("")}</p></div>`;
-  const k = v.cle, etat = v.etat === "prix" ? "recruter" : v.etat, dedans = v.couverture !== undefined, pdf = app.fichiers && e.rangs.includes(v) && Fiches.proposable(v);
+  const k = v.cle, etat = ["prix", "optimum"].includes(v.etat) ? "recruter" : v.etat, dedans = v.couverture !== undefined, pdf = app.fichiers && e.rangs.includes(v) && Fiches.proposable(v);
   const T = (t, x, note) => `<div><dt>${t}</dt><dd class="nb">${x}</dd><dd class="cap">${note}</dd></div>`, eco = v.economie, large = eco && euro(eco[0]) !== euro(eco[2]);
   return `<div class="edit"><dl class="trio">${T("Consomme", `${mwh(v.kwh_an)} MWh`, "par an")}${dedans ? T("Solaire", `${nb(v.couverture * 100)} %`, "de ses besoins") + T("Économie estimée", eco ? euro(eco[1]) : "Inconnue", !eco ? "prix à fixer" : large ? `de ${euro(eco[0])} à ${euro(eco[2])}` : "par an") : ""}</dl>
 ${sesCourbes(v)}
@@ -274,7 +274,7 @@ function eloignes() {
   const large = c.perimetre, loin = e.eloignes.filter(v => large || v.km === null || v.km > 2), pres = e.eloignes.filter(v => !loin.includes(v)), ajoutes = A.averifier(app.corrections.tout(), c.id);
   const avis = (t, id = "") => `<div class="avis"${id}>${ico("triangle")}<div>${t}</div></div>`, liste = l => esc(l.map(v => v.nom + (v.km === null ? "" : `, à ${nb(v.km, 1)} km`)).join(" ; "));
   return (loin.length ? avis(`${large ? `Hors du périmètre de ${large} km, trop loin ou dans une commune trop urbaine` : "À plus de 2 km de la centrale"} : ${liste(loin)}. Ton choix est gardé, mais ne compte plus.`) : "")
-    + (pres.length ? avis(e.cercle ? `Le cercle que tu as choisi laisse dehors : ${liste(pres)}. Ton choix est gardé, mais ne compte plus ici. Reviens au cercle habituel, puis relance « Optimiser ma boucle ».` : `Hors du cercle retenu : ${liste(pres)}. Tous les participants doivent tenir dans 2 km : l'outil garde d'abord tes voisins d'accord, puis le cercle qui consomme le plus. Ton choix est gardé, mais ne compte plus ici.`) : "")
+    + (pres.length ? avis(e.cercle ? `Le cercle que tu as choisi laisse dehors : ${liste(pres)}. Ton choix est gardé, mais ne compte plus ici. Reviens au cercle habituel, puis relance « Chercher un meilleur cercle ».` : `Hors du cercle retenu : ${liste(pres)}. Tous les participants doivent tenir dans 2 km : l'outil garde d'abord tes voisins d'accord, puis le cercle qui consomme le plus. Ton choix est gardé, mais ne compte plus ici.`) : "")
     + (absent?.c === c.id && !voisin(absent.cle) ? avis(`${esc(absent.nom)} n'est pas dans le cercle affiché. Regarde dans tes projets, ou change de cercle.`, ' id="absent"') : "")
     + (ajoutes.length ? avis(`${esc(ajoutes.join(", "))} : ajouté${ajoutes.length > 1 ? "s" : ""} avant de changer la place ou le périmètre de la centrale. Vérifie la distance, ${large ? `${large / 2} km de la centrale` : "2 km"} au plus : l'outil ne connaît pas l'adresse.`) : "");
 }
@@ -336,7 +336,7 @@ function recruter() {
   const coupe = tout ? grands.length : Math.max(MAXIMUM, seuil), reste = grands.slice(coupe), somme = l => mwh(l.reduce((s, r) => s + r.ajout_kwh, 0));
   const vus = reste.some(r => r.cle === ouvert) ? grands : grands.slice(0, coupe), lignes = vus.map(L), deplie = petits || menus.some(r => r.cle === ouvert);
   if (seuil && !parRue) lignes.splice(seuil, 0, `<li class="repere"><span>80 % du potentiel avec ${seuil > 1 ? `ces ${seuil} voisins` : "ce seul voisin"}</span></li>`);
-  const trop = e.hors.filter(v => v.etat === "prix"), sortis = e.hors.filter(v => v.etat !== "prix"), voirChers = chers || trop.some(v => v.cle === ouvert), plus = (id, t, o) => `<li><button class="deplier" data-fiche="${id}" data-f="${id}" aria-expanded="${o}">${t}</button></li>`;
+  const trop = e.hors.filter(v => v.etat === "prix"), laisses = e.hors.filter(v => v.etat === "optimum"), sortis = e.hors.filter(v => !["prix", "optimum"].includes(v.etat)), voirChers = chers || trop.some(v => v.cle === ouvert), voirLaisses = laissesVus || laisses.some(v => v.cle === ouvert), plus = (id, t, o) => `<li><button class="deplier" data-fiche="${id}" data-f="${id}" aria-expanded="${o}">${t}</button></li>`;
   return `<h3>Qui recruter</h3>${boucle()}${objectif()}${Schemas.avancement(Suivi.avancement(e, app.suivis, jourAuj()))}${e.rangs.length > 1 ? `<div class="seg fixe" id="ordre" role="radiogroup" aria-label="Ranger les voisins">${[["", "Par énergie"], ["1", "Par rue"]].map(([m, t]) => { const o = !!m === parRue; return `<button role="radio" aria-checked="${o}" tabindex="${o ? 0 : -1}" data-fiche="ordre" data-v="${m}" data-f="ordre-${m}">${t}</button>`; }).join("")}</div>` : ""}${e.rangs.length ? '<p class="leg"><span><i class="pt" style="background:var(--g2)"></i>Sa journée</span><span><i class="pt" style="background:var(--g1);opacity:.4"></i>Le soleil</span></p>' : ""}
 ${e.disparus.length ? `<div class="avis">${ico("triangle")}<div>Plus dans les données depuis le dernier calcul : ${esc(e.disparus.join(", "))}. Ta correction est gardée, mais ne compte plus.</div></div>` : ""}
 ${eloignes()}
@@ -345,6 +345,7 @@ ${e.si_garde && lignes.length ? `<p class="cap">${siGarde()}</p>` : ""}<ol id="v
 ${vus.length < grands.length ? plus("tout", `Voir ${reste.length > 1 ? `les ${reste.length} suivants` : "le suivant"}, ${somme(reste)} MWh de plus`, false) : ""}
 ${menus.length ? plus("petits", `${deplie ? "Replier" : "Voir"} ${pluriel(menus.length, "petit voisin", "petits voisins")}, sous ${app.replie} MWh par an, déjà ${menus.length > 1 ? "comptés" : "compté"}`, deplie) + (deplie ? parRue ? tournee(menus) : menus.map(L).join("") : "") : ""}</ol>${memePoste()}
 ${trop.length ? `<ol class="nu">${plus("chers", `${voirChers ? "Replier" : "Voir"} ${pluriel(trop.length, "voisin qui n'y gagnerait", "voisins qui n'y gagneraient")} pas assez`, voirChers)}</ol>${voirChers ? `<ul id="chers">${trop.map(v => `<li><button class="voisin${ouvert === v.cle ? " vu" : ""}" data-voisin="${v.cle}" data-f="v-${v.cle}" aria-expanded="${ouvert === v.cle}"><span></span><span>${nomVoisin(v)}<span class="cap">En €/MWh, paie ${facture(v)}${e.plancher ? ` ; le producteur ${renonce() ? "renonce à" : "touche déjà"} ${tarif()}` : ""}. ${mwh(v.kwh_an)} MWh, ${v.source}${v.perdant ? ". Les frais de gestion mangeraient son gain" : ""}</span></span></button>${ouvert === v.cle ? editeur(v) : ""}</li>`).join("")}</ul>` : ""}` : ""}
+${laisses.length ? `<ol class="nu">${plus("laisses", `${voirLaisses ? "Replier" : "Voir"} ${pluriel(laisses.length, "voisin", "voisins")} hors de l'optimum`, voirLaisses)}</ol>${voirLaisses ? `<ul id="laisses">${laisses.map(v => `<li><button class="voisin${ouvert === v.cle ? " vu" : ""}" data-voisin="${v.cle}" data-f="v-${v.cle}" aria-expanded="${ouvert === v.cle}"><span></span><span>${nomVoisin(v)}<span class="cap">Pas compté. ${mwh(v.kwh_an)} MWh, ${v.source}</span></span></button>${ouvert === v.cle ? editeur(v) : ""}</li>`).join("")}</ul>` : ""}` : ""}
 ${sortis.length ? `<h4>Hors du calcul</h4><ul id="hors">${sortis.map(v => { const o = ouvert === v.cle; return `<li><button class="voisin${o ? " vu" : ""}" data-voisin="${v.cle}" data-f="v-${v.cle}" aria-expanded="${o}"><span></span><span>${nomVoisin(v)}<span class="cap">${v.etat === "ailleurs" ? `D'accord avec ${autres(v)}` : v.etat === "refus" ? "Refuse" : "Retiré"}, ${mwh(v.kwh_an)} MWh, ${v.source}</span></span></button>${o ? editeur(v) : v.etat === "ailleurs" ? "" : `<button class="lien" data-etat="recruter" data-cle="${v.cle}">Remettre</button>`}</li>`; }).join("")}</ul>` : ""}
 ${ajout ? `<form id="ajout" class="edit"><h4>Ajouter un voisin</h4><div class="champs"><label class="large">Nom<span class="saisie"><input name="nom" data-f="a-nom" autocomplete="off" maxlength="120" value="${esc(neuf.nom || "")}"></span></label><label>Consommation par an<span class="saisie"><input name="conso" data-f="a-conso" inputmode="decimal" autocomplete="off" value="${esc(neuf.conso || "")}"><i>MWh</i></span></label><label>Activité<span class="saisie">${choixActivite(neuf.naf2 || "", 'name="naf2" data-f="a-naf2"')}</span></label></div><p class="err" role="alert"></p><p class="cap">${neuf.aide ? esc(neuf.aide) : `Vérifie qu'il est à moins de ${c.perimetre ? c.perimetre / 2 : 2} km de la centrale : l'outil ne connaît pas son adresse.`}</p><p class="liens"><button class="pilule pleine" type="submit">Ajouter</button><button class="lien" type="button" data-fiche="ajout">Annuler</button></p></form>` : `<button class="pilule" data-fiche="ajout" data-f="ajout">${ico("plus", "width:15px")}Ajouter un voisin</button>`}${app.fichiers && e.rangs.length && !ajout ? ` <button class="pilule" data-fiche="appels" data-f="appels">${ico("fleche-bas", "width:15px")}Liste d'appels</button> <button class="pilule" data-fiche="document" data-f="document">${ico("fleche-bas", "width:15px")}Fiche PDF pour le producteur</button><p class="cap note" id="enregistre" role="status"></p>` : ""}${annexes()}`;
 }
@@ -370,7 +371,7 @@ function saisirCentrale(z) {
 }
 
 /* ---------- Prix de cette centrale ---------- */
-const PRIX = [["vente", "Vente actuelle du producteur", "€/MWh"], ["acc", "Un même prix pour tous", "€/MWh"], ["frais_an", "Frais de gestion par an", "€"]];
+const PRIX = [["vente", "Vente actuelle du producteur", "€/MWh"], ["acc", "Un même prix pour tous", "€/MWh"], ["frais_an", "Frais de gestion par an", "€"]], MINIMUMS = [["min_voisin", "Gain d'un voisin", "€/an"], ["min_prod", "Gain du producteur", "€/an"]];
 /* Une ligne par type de contrat présent autour de la centrale : la moyenne de ses voisins, sans ceux dont on a la facture. */
 function tranches() {
   const tous = [...e.gardes, ...e.hors.filter(v => v.etat === "prix")].filter(v => !v.paye);
@@ -414,7 +415,7 @@ function saisirPlan(z) {
   pris(z, { [A.ligne.bp(portee, k)]: { valeur: n } });
 }
 
-const vides = () => { const fourchette = ([a, , b]) => a === b ? nb(a) : `de ${nb(a)} à ${nb(b)}`; return { vente: c.plancher.prix ? fourchette(c.plancher.prix) : "à demander", acc: "un prix par voisin", frais_an: fourchette(app.prix.frais_an) }; };
+const vides = () => { const fourchette = ([a, , b]) => a === b ? nb(a) : `de ${nb(a)} à ${nb(b)}`; return { vente: c.plancher.prix ? fourchette(c.plancher.prix) : "à demander", acc: "un prix par voisin", frais_an: fourchette(app.prix.frais_an), min_voisin: nb(app.seuils?.min_voisin ?? 0), min_prod: nb(app.seuils?.min_prod ?? 0) }; };
 function prixCentrale() {
   return `<h3>Prix proposés aux voisins</h3>${e.plancher ? `<p class="cap">${renonce() ? `Il garde son complément : en vendant à ses voisins, le producteur ne renonce qu'au prix de marché, environ <b class="nb">${nb(e.plancher[1])} €/MWh</b>.` : `Le producteur touche déjà ${e.prix_donnes.vente === undefined ? "environ " : ""}<b class="nb">${nb(e.plancher[1])} €/MWh</b>.${e.prix_donnes.vente === undefined ? ` ${esc(c.plancher.source)}.` : ""}`}</p>
 <p class="leg"><span><i class="pt bleu"></i>Gain du producteur</span><span><i class="pt pale"></i>Gain du voisin</span></p>${Schemas.prix(tranches(), e.plancher[1])}<p class="cap">Prix payés par les voisins : estimés${c.kw < app.prix.accise_max_kw ? ", avec la taxe évitée sous 1 MW" : ""}.</p>` : e.prix_donnes.acc !== undefined ? '<p class="cap">Ton prix commun est proposé à tous. Le gain du producteur reste inconnu tant que tu n\'as pas son prix de vente.</p>' : '<p class="cap">Sans le prix de vente du producteur, aucun prix ne peut être proposé. Écris-le dès que tu le connais.</p>'}
@@ -422,8 +423,8 @@ function prixCentrale() {
 }
 /* Tout ce qui s'écrit à la main pour cette centrale, hors de la centrale elle-même. */
 function prixConnus() {
-  const vide = vides();
-  return `<h3>Les prix que tu connais</h3><div class="champs">${PRIX.map(([k, t, u]) => { const v = e.prix_donnes[k]; return `<label>${t}<span class="saisie"><input inputmode="decimal" autocomplete="off" data-prix="${k}" data-f="p-${k}" value="${v === undefined ? "" : nb(v, decimales(v))}" placeholder="${vide[k]}"><i>${u}</i></span></label>`; }).join("")}</div><p class="err" role="alert"></p>${complement()}${taxe()}`;
+  const vide = vides(), champs = l => `<div class="champs">${l.map(([k, t, u]) => { const v = e.prix_donnes[k]; return `<label>${t}<span class="saisie"><input inputmode="decimal" autocomplete="off" data-prix="${k}" data-f="p-${k}" value="${v === undefined ? "" : nb(v, decimales(v))}" placeholder="${vide[k]}"><i>${u}</i></span></label>`; }).join("")}</div>`;
+  return `<h3>Les prix que tu connais</h3>${champs(PRIX)}${app.seuils ? `<h4>Minimums pour l'optimum</h4>${champs(MINIMUMS)}` : ""}<p class="err" role="alert"></p>${complement()}${taxe()}`;
 }
 
 /* ---------- Enregistrer ---------- */
@@ -446,8 +447,8 @@ const TARIF = `Écris un prix en €/MWh, de ${A.PRIX_MIN} à ${A.PRIX.vente}. 0
 const pris = (z, lignes) => { dire(z, ""); z.repris = false; if ("defaultValue" in z) z.defaultValue = z.value; ecrire(lignes); };
 function saisir(z) {
   if (z.dataset.prix) {
-    const k = z.dataset.prix, t = z.value.trim(), n = !t ? null : k === "frais_an" ? A.lireNombre(t, A.PRIX[k], true) : A.lirePrix(t);
-    if (t && n === null) return dire(z, k === "frais_an" ? `Écris un nombre, par exemple 1 500. Maximum : ${nb(A.PRIX[k])}.` : TARIF);
+    const k = z.dataset.prix, t = z.value.trim(), euros = k === "frais_an" || A.SEUILS.includes(k), n = !t ? null : euros ? A.lireNombre(t, A.PRIX[k], true) : A.lirePrix(t);
+    if (t && n === null) return dire(z, euros ? `Écris un nombre, par exemple 1 500. Maximum : ${nb(A.PRIX[k])}.` : TARIF);
     return pris(z, { [A.ligne.prix(app.portee_ecriture(c), k)]: { valeur: n } });
   }
   const v = voisin(z.dataset.cle); if (!v) return;
@@ -492,7 +493,7 @@ function revenir() {
   const avant = app.corrections.tout(), a = app.commun(c) || {}, ids = []; let voisins = 0;
   if (app.leProjet(c)) return effacer(Object.keys(avant).filter(id => new RegExp(`^[cpbo]_${app.projet}_`).test(id) && avant[id].valeur !== null), avant, "Choix de ce projet effacés. Les accords et les vraies valeurs restent.");
   for (const k in a.choix) ids.push(A.ligne.choix(c.id, k)); for (const k in a.ajoutes) ids.push(A.ligne.ajout(c.id, k)); for (const k in a.prix) ids.push(A.ligne.prix(app.portee_ecriture(c), k));
-  if (a.cercle) ids.push(A.ligne.cercle(c.id));
+  if (a.cercle) ids.push(A.ligne.cercle(c.id)); if (a.optimum) ids.push(A.ligne.optimum(c.id));
   for (const k in app.implantations[c.id]) ids.push(A.ligne.implantation(c.id, k)); app.placer.oublier();
   for (const k of new Set([...(c.proches || c.voisins), ...(e.cercle?.voisins || [])].map(([k]) => k))) if (app.faits[k]) { voisins++; for (const champ in app.faits[k]) ids.push(A.ligne.fait(k, champ)); }
   effacer(ids, avant, `Retour à l'estimation de départ.${voisins ? ` Ce que tu savais de ${pluriel(voisins, "voisin", "voisins")} est aussi effacé pour les autres centrales.` : ""}`);
@@ -542,9 +543,11 @@ const FICHE = {
   bpPortee: b => { bpv.portee = b.dataset.v; rafraichir(); }, bpVoisin: b => basculerVoisin(b.dataset.cle, true),
   annexe: () => { annexe = !annexe; rafraichir(); }, autre: b => { neuf = Autres.saisie(app.autres.find(a => a.cle === b.dataset.cle)); ajout = true; rafraichir(); const z = $(`#ajout [name="conso"]`); z.focus(); z.scrollIntoView({ block: "center" }); },
   appels: () => enregistrer(Liste.fichier(c, aujourdhui()), Liste.csv(c, e.rangs, app.suivis)),
+  optChercher: chercherOptimum, optPrendre: prendreOptimum, optQuitter: quitterOptimum, optExpliquer: expliquerOptimum, optTout: () => { opt.tout = true; rafraichir(); }, optGarder: () => { opt = null; rafraichir(); $("#optimum [data-fiche=optChercher]")?.focus({ preventScroll: true }); },
   optimiser: chercherCercle, cerclePrendre: prendreCercle, cercleGarder: () => { optim = null; rafraichir(); $("#recruter [data-fiche=optimiser]")?.focus({ preventScroll: true }); }, cercleDepart: cercleHabituel, cercleExpliquer: expliquerCercle,
   depart: revenir, annuler: () => { const { geste, projet, lignes } = annulation; ecrire(geste ? Projets.defaire(geste, app.corrections.tout()) : lignes); if (projet && app.projets[projet]) changerProjet(projet); }, tout: () => { tout = true; rafraichir(); },
   petits: b => { petits = b.getAttribute("aria-expanded") !== "true"; if (!petits) ouvert = null; rafraichir(); },
+  laisses: b => { laissesVus = b.getAttribute("aria-expanded") !== "true"; if (!laissesVus) ouvert = null; rafraichir(); },
   chers: b => { chers = b.getAttribute("aria-expanded") !== "true"; if (!chers) ouvert = null; rafraichir(); },
   ajout: () => { ajout = !ajout; neuf = {}; rafraichir(); if (ajout) $('#ajout [name="nom"]').focus(); },
   facture: b => { const v = voisin(b.dataset.cle); if (papier) quitterPapier(); papier = { cle: v.cle, accord_le: v.facture?.accord_le, ...Facture.enTexte(v.facture) }; rafraichir(); $('#papier .champs:not(#lecture *) input')?.focus(); },
@@ -580,12 +583,14 @@ function allerOnglet(v) {
   direComplet(); direParametres(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
   if (perdu) $("#o-" + v).focus({ preventScroll: true });
 }
-/* « Optimiser ma boucle » : la proposition ne vaut que tant que rien n'a bougé. */
+/* « Chercher un meilleur cercle » : la proposition ne vaut que tant que rien n'a bougé. */
 let optim = null;
 const reperesBoucle = () => JSON.stringify([c.id, c.x, c.y, app.projet, app.dialogue.version(), app.prix]);
 const accordsIci = () => new Set(Object.entries(A.lireAffinage(app.affinage(c)).choix).filter(([, v]) => v.etat === "accord").map(([k]) => k));
 const avecCercle = (cercle, detail) => A.calculer(app.moteur, c, app.par, app.faits, { ...app.affinage(c), cercle }, app.prix, detail, app.engages);
+/* Un optimum pris ne connaît que les voisins de son cercle : tant qu'il est là, le cercle ne bouge pas. */
 function boucle() {
+  if (e.optimum) return "";
   if (e.cercle) return Classeur.optimiser({ etat: "pris" });
   if (c.perimetre || c.commune_seule || !placee(c) || !e.rangs.length && !e.si_garde && !e.cercle_perdu) return "";
   return Classeur.optimiser(optim?.cle === reperesBoucle() ? optim : { etat: "propose", perdu: e.cercle_perdu });
@@ -627,11 +632,46 @@ function cercleHabituel() {
   annulation = { lignes: { [id]: { valeur: choix } }, texte: "Retour au cercle habituel." }; optim = null; rafraichir();
 }
 
+/* ---------- L'optimum : optimum.js cherche, optimum-vue.js dessine. La proposition tombe dès qu'un chiffre change. ---------- */
+let opt = null;
+const nomOptimum = cle => { const v = voisin(cle); return v ? sur(v) : "Voisin sorti du calcul"; }, sansOptimum = (plus = {}) => { const { optimum, ...a } = app.affinage(c) || {}, { acc, ...prix } = a.prix || {}; return A.calculer(app.moteur, c, app.par, app.faits, { ...a, prix: { ...prix, ...plus } }, app.prix, false, app.engages); };
+function direOptimum() {
+  const z = $("#optimum"); if (!z) return; z.hidden = !app.seuils || !e; if (z.hidden) return;
+  const x = Optimum.lireSeuils(app.seuils, e.prix_donnes), ici = opt?.cle === reperesBoucle() ? opt : null, p = e.optimum;
+  remplacer(z, OptimumVue.html(ici ? { ...ici, seuils: x, deja: !!p, claude: !!app.sample && !!app.limites?.tools } : p ? { etat: "pris", pris: { nombre: e.nombre, commun: e.prix_donnes.acc !== undefined, alerte: Optimum.tenir(e, x) } } : { etat: "propose" }, nomOptimum));
+}
+function chercherOptimum() {
+  const cle = reperesBoucle(), centrale = c; opt = { cle, etat: "attente" }; rafraichir();
+  requestAnimationFrame(() => setTimeout(() => {
+    if (c !== centrale || opt?.cle !== cle) return;
+    const chercher = x => Optimum.chercher(app.moteur, c, x, app.prix, app.seuils, e), r = chercher(sansOptimum());
+    /* Au-dessus de 500 kW, tant que la réponse manque : ce que donnerait le complément gardé. */
+    const g = e.cas.length > 1 ? chercher(sansOptimum({ complement: 1 })) : null, tete = r.groupe?.[0];
+    opt = { cle, r, etat: r.etat === "trouve" && Optimum.pareil(r) ? "pareil" : r.etat, garde: g?.etat === "trouve" ? { kwh: g.total_kwh, nombre: g.groupe.length } : null, seul: tete && r.groupe.length > 1 && tete.recu_kwh >= app.dependance * r.total_kwh ? { cle: tete.cle, part: tete.recu_kwh / r.total_kwh } : null };
+    rafraichir(); const z = $("#optimum [data-fiche=optPrendre]"); z?.focus({ preventScroll: true }); $("#optimum").scrollIntoView({ block: "start", behavior: calme.matches ? "auto" : "smooth" });
+    if (opt.etat === "trouve" && app.sample && app.limites?.tools) expliquerOptimum();
+  }, 0));
+}
+/* L'app a calculé, Claude propose : il reçoit le résultat, et ne peut citer que ces chiffres. */
+function expliquerOptimum() {
+  if (opt?.etat !== "trouve") return;
+  app.dialogue.expliquer(c.id, "Que penses-tu de cet optimum ?", `${Optimum.faits(opt.r, v => sur(v), Optimum.lireSeuils(app.seuils, e.prix_donnes))}\nPropose cet optimum en quatre points courts : qui recruter d'abord et à quel prix, quelle clé de répartition et pourquoi, ce qui joue contre, quoi vérifier avant de décider.`);
+}
+function prendreOptimum() {
+  if (opt?.etat !== "trouve") return; const ou = app.portee_ecriture(c), id = A.ligne.optimum(ou), commun = A.ligne.prix(ou, "acc"), acc = e.prix_donnes.acc, avant = e.optimum, choix = Optimum.choix(opt.r); opt = null;
+  ecrire({ [id]: { valeur: choix }, ...(acc === undefined ? {} : { [commun]: { valeur: null } }) });
+  annulation = { lignes: { [id]: { valeur: avant }, ...(acc === undefined ? {} : { [commun]: { valeur: acc } }) }, texte: "Optimum pris." }; ouvert = null; rafraichir();
+}
+function quitterOptimum() {
+  const id = A.ligne.optimum(app.portee_ecriture(c)), avant = e.optimum; opt = null; ecrire({ [id]: { valeur: null } });
+  annulation = { lignes: { [id]: { valeur: avant } }, texte: "Retour au calcul habituel." }; ouvert = null; rafraichir();
+}
+
 function rafraichir() {
   if (!c) return; $("#titre h2").textContent = titre(c); $("#titre h2").classList.toggle("long", titre(c).length > 28);
   direRetour(); $("#bref").hidden = $("#projet").hidden = !app.moteur; if (!app.moteur) return remplacer($("#verdict"), `<p class="cap" role="status">${app.panne ? "Calcul indisponible : vérifie ta connexion, puis recharge la page." : "Calcul en cours…"}</p>`);
   e = A.calculer(app.moteur, c, app.par, app.faits, app.affinage(c), app.prix, true, app.engages); fragiles = A.dependance(app.moteur, c, e, app.dependance); if (!app.leProjet(c)) app.resultat(c, e);      // la liste et la carte gardent la version de travail
-  direProjet(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#prix-c"), prixCentrale()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); direParametres(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
+  direProjet(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); direOptimum(); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#prix-c"), prixCentrale()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); direParametres(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
   $("#recruter").hidden = $("#prix-c").hidden = $("#bp").hidden = $("#jour-type").hidden = $("#producteur").hidden = false;
   direGarde(); direAnalyse(); direContacts(); tracer();
 }
@@ -641,8 +681,8 @@ function ouvrir(centrale, garder) {
   enPlace($("#contenu"), () => { remplir(centrale, garder); for (const d of ouverts) $(d).open = true; });
 }
 function remplir(centrale, garder) {
-  if (centrale.id !== c?.id) optim = null;
-  c = centrale; e = null; profil = null; if (!garder) { deplies.clear(); annulation = null; ouvert = null; tout = petits = chers = ajout = annexe = false; neuf = {}; if (papier) quitterPapier(); engage = coup = projetv = null; bpv = bpNeuf(); releve.oublier(); onglet = "centrale"; hauteurs = {}; }
+  if (centrale.id !== c?.id) optim = opt = null;
+  c = centrale; e = null; profil = null; if (!garder) { deplies.clear(); annulation = null; ouvert = null; tout = petits = chers = laissesVus = ajout = annexe = false; neuf = {}; if (papier) quitterPapier(); engage = coup = projetv = null; bpv = bpNeuf(); releve.oublier(); onglet = "centrale"; hauteurs = {}; }
   $("#titre").innerHTML = `<button class="rond" data-act="fermer" aria-label="Revenir au choix de la centrale">${ico("retour", "width:16px")}</button><div><h2 tabindex="-1"${titre(c).length > 28 ? ' class="long"' : ""}>${esc(titre(c))}</h2><p class="cap">${esc(c.commune)}, ${nb(c.kw)} kW${placee(c) ? Calculs.probablePlace(c) ? ", position probable" : "" : ", à localiser"}</p></div>`;
   const avis = c.alertes.map(a => a[0].toUpperCase() + a.slice(1) + "."), reste = app.placer.reste();
   const quoi = app.placer.recent(c.id), remise = quoi === "depart" ? `<div class="pan place" role="status"><h3>Position de départ remise</h3><div class="gestes"><button class="pilule" data-act="placer-retour">Annuler</button></div></div>` : "";
@@ -655,6 +695,7 @@ prix: `<div class="pan" id="bpc" hidden></div><div class="pan" id="prix-c" hidde
 parametres: `${["cles", "prix", "centrale", "reglages"].map(k => `<div class="pan" id="r-${k}" hidden></div>`).join("")}`,
 centrale: `<div class="pan" id="verdict"></div>${avis.length ? `<div class="avis">${ico("triangle")}<div>${avis.map(esc).join("<br>")}</div></div>` : ""}
 <div class="suivi"><span class="cap" id="t-etat">Mon choix</span><div class="seg" id="etat" role="radiogroup" aria-labelledby="t-etat"></div></div>
+<div class="pan" id="optimum" hidden></div>
 <div class="pan" id="avis" aria-live="polite" hidden></div>
 <div class="pan" id="producteur" hidden></div>
 <details class="pan" id="contacts" hidden><summary>Contacts du producteur</summary><div></div></details>

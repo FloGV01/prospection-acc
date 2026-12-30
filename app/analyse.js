@@ -28,6 +28,7 @@ const Analyse = ((K, F, T) => {
       `- Voisins professionnels gardés dans le calcul, à ${K.km(c)} km : ${c.nb_consommateurs}`,
       ...(c.taxe ? [`- Taxe sur l'électricité partagée (accise) : ${c.taxe === "due" ? "comptée comme due, par prudence" : "évitée, car la centrale fait moins de 1 MW"}. La loi de finances 2027, votée et pas encore promulguée, met fin à cet avantage`] : []),
       ...(c.exclus ? [`- ${c.exclus} voisin${c.exclus > 1 ? "s refusent, sont retirés ou d'accord avec une autre centrale" : " refuse, est retiré ou d'accord avec une autre centrale"} : hors du calcul`] : []),
+      ...(c.optimum ? [`- Optimum pris par le prospecteur : un prix pour chaque voisin${c.laisses ? `, ${c.laisses} voisin${c.laisses > 1 ? "s laissés" : " laissé"} hors du groupe` : ""}`] : []),
       ...(c.chers ? [`- ${c.chers} voisin${c.chers > 1 ? "s écartés : à ces prix, ils n'y gagneraient" : " écarté : à ces prix, il n'y gagnerait"} pas assez`,
         ...(c.trop || []).map(m => `  - ${m.ref ? m.ref + ", " : ""}${K.lieu(m)}${m.mention_nom === "inconnue" ? ", " + K.minus(m.adresse) : ""} : écarté, consomme ${mwh(m.kwh_an)} par an (${m.source}), paie ${paye(m)}${m.perdant ? ", les frais de gestion mangeraient son gain" : ""}`)] : []),
       `- Confiance de l'estimation de départ : ${c.confiance}, ${K.MOTS[c.confiance]}`,

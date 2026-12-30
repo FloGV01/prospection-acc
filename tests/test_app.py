@@ -281,7 +281,7 @@ def test_exporter_ecrit_les_fichiers(sortie, tmp_path, monkeypatch):
     assert reglages["regles"] == CFG["regles"] | {"puissance_min_kw": 36}
     assert json.loads((tmp_path / "app/donnees/baremes.json").read_text())["tranches"] == ["100", "500", "plus"]
     assert json.loads((tmp_path / "app/donnees/carte.json").read_text())["communes"][0]["jusqua"] == 20
-    assert reglages["replie_mwh"] == 10 and reglages["dependance"] == 0.3 and reglages["gain_cercle_min"] == 200 and reglages["baisse"] == 0.3 and reglages["sources"][-1] == "Indices, earthpv"      # leurs licences demandent de les citer
+    assert reglages["replie_mwh"] == 10 and reglages["dependance"] == 0.3 and reglages["gain_cercle_min"] == 200 and reglages["optimum"]["min_voisin"] == 300 and reglages["baisse"] == 0.3 and reglages["sources"][-1] == "Indices, earthpv"      # leurs licences demandent de les citer
     assert sorted(f.name for f in (tmp_path / "app" / "donnees").iterdir()) == [
         "autres.json", "baremes.json", "carte.json", "centrales.json", "detail.json", "fonds.json", "indices.json", "moteur.json", "postes.json", "reglages.json", "terrains.json", "voisins.json"]   # l'ancien courbes.json est parti
     (tmp_path / "infos.json").unlink()

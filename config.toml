@@ -76,6 +76,14 @@ baisse = 0.3                          # alerte quand un voisin consomme au moins
 gain_cercle_min = 200                 # € par an : en dessous, l'écart se perd dans les prix estimés, l'app ne propose pas de déplacer le cercle (27/12/2026)
 replie_mwh = 10                       # voisins sous ce seuil repliés dans la page, mais comptés (Florent, 25/12/2026)
 
+[optimum]
+# Recherche de l'optimum, règles validées par Florent le 30/12/2026 (docs/specs/2026-12-30-optimum.md).
+min_voisin = 300                      # € par an gardés par chaque voisin, gestion payée ; modifiable dans Paramètres
+min_prod = 1000                       # € par an gardés par le producteur, frais payés ; modifiable dans Paramètres
+perte_max = 0.01                      # un groupe plus petit est préféré s'il perd moins que cette part de l'énergie et des euros à se partager
+gain_cle = 1000                       # € par an : en dessous, une clé choisie ne vaut pas son travail
+part_cle = 0.05                       # et au moins cette part de ce que le groupe se partage
+
 [perimetre]
 # Arrêté du 21/11/2019 modifié : distance maximale entre participants, 10 et 20 km sur dérogation.
 diametre_km = 2

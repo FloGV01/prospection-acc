@@ -42,6 +42,28 @@ const Moteur = (Cb => brut => {
     return { total_kwh: total, autoconsommation: centrale.kwh_an ? total / centrale.kwh_an : 0, par: Object.fromEntries(voisins.map(v => [v.cle, v.kwh_an * part.get(v.forme)])) };
   }
 
+  /* Les clés envoyées d'avance à Enedis. Ce qu'un voisin ne consomme pas de sa part retourne au producteur, pas aux autres (convention
+     Enedis-MOP-CF_037E, version 2, annexe 7). part(j, t, besoins) : la part de la production promise au voisin j, de 0 à 1. */
+  function promettre(centrale, voisins, part) {
+    const i = lieu(centrale), { utile } = soleil(i), u = voisins.map(v => chargeUtile(v.forme, i)), r = new Float64Array(voisins.length), d = new Float64Array(voisins.length);
+    for (let t = 0; t < utile.length; t++) { for (let j = 0; j < d.length; j++) d[j] = u[j][t] * voisins[j].kwh_an; const k = part(t, d); for (let j = 0; j < d.length; j++) r[j] += Math.min(d[j], k[j] * utile[t] * centrale.kwh_an); }
+    return { total_kwh: r.reduce((a, x) => a + x, 0), par: Object.fromEntries(voisins.map((v, j) => [v.cle, r[j]])) };
+  }
+  /* La même part toute l'année. parts : { voisin: part }. */
+  const fixe = (centrale, voisins, parts) => { const k = voisins.map(v => parts[v.cle] || 0); return promettre(centrale, voisins, () => k); };
+  /* Une part par quart d'heure, écrite 7 jours avant : le soleil du jour est inconnu, on compte le soleil moyen du mois à cette heure.
+     Les voisins sont dans l'ordre où on veut les servir. force : 1, le premier passe avant tout ; 0, prorata prévu. */
+  function prevue(centrale, voisins, force = 1) {
+    const i = lieu(centrale), { utile, quand } = soleil(i), rang = t => { const k = idx[quand[t]]; return Math.floor(k / 288) * 96 + k % 96; }, moyen = garde("m" + i, () => { const s = new Float64Array(1152), c = new Uint16Array(1152); for (let t = 0; t < utile.length; t++) { s[rang(t)] += utile[t]; c[rang(t)]++; } return s.map((x, r) => c[r] ? x / c[r] : 0); }), k = new Float64Array(voisins.length);
+    return promettre(centrale, voisins, (t, d) => {
+      const p = moyen[rang(t)] * centrale.kwh_an, besoin = d.reduce((a, x) => a + x, 0); let reste = p, promis = 0; if (!besoin) return k.fill(0);
+      for (let j = 0; j < k.length; j++) { const avant = Math.min(d[j], reste); reste -= avant; k[j] = (force * avant + (1 - force) * d[j] * Math.min(1, p / besoin)) / p; promis += k[j]; }
+      /* Plus de soleil que de besoins prévus : la part libre est promise aussi, pour les jours moins beaux. */
+      for (let j = 0; j < k.length; j++) k[j] += Math.max(0, 1 - promis) * d[j] / besoin;
+      return k;
+    });
+  }
+
   /* L'énergie donnée à ce voisin seul, par mois et quart d'heure du jour : 12 fois 96 cases. */
   function quand(centrale, voisin) {
     const { quand: Q, utile } = soleil(lieu(centrale)), u = chargeUtile(voisin.forme, centrale.production), cases = new Float64Array(1152);
@@ -140,6 +162,6 @@ const Moteur = (Cb => brut => {
     return ({ INDUSTRIE: "I", AGRICULTURE: "G" }[secteur] || "T") + ":" + brut.plages[brut.bornes_kva.filter(b => kva > b).length];
   }
 
-  return { partage, quand, mois, jourType, ordre, repartition, repartir, journee, forme, ajouter, poser, annee: brut.annee };
+  return { partage, fixe, prevue, quand, mois, jourType, ordre, repartition, repartir, journee, forme, ajouter, poser, annee: brut.annee };
 })(typeof module !== "undefined" ? require("./courbe.js") : Courbe);
 if (typeof module !== "undefined") module.exports = Moteur;

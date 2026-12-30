@@ -378,3 +378,38 @@ def test_la_simulation_garde_le_cercle_choisi(brut):
     s = monde(brut, OUTIL + "return [await T.simuler.execute({ id: 'C1', prix: { frais_an: v.prix.frais_an[1] } }), await T.voir_centrale.execute({ id: 'C1' })];", affinages={"p": {"choix": {}, "ajoutes": {}, "prix": {}, "cercle": rond}})
     assert "Alpha" in s[1] and "Beta" not in s[1]
     assert re.search(r"Écart[^\n]*\b0 MWh", s[0].replace("\u202f", " ").replace("\xa0", " ")), s[0]
+
+
+# L'optimum
+
+SEUILS = config.charger()["optimum"]
+
+
+def test_claude_cherche_l_optimum_sans_rien_changer(brut):
+    t, note, avant, apres = monde(brut, OUTIL + "const x = JSON.stringify(etat.affinages), r = T.trouver_optimum.execute({ id: refs.centrale(v.centrales[0]) }); return [r, journal[0], x, JSON.stringify(etat.affinages)];",
+                                  seuils=SEUILS, faits={"a": {"paye": 180}, "b": {"paye": 180}})
+    assert "Optimum cherché par l'app" in t and "€/MWh" in t and "300 €" in t and note.startswith("Optimum de Toit p") and avant == apres
+
+
+def test_claude_peut_changer_les_minimums_et_les_erreurs_sont_claires(brut):
+    corps = OUTIL + """const id = refs.centrale(v.centrales[0]), dire = o => { try { return T.trouver_optimum.execute({ id, ...o }); } catch (e) { return "erreur " + e.message; } };
+        return [dire({ gain_voisin: 90000 }), dire({ gain_voisin: -1 }), dire({ complement: "garde" }), dire({ gain_producteur: 900000 })];"""
+    r = monde(brut, corps, seuils=SEUILS, faits={"a": {"paye": 180}, "b": {"paye": 180}})
+    assert "aucun voisin n'y gagnerait" in r[0] and "erreur" in r[1] and "500 kW" in r[2] and "Aucun groupe n'atteint" in r[3]
+
+
+@pytest.mark.parametrize("essai", ["remettre: [b]", "factures: [{ voisin: b, prix: 200 }]", "consommations: [{ voisin: b, mwh: 900 }]"])
+def test_un_voisin_hors_de_l_optimum_renvoie_a_la_recherche(brut, essai):
+    corps = OUTIL + "const id = refs.centrale(v.centrales[0]), b = refs.voisin(v.par.b); try { T.simuler.execute({ id, " + essai + " }); return 'rien'; } catch (e) { return e.message; }"
+    r = monde(brut, corps, seuils=SEUILS, faits={"a": {"paye": 180}, "b": {"paye": 180}}, affinages={"p": {"optimum": {"voisins": {"a": 120}}}})
+    assert "trouver_optimum" in r and "pas compté" in r
+
+
+def test_l_optimum_se_compare_sous_la_meme_hypothese(brut):
+    """Complément supposé gardé : aujourd'hui et l'optimum le comptent tous les deux, et Claude le sait."""
+    c = centrale("p", 1, kw=1500, kwh_an=1_000_000, voisins=[["a", 300]], plancher={"prix": [60, 60, 60], "prix_garde": [40, 40, 40], "origine": "barème", "source": "CR", "complement": True})
+    corps = OUTIL + "const f = c => A.calculer(M, v.centrales[0], v.par, v.faits, { prix: { complement: c } }, v.prix, false).euros.prod[1]; const r = T.trouver_optimum.execute({ id: 'C1', complement: 'garde' }); return [r, f(1), f(0)];"
+    t, garde, perdu = monde(brut, corps, centrales=[c], seuils=SEUILS, faits={"a": {"paye": 130, "kwh_an": 900_000}})
+    from math import isclose
+    assert "supposent que le producteur garde son complément" in t and not isclose(garde, perdu, abs_tol=100)
+    vu = int("".join(x for x in t.split("Producteur : ")[1].split(" €")[0] if x.isdigit())); assert abs(vu - abs(garde)) <= 60
