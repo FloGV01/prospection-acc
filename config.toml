@@ -427,6 +427,7 @@ communes = "https://geo.api.gouv.fr/communes?fields=code,nom,centre,codeEpci,cod
 contours = "https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2026/geojson/departements-1000m.geojson"
 rayon_km = 3                          # communes dont le centre est à moins de 3 km : réglé le 30/12/2026 sur les zones étudiées. Plaine de l'Ain : 20 des 20 premières
                                       # communes à 0, 3, 5 et 8 km, meilleur ordre à 3 km (0,98). Côtière : 8 des 10 premières à toutes les distances
+anciennes = { "01091" = "01033", "12279" = "12223", "16355" = "16097", "24431" = "24259", "25620" = "25390", "29149" = "29076", "33267" = "33380", "38274" = "38479", "38293" = "38560", "48142" = "48009", "49252" = "49218", "50602" = "50129", "56142" = "56144", "67560" = "67153", "69152" = "69149", "85166" = "85194", "85224" = "85146", "86021" = "86123", "86043" = "86082", "86101" = "86225", "86283" = "86108" }   # communes fusionnées, encore à leur ancien code au registre : geo.api.gouv.fr, 30/12/2026 (12279, 38293, 85166 et 86021 : arrêtés de fusion)
 kwh_par_kw = 1100                     # seulement si aucune centrale ne permet de l'estimer
 kwh_par_kw_max = 2500                 # au-dessus, l'énergie au registre est impossible (92 centrales le 30/12/2026) : remplacée par l'estimation
 minimum = 90000                       # moins de centrales que cela : registre coupé, rien n'est remplacé

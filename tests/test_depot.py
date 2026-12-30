@@ -46,7 +46,7 @@ def test_une_correction_se_retrouve_sur_un_autre_appareil():
               await pause(); return [tel.lu(), mac.d.etat(A.ligne.fait("ab12", "kwh_an")), b.chemins];""")
     assert r[0] == {"faits": {"ab12": {"kwh_an": 5000}}, "affinages": {"17W1": {
         "choix": {"ab12": {"etat": "refus", "qui": "Rue X"}}, "ajoutes": {"x9": {"nom": "Boulanger", "kwh_an": 10, "naf2": "10"}},
-        "prix": {"frais_an": 900}}}, "implantations": {"17W1": {"position": {"lat": 45.9, "lon": 5.3}}}, "nouvelles": {}, "suivis": {}, "bp": {}, "projets": {}, "questions": {}}
+        "prix": {"frais_an": 900}}}, "implantations": {"17W1": {"position": {"lat": 45.9, "lon": 5.3}}}, "nouvelles": {}, "suivis": {}, "bp": {}, "projets": {}, "questions": {}, "demandes": {}}
     assert r[1] == "ok" and len(r[2]) == 5 and all(p.replace("affinages/", "").replace("_", "").isalnum() for p in r[2])
 
 
@@ -67,7 +67,7 @@ def test_effacer_une_correction_ne_la_fait_pas_revenir():
     r = js("""const id = A.ligne.fait("a", "nom"), b = base(), mac = appareil(), tel = appareil(); mac.d.brancher(b.db); tel.d.brancher(b.db); await pause();
               mac.d.ecrire({ [id]: { valeur: "X" } }); await pause(); mac.d.ecrire({ [id]: { valeur: null } }); await pause();
               return [mac.lu(), tel.lu(), b.docs[id].valeur];""")
-    assert r == [{"faits": {}, "affinages": {}, "implantations": {}, "nouvelles": {}, "suivis": {}, "bp": {}, "projets": {}, "questions": {}}] * 2 + [None]
+    assert r == [{"faits": {}, "affinages": {}, "implantations": {}, "nouvelles": {}, "suivis": {}, "bp": {}, "projets": {}, "questions": {}, "demandes": {}}] * 2 + [None]
 
 
 def test_hors_ligne_la_page_rouvre_avec_les_corrections():
@@ -87,7 +87,7 @@ def test_une_panne_garde_la_correction_puis_l_envoie():
                                         ("p_c_inconnu", '{"valeur": 1}'), ("f_a_nom", "3"), ("g_c_autre", '{"valeur": 1}')])
 def test_document_invalide_ignore(ident, doc):
     r = js(f"""const b = base({{ {json.dumps(ident)}: {doc}, [A.ligne.fait("b", "nom")]: {{ valeur: "Bon" }} }}), mac = appareil(); mac.d.brancher(b.db); await pause(); return mac.lu();""")
-    assert r == {"faits": {"b": {"nom": "Bon"}}, "affinages": {}, "implantations": {}, "nouvelles": {}, "suivis": {}, "bp": {}, "projets": {}, "questions": {}}
+    assert r == {"faits": {"b": {"nom": "Bon"}}, "affinages": {}, "implantations": {}, "nouvelles": {}, "suivis": {}, "bp": {}, "projets": {}, "questions": {}, "demandes": {}}
 
 
 def test_visiteur_sans_droit_d_ecrire_garde_sur_son_appareil():

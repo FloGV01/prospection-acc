@@ -29,14 +29,14 @@ _CHAMPS = ("codeeicresourceobject,nominstallation,codeinseecommune,commune,codee
 
 _SOCIETE = set("sas sasu sarl eurl selarl sa sci scea earl gaec gfa snc scic sem seml spl cuma gie sccv sica scop scp cooperative "
                "commune mairie ville syndicat communaute agglomeration departement region sdis metropole".split())
-_DEDIE = set("ecole college lycee gymnase stade hopital ehpad piscine mediatheque creche universite".split())      # portent souvent le nom d'une personne célèbre
+_DEDIE = set("ecole college lycee gymnase stade ehpad piscine mediatheque creche universite".split())      # portent souvent le nom d'une personne célèbre
 _LIEU = _DEDIE | set("crematorium dechetterie municipal municipaux municipale technique tennis boulodrome aeroport gare parking parkings ombriere ombrieres step "
                      "carrefour intermarche lidl ikea decathlon auchan".split())
 _PROJET = set("centrale parc ferme solaire solaires photovoltaique photovoltaiques pv ombriere ombrieres".split())
 _METIER = set("""energie energies energy enr solar invest investissement investissements developpement services service system systems systeme industrie industries
 industriel groupe holding logistique logistic transports transport distribution negoce constructions construction menuiserie menuiseries charpente
 charpentes couverture etancheite ventilation paysage paysages emballage emballages granulats carriere carrieres plastiques plastique metallerie mecanique usinage tubes
-chimie chemical materiaux automobiles auto garage hotel camping restaurant supermarche hypermarche magasin entrepot entrepots imprimerie scierie laiterie
+chimie chemical materiaux automobiles garage hotel camping restaurant supermarche hypermarche magasin entrepot entrepots imprimerie scierie laiterie
 fromagerie boulangerie abattoir cave vignobles chateau pepinieres horticulture serres clinique residence lotissement scolaire
 association club eglise caserne pompiers cinema theatre salle immobilier immobiliere promotion amenagement habitat""".split())
 _PRENOMS = set("""adam adrien agnes alain albert alexandra alexandre alexis alfred alice aline amandine amelie anais andre andree anne annick annie anthony antoine
@@ -67,9 +67,9 @@ def nom_public(nom: str, kw: float, commune: str = "") -> str | None:
     nom, mots = nom.strip(), _mots(nom)
     if _CIVILITE & set(mots) or re.search(r"(?:\d[ .]?){9}", nom):      # un long numéro : compteur ou SIREN
         return None
-    prenom = any(m in _PRENOMS and (i == 0 or mots[i - 1] not in ("saint", "sainte", "st", "ste")) for i, m in enumerate(mots))
-    if prenom and not (_DEDIE & set(mots) and not _PROJET & set(mots)):      # « École Jules Ferry » se montre
-        return None
+    for i, m in enumerate(mots):
+        if m in _PRENOMS and not (i and mots[i - 1] in ("saint", "sainte", "st", "ste")) and not (_DEDIE & set(mots[:i]) and not _PROJET & set(mots)):
+            return None      # sauf « École Jules Ferry » : le lieu vient avant le prénom
     if (_LIEU | _SOCIETE | _METIER) & set(mots) or kw > 500 and _PROJET & set(mots):
         return nom
     reste = {m for m in mots if len(m) > 3} - _PROJET
@@ -126,22 +126,24 @@ def _ville(insee: str) -> str:
 
 # Calcul
 
-def autour(insee: str, conso: dict[str, float], voisines: dict[str, list[str]]) -> float | None:
-    connues = [conso[i] for i in [insee, *voisines.get(insee, [])] if i in conso]
-    return sum(connues) if connues else None
+def autour(insee: str, conso: dict[str, float], voisines: dict[str, list[str]]) -> tuple[float | None, bool]:
+    """Ce qui est publié autour, et s'il manque une commune : le total est alors un minimum."""
+    ici = [insee, *voisines.get(insee, [])]
+    connues = [conso[i] for i in ici if i in conso]
+    return sum(connues) if connues else None, len(connues) < len(ici)
 
 
 def potentiel(mwh_an: float, insee: str, conso: dict[str, float], voisines: dict[str, list[str]]) -> float | None:
-    """Ce que les entreprises autour pourraient absorber, au mieux. Sans consommation publiée : None."""
-    ici = autour(insee, conso, voisines)
-    return None if ici is None else min(mwh_an, ici)
+    """Ce que les entreprises autour pourraient absorber, au mieux. None si la commune n'est pas publiée et que ses voisines ne suffisent pas."""
+    total, _ = autour(insee, conso, voisines)
+    return None if total is None or insee not in conso and total < mwh_an else min(mwh_an, total)
 
 
-def etat(gestionnaire: str, conso: float | None) -> str:
+def etat(gestionnaire: str, potentiel_mwh: float | None) -> str:
     """« hors_enedis » : non étudiée, pas inéligible. Seul le réseau de transport (RTE) l'est."""
     if gestionnaire != "Enedis":
         return "rte" if gestionnaire == "RTE" else "hors_enedis"
-    return "inconnu" if conso is None else "ok"
+    return "inconnu" if potentiel_mwh is None else "ok"
 
 
 def _voisines(points: dict[str, tuple[float, float]], rayon_km: float) -> dict[str, list[str]]:
@@ -180,7 +182,7 @@ def _entier(x: float | None) -> float | None:
     return None if x is None else round(x) if x >= 10 else round(x, 1)
 
 
-ORDRE = {"ok": 0, "inconnu": 1, "hors_enedis": 2, "rte": 3}
+ORDRE = {"ok": 0, "sans_injection": 1, "inconnu": 2, "hors_enedis": 3, "rte": 4}
 
 
 def exporter(cfg: dict) -> None:
@@ -193,19 +195,17 @@ def exporter(cfg: dict) -> None:
     X, Y = _VERS_L93.transform([communes[i]["centre"]["coordinates"][0] for i in codes], [communes[i]["centre"]["coordinates"][1] for i in codes])
     points = {i: (x, y) for i, x, y in zip(codes, X, Y) if math.isfinite(x)}
     voisines, rendement = _voisines(points, f["rayon_km"]), _rendements(lignes, registre, cfg)
-    par_nom = {(c["codeDepartement"], " ".join(_mots(c["nom"]))): i for i, c in communes.items()}
 
     contenus = {d: {"communes": {}, "epcis": {}, "lignes": []} for d in DEPARTEMENTS}
     for l in lignes:
         d, insee, kw = contenus[l["codedepartement"]], l["codeinseecommune"], float(l["puismaxinstallee"])
-        ici = _ville(insee)
-        if ici not in communes:      # une commune qui a changé de code : retrouvée par son nom
-            ici = par_nom.get((l["codedepartement"], " ".join(_mots(l["commune"]))), ici)
+        ici = f["anciennes"].get(insee) or _ville(insee)
+        nom_commune = re.sub(r" \(commune .*\)$", "", l["commune"])
         if insee not in d["communes"]:
             epci, point = communes.get(ici, {}).get("codeEpci") or l["codeepci"] or None, points.get(ici)
-            consomme = autour(ici, conso, voisines)
-            d["communes"][insee] = [l["commune"] or communes.get(ici, {}).get("nom") or "Commune inconnue", epci,
-                                    *((round(point[0] / 1000, 1), round((7200000 - point[1]) / 1000, 1)) if point else (None, None)), _entier(consomme)]
+            consomme, partiel = autour(ici, conso, voisines)
+            d["communes"][insee] = [nom_commune or communes.get(ici, {}).get("nom") or "Commune inconnue", epci,
+                                    *((round(point[0] / 1000, 1), round((7200000 - point[1]) / 1000, 1)) if point else (None, None)), _entier(consomme), partiel]
             if epci:
                 d["epcis"][epci] = epcis.get(epci) or "Intercommunalité"
         jour, kwh = l["datemiseenservice_date"], l["energieannuelleglissanteinjectee"]
@@ -213,16 +213,19 @@ def exporter(cfg: dict) -> None:
                      date_service=date.fromisoformat(jour) if jour else None,
                      kwh_injecte=float(kwh) if kwh and float(kwh) <= kw * f["kwh_par_kw_max"] else None)
         kwh_an, origine = production_annuelle(c, rendement[l["codedepartement"]], registre)
-        e = etat(l["gestionnaire"], autour(ici, conso, voisines))
-        d["lignes"].append([c.id, nom_public(l["nominstallation"], kw, l["commune"]), insee, _entier(kw), int(jour[:4]) if jour else None, _entier(kwh_an / 1000), origine,
-                            _entier(potentiel(kwh_an / 1000, ici, conso, voisines)) if e == "ok" else None, e])
+        p = potentiel(kwh_an / 1000, ici, conso, voisines)
+        e = etat(l["gestionnaire"], p)
+        if l["gestionnaire"] == "Enedis" and not float(kwh or 0) and jour and (registre - date.fromisoformat(jour)).days > 365:
+            e = "sans_injection"      # peut-être tout consommé sur place : aucun potentiel affiché
+        d["lignes"].append([c.id, nom_public(l["nominstallation"], kw, nom_commune), insee, _entier(kw), int(jour[:4]) if jour else None, _entier(kwh_an / 1000), origine,
+                            _entier(p) if e == "ok" else None, e])
 
     contours = {x["properties"]["code"]: x for x in lire("departements.geojson")["features"]}
     contenus = {k: v for k, v in contenus.items() if k in contours and (v["lignes"] or f["minimum"] > 1)}
     for v in contenus.values():
         v["lignes"].sort(key=lambda x: (ORDRE[x[8]], -(x[7] or 0), -x[3], x[0]))
-    index = {"registre": registre.isoformat(), "annee": cfg["zone"]["annee"], "rayon_km": f["rayon_km"], "plafond_kw": cfg["regles"]["puissance_max_kw"], "departements": [
-        {"code": k, "nom": contours[k]["properties"]["nom"], "centrales": len(v["lignes"]), "etudiables": sum(x[8] in ("ok", "inconnu") for x in v["lignes"]),
+    index = {"registre": registre.isoformat(), "annee": cfg["zone"]["annee"], "rayon_km": f["rayon_km"], "plafond_kw": cfg["regles"]["puissance_max_kw"], "surplus_kwh_par_kw": cfg["regles"]["surplus_kwh_par_kw"], "departements": [
+        {"code": k, "nom": contours[k]["properties"]["nom"], "centrales": len(v["lignes"]), "etudiables": sum(x[8] in ("ok", "sans_injection", "inconnu") for x in v["lignes"]),
          "d": _trace(contours[k]["geometry"])} for k, v in contenus.items()]}
     app.ecrire(_dossier(cfg, "app"), {"index": index} | contenus)
     print(f"France : {sum(len(v['lignes']) for v in contenus.values())} centrales, {len(contenus)} départements")
