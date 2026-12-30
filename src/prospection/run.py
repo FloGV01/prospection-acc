@@ -243,8 +243,7 @@ def _sources(cfg: dict) -> dict:
 
 
 def telecharger(cfg: dict) -> None:
-    if not courbes._fichier_formes(cfg).exists():      # une fois par région et par année
-        courbes.construire(cfg)
+    courbes.construire(cfg)
     s = _sources(cfg)
     print(f"{len(s['centrales'])} centrales, {len(s['consos'][0])} consommations, {len(s['etabs'])} établissements")
 

@@ -43,7 +43,15 @@ def test_societe_solaire_de_la_commune():
 def test_un_particulier_n_est_jamais_montre_sans_lien_avec_le_nom():
     p = etab("PIERRE DURAND", "35.11Z", personne=True)
     assert textes(centrale(None), solaires=[p]) == [] and textes(centrale("TOTEM"), solaires=[p]) == []
-    assert len(textes(centrale("DURAND 01"), solaires=[p])) == 1, "la centrale porte son nom"
+    assert textes(centrale("DURAND 01"), solaires=[p]) == [("SIRENE, entreprise individuelle, nom non montré : 12 Rue du Port", True)], "l'adresse aide à placer, le nom ne sort pas"
+
+
+def test_le_nom_d_un_particulier_ne_sort_jamais():
+    p = etab("PIERRE DURAND", enseigne="FERME DURAND", adresse="LES COURTANES 01150 BLYES", personne=True)
+    for nom in ("DURAND 01", "LES COURTANES"):
+        [(t, _)] = textes(centrale(nom), [p])
+        assert "DURAND" not in t.upper() and "Les Courtanes" in t
+    assert textes(centrale("DURAND"), [etab("PIERRE DURAND", adresse="", personne=True)]) == [("SIRENE, entreprise individuelle, nom non montré", True)]
 
 
 def test_forme_juridique_lue():

@@ -1,7 +1,7 @@
 """Où une centrale peut être, d'après son nom : entreprises (SIRENE) et lieux nommés (IGN).
 
 Une centrale solaire est souvent une société déclarée à l'adresse des panneaux (activité 35.11Z). Ce sont des pistes :
-une adresse peut être celle du siège. Un particulier n'est montré que si la centrale porte son nom."""
+une adresse peut être celle du siège. Le nom d'un particulier ne sort jamais : seule son adresse aide, si la centrale porte son nom."""
 import math
 import re
 from datetime import date
@@ -68,7 +68,9 @@ def pistes(centrale: Centrale, noms: list[Etablissement], solaires_ici: list[Eta
             continue
         lie = bool(voulu & set(normaliser(f"{e.nom} {e.enseigne or ''} {_voie(e.adresse)}").split()))
         solaire = e.naf == SOLAIRE
-        if lie:
+        if lie and e.personne:
+            trouvees.append((1, e.lat, e.lon, " : ".join(t for t in ("SIRENE, entreprise individuelle, nom non montré", _voie(e.adresse)) if t), True))
+        elif lie:
             trouvees.append((0 if solaire else 1, e.lat, e.lon, "SIRENE, même nom : " + _presenter(e), True))
         elif solaire and not e.personne and not any(m in normaliser(f"{e.nom} {e.enseigne or ''}") for m in _AUTRES_ENERGIES):
             ans = _ecart_ans(centrale, e)

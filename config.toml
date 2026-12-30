@@ -275,7 +275,7 @@ date = "2026-11-17"
 edition = "2026"
 
 [sources.icpe]                       # sites classés, BRGM et ministère de l'Écologie, licence ouverte ; lu le 27/12/2026
-url = "https://mapsref.brgm.fr/wxs/georisques/georisques_dl?service=wfs&version=2.0.0&request=GetFeature&typenames=ms:InstallationsClassees&count=1000&startindex={debut}&srsname=EPSG:4326&bbox={cadre},urn:ogc:def:crs:EPSG::4326&outputFormat=geojson"
+url = "https://mapsref.brgm.fr/wxs/georisques/georisques_dl?service=wfs&version=2.0.0&request=GetFeature&typenames=ms:InstallationsClassees&count=20000&srsname=EPSG:4326&bbox={cadre},urn:ogc:def:crs:EPSG::4326&outputFormat=geojson"
 
 [sources.photo]
 url = "https://data.geopf.fr/wms-r/wms"

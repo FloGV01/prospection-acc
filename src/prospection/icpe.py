@@ -6,7 +6,7 @@ from .localisation import cadre
 from .entreprises import _TYPES, _VOIES, _mots, decouper_adresse
 
 
-PAGE = 1000
+MAXIMUM = 20000      # le « count » de la demande : une réponse aussi longue est sans doute coupée
 MARGE_DEGRES = 0.15      # d'un centre de commune à son bord, largement
 
 
@@ -41,9 +41,8 @@ def diffusibles(l: list[dict], connus: set[str], entites) -> list[dict]:
 def lire(communes: dict[str, dict], cfg: dict) -> list[dict]:
     """communes : insee -> lat, lon, telles que localisation.communes_zone les donne."""
     ouest, sud, est, nord = cadre([(c["lon"], c["lat"]) for c in communes.values()], MARGE_DEGRES)
-    objets, page = [], None
-    while page is None or len(page) == PAGE:
-        url = cfg["sources"]["icpe"]["url"].format(cadre=f"{sud},{ouest},{nord},{est}", debut=len(objets))
-        page = http.get_json(url, config.RACINE / cfg["chemins"]["brut"] / "icpe")["features"]
-        objets += page
+    url = cfg["sources"]["icpe"]["url"].format(cadre=f"{sud},{ouest},{nord},{est}")
+    objets = http.get_json(url, config.RACINE / cfg["chemins"]["brut"] / "icpe")["features"]
+    if len(objets) >= MAXIMUM:
+        raise http.SourceIndisponible("Liste des sites classés coupée : la zone est trop grande pour une seule demande.")
     return sites(objets, set(communes))

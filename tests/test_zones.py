@@ -43,17 +43,20 @@ def test_le_cadre_vient_des_communes():
     assert localisation.cadre([(4.9049, 45.8)], 0) == (4.9, 45.8, 4.91, 45.8)      # arrondi vers l'extérieur
 
 
-def test_les_sites_classes_sont_lus_en_plusieurs_pages(monkeypatch):
+def test_les_sites_classes_se_lisent_en_une_seule_demande(monkeypatch):
+    """Le serveur ne range pas ses pages : d'une page à l'autre, des sites revenaient et d'autres manquaient."""
     vues = []
-
-    def lire(url, cache):
-        vues.append(url)
-        return {"features": [{"n": len(vues)}] * (icpe.PAGE if len(vues) == 1 else 3)}
-    monkeypatch.setattr(icpe.http, "get_json", lire)
+    monkeypatch.setattr(icpe.http, "get_json", lambda url, cache: vues.append(url) or {"features": [{"n": 1}] * 1200})
     monkeypatch.setattr(icpe, "sites", lambda objets, insees: objets)
     trouves = icpe.lire({"01249": {"lat": 45.85, "lon": 5.05}}, config.charger())
-    assert len(trouves) == icpe.PAGE + 3 and "startindex=0" in vues[0] and f"startindex={icpe.PAGE}" in vues[1]
+    assert len(trouves) == 1200 and len(vues) == 1 and "startindex" not in vues[0] and f"count={icpe.MAXIMUM}" in vues[0]
     assert "bbox=45.7,4.9,46.0,5.2" in vues[0]
+
+
+def test_une_liste_de_sites_classes_coupee_arrete_le_calcul(monkeypatch):
+    monkeypatch.setattr(icpe.http, "get_json", lambda url, cache: {"features": [{}] * icpe.MAXIMUM})
+    with pytest.raises(icpe.http.SourceIndisponible, match="sites classés"):
+        icpe.lire({"01249": {"lat": 45.85, "lon": 5.05}}, config.charger())
 
 
 def test_un_departement_sans_document_cadre_n_a_pas_ce_terrain(monkeypatch):
