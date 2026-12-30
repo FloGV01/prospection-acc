@@ -6,7 +6,17 @@ Voir `CLAUDE.md` et `docs/specs/`.
 ```bash
 uv run python -m prospection.run --zone 240100883 telecharger preparer calculer exporter app
 ```
-Les résultats sont dans `donnees/sortie/` (`classement.csv`, `rapport.md`), la version d'avant dans `donnees/sortie.precedent/`.
+`--zone` : le code de l'intercommunalité (Plaine de l'Ain 240100883, Côtière à Montluel 240100610). Sans lui, la première de `config.toml`.
+Les résultats sont dans `donnees/sortie/<zone>/` (`classement.csv`, `rapport.md`), la version d'avant dans `donnees/sortie/<zone>.precedent/`.
+
+## Ajouter une zone
+1. Dans `config.toml`, ajouter un bloc `[[zones]]` : code, nom, département, lignes de repère de la carte.
+2. Lancer la commande ci-dessus avec son code. Compter 50 Mo de téléchargements au plus et une dizaine de minutes.
+3. Contrôler `rapport.md` : nombre de centrales, consommations gardées et écartées **dans la zone elle-même** (le total compte aussi les communes voisines).
+
+Dans `noms.csv`, `noms-probables.csv` et `operations.csv`, la colonne `zone` dit où le site doit être. S'il n'y est plus, le calcul de cette zone s'arrête.
+
+## Corriger
 
 - Retirer une opération qui existe déjà (centrales et participants) : ajouter ses lignes à `donnees/operations.csv`, avec la source, puis relancer `preparer calculer exporter app`.
 - Donner son nom à un voisin mesuré, une fois confirmé par Florent : ajouter une ligne à `donnees/noms.csv`, avec la preuve, puis relancer `preparer calculer exporter app`.
@@ -21,7 +31,7 @@ Les résultats sont dans `donnees/sortie/` (`classement.csv`, `rapport.md`), la 
 `app/` : page web. `index.html` l'écran, `app.js` les gestes, et trois fichiers testés : `calculs.js` les règles, `prix.js` les 5 règles de prix,
 `garde.js` le tri enregistré, `analyse.js` ce que Claude lit et le contrôle de ses chiffres,
 `contacts.js` les contacts des retenues et le premier message.
-L'étape `app` écrit ses données dans `app/donnees/`, jamais versionnées. Elle doit être servie, pas ouverte en double-cliquant :
+L'étape `app` écrit ses données dans `app/donnees/zones/<zone>/` et la liste des zones dans `app/donnees/zones.json`, jamais versionnées. Elle doit être servie, pas ouverte en double-cliquant :
 ```bash
 python3 -m http.server 5391 --bind 127.0.0.1 --directory app
 ```

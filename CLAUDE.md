@@ -1,7 +1,7 @@
 # Prospection ACC
 
 Outil interne Green01 : trouver les centrales solaires autour desquelles une opération d'autoconsommation
-collective a du sens, dans la Plaine de l'Ain d'abord.
+collective a du sens. Une zone étudiée = une intercommunalité (`[[zones]]` de `config.toml`).
 
 - Spec : `docs/specs/2026-12-23-prospection-acc-design.md`
 - Plan : `docs/plans/`
@@ -23,8 +23,9 @@ collective a du sens, dans la Plaine de l'Ain d'abord.
 - App : tout calcul et toute règle dans `app/calculs.js`, `app/moteur.js` (partage), `app/prix.js` (les 5 règles de prix, `docs/prix-2026-12.md`), `app/onglets.js` (les quatre onglets de la fiche : Analyse, Prospect, BP, Paramètres ; lire dans BP, écrire dans Paramètres), `app/bp.js` (business plan, `docs/bp-2026-12.md`), `app/finance.js` (plan complet de la centrale, `docs/bp-complet-2026-12.md`), `app/plan-complet.js` (son écran), `app/optimum.js` (voisins, prix et clé) et `app/optimum-vue.js` (son écran), `app/excel.js` et `app/bp-excel.js` (son Excel, avec formules), `app/profil.js` (journée, mois et week-end d'un voisin, dessinés), `app/contrat.js` (contrat probable d'un voisin, `docs/contrats-2026-12.md`), `app/affinage.js` (corrections), `app/liste.js` (CSV), `app/autres.js` (immeubles et bornes) et `app/document.js` (fiche PDF, écrite par `app/pdf.js`), `app/bp-pdf.js` (business plan en PDF pour le producteur : aucun voisin nommé, et sous trois voisins rien qui trahisse leur prix), testés contre Python. Claude ne calcule jamais : `app/analyse.js` retire ses chiffres absents de la fiche.
 - Contacts : dans la base de la page (collection `contacts`, un document par centrale), jamais dans git. Chaque contact a une source en https et une date, sinon il n'est pas montré. Un propriétaire sans preuve reste « probable ». Rien n'est envoyé par l'app.
 - Facture lue par Claude (`app/lecture.js`) : seulement avec l'accord écrit du voisin pour cette lecture, daté. Le fichier n'est jamais gardé, Claude recopie sans calculer, l'app vérifie quantité × prix = montant, Florent valide. Une courbe ne part jamais chez Claude.
-- Noms : proposés avec leur preuve, jamais confirmés seuls. `src/prospection/icpe.py` (sites classés, BRGM) et `src/prospection/proprietaires.py` (cadastre des personnes morales, DGFiP) ne gardent que la zone, ni SIREN ni personne physique ne sort dans la page. L'exploitant d'une centrale lu au cadastre reste « probable » et suit la position de la centrale.
+- Noms : proposés avec leur preuve, jamais confirmés seuls. `src/prospection/icpe.py` (sites classés, BRGM) et `src/prospection/proprietaires.py` (cadastre des personnes morales, DGFiP) ne gardent que la zone, ni SIREN ni personne physique ne sort dans la page. Dans les pistes de position, une entreprise individuelle se montre sans son nom (`declarees.py`). L'exploitant d'une centrale lu au cadastre reste « probable » et suit la position de la centrale.
 - Séance de noms (`app/seance.js`) : réponses `f_<voisin>_nom`, `q_<voisin>_ecartes` et `q_<voisin>_passe`. Un nom écarté disparaît partout, tout s'annule.
+- Zones (`app/zones.js`, `docs/specs/2026-12-30-france.md`) : une seule chargée à la fois, changée sans recharger la page. Tout état propre à une zone se vide dans `installer` (`app/app.js`). Une saisie sans zone appartient à la Plaine de l'Ain. Une centrale ou un voisin absent d'ici n'est « disparu » que si aucune autre zone ne le connaît.
 - L'écran suit la charte de Zénith (`centrales-green01/docs/charte-ui.md`).
 - Commits locaux en français. Jamais de `git push` sans demande de Florent.
 
