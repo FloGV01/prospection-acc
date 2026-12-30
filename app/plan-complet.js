@@ -57,14 +57,22 @@ ${cap("Pas compté : la TVA, la taxe foncière, le démontage, la valeur de la c
   }
 
   const excel = v => v.excel ? `<div class="gestes"><button class="pilule pleine" data-fiche="bpcExcel" data-f="bpc-excel">Enregistrer en Excel</button></div>${cap(`Neuf feuilles, avec les formules : change une case bleue, tout se recalcule.${v.exemple || !v.d.voisins.length ? "" : " Les voisins y sont nommés : à garder pour toi."}`)}<p class="cap" id="bpc-enregistre" role="status"></p>` : "";
-  const gestes = v => P.reglages(v, { f: "bpc", depart: "bpcDepart", titre: "Réglages du plan complet" }), bouton = t => `<div class="gestes"><button class="pilule" data-fiche="bpcExemple" data-f="bpc-exemple">${t}</button></div>`;
-  const MANQUE = { vente: ["Il manque son prix de vente actuel.", "Écris-le plus haut, dans « Ce que tu sais ». Aucune estimation fiable n'existe pour cette centrale."], date: ["Il manque sa date de mise en service.", "Écris-la dans l'onglet Centrale. Si elle n'est pas construite, choisis « Neuve »."], pret_ans: ["Il manque les années de prêt restantes.", "Écris-les dans « Prêt en cours », juste en dessous. Sans elles, le résultat serait faux."] };
+  const bouton = t => `<div class="gestes"><button class="pilule" data-fiche="bpcExemple" data-f="bpc-exemple">${t}</button></div>`;
+  /* Ce qui empêche le calcul : la phrase, l'explication, et le chemin vers le champ. */
+  const MANQUE = { vente: ["Il manque son prix de vente actuel.", "Aucune estimation fiable n'existe pour cette centrale.", ["parametres", "Écrire son prix", "p-vente"]], date: ["Il manque sa date de mise en service.", "Si elle n'est pas construite, choisis « Neuve » dans Paramètres.", ["centrale", "Écrire sa date", "g-date"]], pret_ans: ["Il manque les années de prêt restantes.", "Sans elles, le résultat serait faux.", ["parametres", "Écrire la durée", "bp-pret_ans", "Prêt en cours"]] };
+  const manque = (v, classe) => { const [t, note, [ou, quoi, champ, groupe]] = MANQUE[v.manque[0]]; return `<p>${t}</p>${cap(note)}<div class="gestes">${P.versOnglet(ou, quoi, champ, groupe, classe)}</div>`; };
   function html(v) {
-    if (!v.etude) return `<h3>Plan complet</h3>${choix(v.etat)}<p>${MANQUE[v.manque[0]][0]}</p>${cap(MANQUE[v.manque[0]][1])}${v.d ? gestes(v) : bouton("Voir un exemple")}`;
+    if (!v.etude) return `<h3>Plan complet</h3>${manque(v, "pilule pleine")}${v.d ? "" : bouton("Voir un exemple")}`;
     const o = v.ouverts.includes("complet"), r = v.etude.central;
-    return `<h3>Plan complet</h3>${v.exemple ? `<p class="cap"><b>Exemple, chiffres inventés.</b></p>${bouton("Fermer l'exemple")}` : cap("Toute la centrale, avec et sans l'opération. Pour décider, pas un dossier de banque.")}${choix(v.d)}${phrase(v)}${avis(v)}${chiffres(v)}
-<h4>Ce qui reste au propriétaire, cumulé</h4>${courbe(r.sans, r.avec)}${v.exemple ? "" : demander(v)}${excel(v)}<button class="deplier" id="bpc-tout" data-fiche="bpOuvrir" data-v="complet" data-f="bpc-tout" aria-expanded="${o}">${o ? "Replier" : "Tout voir : cas, risques, prêt, années"}</button>${o ? detail(v) : ""}${gestes(v)}`;
+    return `<h3>Plan complet</h3>${v.exemple ? `<p class="cap"><b>Exemple, chiffres inventés.</b></p>${bouton("Fermer l'exemple")}` : cap("Toute la centrale, avec et sans l'opération. Pour décider, pas un dossier de banque.")}${phrase(v)}${avis(v)}${chiffres(v)}
+<h4>Ce qui reste au propriétaire, cumulé</h4>${courbe(r.sans, r.avec)}${v.exemple ? "" : demander(v)}<div class="gestes">${P.versOnglet("parametres", "Changer les paramètres", "", "", "pilule")}</div>${excel(v)}<button class="deplier" id="bpc-tout" data-fiche="bpOuvrir" data-v="complet" data-f="bpc-tout" aria-expanded="${o}">${o ? "Replier" : "Tout voir : cas, risques, prêt, années"}</button>${o ? detail(v) : ""}`;
   }
-  return { html, courbe };
+  /* En haut de Paramètres : les chiffres qui bougent quand on change une valeur, sans quitter l'onglet. */
+  function cles(v) {
+    if (!v.etude) return manque(v, "lien"); const r = v.etude.central, fait = (t, d) => `<div><dt>${t}</dt><dd class="nb">${d}</dd></div>`;
+    return `${v.exemple ? cap("<b>Exemple, chiffres inventés.</b>") : ""}<dl class="cles">${fait(v.d.neuve ? "Valeur créée" : "Valeur d'aujourd'hui", euro(r.avec.van))}${fait("Ajouté par l'opération", euro(r.gain_van))}${fait("Prix minimum", prix(r.prix_min))}</dl>`;
+  }
+  const centrale = v => choix(v.etat);
+  return { html, cles, centrale, courbe };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./plan.js"), require("./schemas.js")] : [Calculs, Plan, Schemas]));
 if (typeof module !== "undefined") module.exports = PlanComplet;

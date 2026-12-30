@@ -395,23 +395,34 @@ function completer() {
 }
 /* Le calcul le plus long de la fiche : seulement quand son onglet est ouvert. */
 const direComplet = () => { const z = $("#bpc"); if (!z || !e || !app.finances || onglet !== "prix") return; remplacer(z, PlanComplet.html(completer())); z.hidden = false; };
+/* Les saisies : les réglages de cette centrale d'abord, puis ceux du marché et du réseau. */
+function direParametres() {
+  if (!$("#r-cles") || !e || onglet !== "parametres") return;
+  const v = app.finances && completer(), poser = (id, h) => { const z = $("#r-" + id); remplacer(z, h || ""); z.hidden = !h; };
+  poser("cles", v && PlanComplet.cles(v)); poser("prix", prixConnus()); poser("centrale", `<h3>La centrale</h3>${v ? PlanComplet.centrale(v) : ""}${Plan.dates(planifier())}<div class="gestes">${Plan.versOnglet("centrale", "Puissance, production, mise en service", "g-kw")}</div>`); poser("reglages", v && Plan.reglages({ ...v, liste: [...v.liste, ...app.hypotheses] }));
+}
 /* À l'écran, « cette centrale » ; dans la base, le projet ouvert. */
 const ecrireSur = portee => portee === c.id ? app.portee_ecriture(c) : portee;
 /* Appelé une fois le champ suivant atteint : redessiner avant ferait perdre le curseur. */
 function saisirPlan(z) {
   if (!c || !e || !z.isConnected) return;
-  const k = z.dataset.bp, date = z.type === "date", t = z.value.trim(), vue = date ? null : z.closest("#bpc") ? completer() : planifier(), portee = Projets.FAITS_BP.includes(k) ? c.id : ecrireSur(date ? c.id : vue.portee), r = vue?.liste.find(x => x.cle === k);
+  const k = z.dataset.bp, date = z.type === "date", t = z.value.trim(), vue = date ? null : completer(), portee = Projets.FAITS_BP.includes(k) ? c.id : ecrireSur(date ? c.id : vue.portee), r = vue?.tous.find(x => x.cle === k);
   if (z.validity.badInput) return dire(z, "Complète la date, par exemple 30/11/2032.");
   const n = !t ? null : date ? Bp.jour(t) : A.lireNombre(t.replace(/\s*%$/, ""), r.max ?? 1e6, true);
   if (t && (n === null || !date && !Bp.valable(n, r))) return dire(z, date ? "Vérifie cette date." : r.max || r.min ? `Écris un nombre${r.entier ? " entier" : ""} ${r.max ? `de ${nb(r.min ?? 0)} à ${nb(r.max)}` : `d'au moins ${nb(r.min)}`}.` : r.unite.startsWith("%") ? "Écris un pourcentage de 0 à 100, par exemple 2,5." : "Écris un nombre positif, par exemple 1 500.");
   pris(z, { [A.ligne.bp(portee, k)]: { valeur: n } });
 }
 
+const vides = () => { const fourchette = ([a, , b]) => a === b ? nb(a) : `de ${nb(a)} à ${nb(b)}`; return { vente: c.plancher.prix ? fourchette(c.plancher.prix) : "à demander", acc: "un prix par voisin", frais_an: fourchette(app.prix.frais_an) }; };
 function prixCentrale() {
-  const fourchette = ([a, , b]) => a === b ? nb(a) : `de ${nb(a)} à ${nb(b)}`, vide = { vente: c.plancher.prix ? fourchette(c.plancher.prix) : "à demander", acc: "un prix par voisin", frais_an: fourchette(app.prix.frais_an) };
   return `<h3>Prix proposés aux voisins</h3>${e.plancher ? `<p class="cap">${renonce() ? `Il garde son complément : en vendant à ses voisins, le producteur ne renonce qu'au prix de marché, environ <b class="nb">${nb(e.plancher[1])} €/MWh</b>.` : `Le producteur touche déjà ${e.prix_donnes.vente === undefined ? "environ " : ""}<b class="nb">${nb(e.plancher[1])} €/MWh</b>.${e.prix_donnes.vente === undefined ? ` ${esc(c.plancher.source)}.` : ""}`}</p>
-<p class="leg"><span><i class="pt bleu"></i>Gain du producteur</span><span><i class="pt pale"></i>Gain du voisin</span></p>${Schemas.prix(tranches(), e.plancher[1])}<p class="cap">Prix payés aujourd'hui : estimés d'après le contrat probable de chacun${c.kw < app.prix.accise_max_kw ? ", avec la taxe évitée sous 1 MW" : ""}. À remplacer par leurs factures.</p>` : e.prix_donnes.acc !== undefined ? '<p class="cap">Ton prix commun est proposé à tous. Le gain du producteur reste inconnu tant que tu n\'as pas son prix de vente.</p>' : '<p class="cap">Sans le prix de vente du producteur, aucun prix ne peut être proposé. Écris-le ci-dessous dès que tu le connais.</p>'}
-${complement()}${taxe()}<h4>Ce que tu sais</h4><div class="champs">${PRIX.map(([k, t, u]) => { const v = e.prix_donnes[k]; return `<label>${t}<span class="saisie"><input inputmode="decimal" autocomplete="off" data-prix="${k}" data-f="p-${k}" value="${v === undefined ? "" : nb(v, decimales(v))}" placeholder="${vide[k]}"><i>${u}</i></span></label>`; }).join("")}</div><p class="err" role="alert"></p>`;
+<p class="leg"><span><i class="pt bleu"></i>Gain du producteur</span><span><i class="pt pale"></i>Gain du voisin</span></p>${Schemas.prix(tranches(), e.plancher[1])}<p class="cap">Prix payés aujourd'hui : estimés d'après le contrat probable de chacun${c.kw < app.prix.accise_max_kw ? ", avec la taxe évitée sous 1 MW" : ""}. À remplacer par leurs factures.</p>` : e.prix_donnes.acc !== undefined ? '<p class="cap">Ton prix commun est proposé à tous. Le gain du producteur reste inconnu tant que tu n\'as pas son prix de vente.</p>' : '<p class="cap">Sans le prix de vente du producteur, aucun prix ne peut être proposé. Écris-le dès que tu le connais.</p>'}
+<div class="gestes">${Plan.versOnglet("parametres", "Changer les prix", "p-vente")}</div>`;
+}
+/* Tout ce qui s'écrit à la main pour cette centrale, hors de la centrale elle-même. */
+function prixConnus() {
+  const vide = vides();
+  return `<h3>Les prix que tu connais</h3><div class="champs">${PRIX.map(([k, t, u]) => { const v = e.prix_donnes[k]; return `<label>${t}<span class="saisie"><input inputmode="decimal" autocomplete="off" data-prix="${k}" data-f="p-${k}" value="${v === undefined ? "" : nb(v, decimales(v))}" placeholder="${vide[k]}"><i>${u}</i></span></label>`; }).join("")}</div><p class="err" role="alert"></p>${complement()}${taxe()}`;
 }
 
 /* ---------- Enregistrer ---------- */
@@ -519,11 +530,15 @@ const FICHE = {
   bpcExcel: () => { const { d, hyp, tous, etude, effets, corrections, exemple } = completer(), nom = exemple ? "Centrale inventée, exemple" : titre(c); enregistrer(PlanExcel.fichier(nom, aujourdhui(), exemple), PlanExcel.classeur({ nom, d, hyp, liste: tous, cfg: app.finances, etude, effets: effets(), corrections: { ...corrections.tous, ...corrections[c.id] }, date: aujourdhui(), exemple }), "#bpc-enregistre"); },
   bpcExemple: () => { bpv.inventee = !bpv.inventee; bpv.ouverts = []; rafraichir(); $("#bpc").scrollIntoView({ block: "start", behavior: calme.matches ? "auto" : "smooth" }); },
   bpcFait: b => { const [k, v] = b.dataset.neuve === undefined ? ["support", +b.dataset.support] : ["neuve", +b.dataset.neuve]; if (completer().exemple) { bpv.faits[k] = v; return rafraichir(); } ecrire({ [A.ligne.bp(c.id, k)]: { valeur: v } }); },
-  bpcDepart: () => { const { portee, corrections, liste } = completer(); effacer(liste.filter(r => corrections[portee]?.[r.cle] !== undefined).map(r => A.ligne.bp(ecrireSur(portee), r.cle)), app.corrections.tout(), "Réglages du plan complet : retour aux valeurs de départ."); },
+  bpDepart: () => { const { portee, corrections, tous } = completer(); effacer(tous.filter(r => corrections[portee]?.[r.cle] !== undefined).map(r => A.ligne.bp(ecrireSur(portee), r.cle)), app.corrections.tout(), portee === "tous" ? "Réglages communs : retour aux valeurs de départ." : "Réglages : retour aux valeurs de départ."); },
   bpOuvrir: b => { const k = b.dataset.v; bpv.ouverts = bpv.ouverts.includes(k) ? bpv.ouverts.filter(x => x !== k) : [...bpv.ouverts, k]; rafraichir(); },
-  onglet: b => allerOnglet(b.dataset.v), bpExemple: () => { bpv.exemple = !bpv.exemple; bpv.ouverts = []; rafraichir(); $("#bp").scrollIntoView({ block: "start", behavior: calme.matches ? "auto" : "smooth" }); },
+  /* Vers un autre onglet, jusqu'au champ à remplir : sa partie se déplie, le curseur s'y pose. */
+  onglet: b => {
+    const { v, z, groupe } = b.dataset; if (groupe && !bpv.ouverts.includes(groupe)) bpv.ouverts = [...bpv.ouverts, groupe]; allerOnglet(v);
+    const champ = z && $(`#onglet-${v} [data-f="${z}"]`); if (!champ) return; const d = champ.closest("details"); if (d) d.open = true; champ.focus({ preventScroll: true }); champ.scrollIntoView({ block: "center" });
+  },
+  bpExemple: () => { bpv.exemple = !bpv.exemple; bpv.ouverts = ["dossier"]; rafraichir(); $("#bp").scrollIntoView({ block: "start", behavior: calme.matches ? "auto" : "smooth" }); },
   bpPortee: b => { bpv.portee = b.dataset.v; rafraichir(); }, bpVoisin: b => basculerVoisin(b.dataset.cle, true),
-  bpDepart: () => { const { portee, corrections } = planifier(); effacer(app.hypotheses.filter(r => corrections[portee]?.[r.cle] !== undefined).map(r => A.ligne.bp(ecrireSur(portee), r.cle)), app.corrections.tout(), portee === "tous" ? "Réglages communs du business plan : retour aux valeurs de départ." : "Réglages du business plan : retour aux valeurs de départ."); },
   annexe: () => { annexe = !annexe; rafraichir(); }, autre: b => { neuf = Autres.saisie(app.autres.find(a => a.cle === b.dataset.cle)); ajout = true; rafraichir(); const z = $(`#ajout [name="conso"]`); z.focus(); z.scrollIntoView({ block: "center" }); },
   appels: () => enregistrer(Liste.fichier(c, aujourdhui()), Liste.csv(c, e.rangs, app.suivis)),
   optimiser: chercherCercle, cerclePrendre: prendreCercle, cercleGarder: () => { optim = null; rafraichir(); $("#recruter [data-fiche=optimiser]")?.focus({ preventScroll: true }); }, cercleDepart: cercleHabituel, cercleExpliquer: expliquerCercle,
@@ -561,7 +576,7 @@ function allerOnglet(v) {
   const perdu = $("#onglet-" + onglet).contains(document.activeElement);   // le bouton touché va se cacher : le clavier repart de l'onglet
   hauteurs[onglet] = d.scrollTop; onglet = v; $("#onglets").caler(v);
   for (const [k] of Onglets.NOMS) $("#onglet-" + k).hidden = k !== v;
-  direComplet(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
+  direComplet(); direParametres(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
   if (perdu) $("#o-" + v).focus({ preventScroll: true });
 }
 /* « Optimiser ma boucle » : la proposition ne vaut que tant que rien n'a bougé. */
@@ -615,7 +630,7 @@ function rafraichir() {
   if (!c) return; $("#titre h2").textContent = titre(c); $("#titre h2").classList.toggle("long", titre(c).length > 28);
   direRetour(); $("#bref").hidden = $("#projet").hidden = !app.moteur; if (!app.moteur) return remplacer($("#verdict"), `<p class="cap" role="status">${app.panne ? "Calcul indisponible : vérifie ta connexion, puis recharge la page." : "Calcul en cours…"}</p>`);
   e = A.calculer(app.moteur, c, app.par, app.faits, app.affinage(c), app.prix, true, app.engages); fragiles = A.dependance(app.moteur, c, e, app.dependance); if (!app.leProjet(c)) app.resultat(c, e);      // la liste et la carte gardent la version de travail
-  direProjet(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#prix-c"), prixCentrale()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
+  direProjet(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#prix-c"), prixCentrale()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); direParametres(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
   $("#recruter").hidden = $("#prix-c").hidden = $("#bp").hidden = $("#jour-type").hidden = $("#producteur").hidden = false;
   direGarde(); direAnalyse(); direContacts(); tracer();
 }
@@ -631,14 +646,15 @@ function remplir(centrale, garder) {
   const avis = c.alertes.map(a => a[0].toUpperCase() + a.slice(1) + "."), reste = app.placer.reste();
   const quoi = app.placer.recent(c.id), remise = quoi === "depart" ? `<div class="pan place" role="status"><h3>Position de départ remise</h3><div class="gestes"><button class="pilule" data-act="placer-retour">Annuler</button></div></div>` : "";
   const place = remise + (!placee(c) ? `<div class="avis place">${ico("triangle")}<div><b>Position inconnue.</b> Le calcul part du centre de la commune : les voisins sont sans doute faux.<div class="gestes"><button class="pilule pleine" data-act="placer" data-centrale="${c.id}">Placer sur la photo</button></div></div></div>`
-    : quoi === "ajout" ? `<div class="pan place" role="status"><h3>Centrale ajoutée</h3><p class="cap">Production, contrat et prix sont estimés. Corrige-les dans l'onglet Centrale dès que tu les connais.</p><div class="gestes"><button class="pilule" data-act="placer-retour">Annuler</button></div></div>`
+    : quoi === "ajout" ? `<div class="pan place" role="status"><h3>Centrale ajoutée</h3><p class="cap">Production, contrat et prix sont estimés. Corrige-les dans les onglets Paramètres et Centrale dès que tu les connais.</p><div class="gestes"><button class="pilule" data-act="placer-retour">Annuler</button></div></div>`
     : quoi === "place" ? `<div class="pan place" role="status"><h3>Position confirmée par toi</h3><p class="cap">Les voisins et le verdict sont recalculés d'ici.</p><div class="gestes">${reste ? `<button class="pilule pleine" data-act="placer-suivante">Centrale suivante</button>` : ""}<button class="pilule" data-act="placer-retour">Annuler</button></div>${reste ? `<p class="cap">Encore ${nb(reste)} à placer, les plus puissantes d'abord.</p>` : ""}</div>` : "");
   const der = Object.entries(c.derogations).filter(([, d]) => d).map(([k, d]) => `${nb(d.partage_kwh / 1000)} MWh à ${k} km`).join(", "), T = (t, v) => `<div><dt>${t}</dt><dd>${v}</dd></div>`;
   $("#contenu").innerHTML = `<div id="projet-p"></div>` + place + Onglets.panneaux({
 recruter: `<div class="pan" id="verdict"></div>${avis.length ? `<div class="avis">${ico("triangle")}<div>${avis.map(esc).join("<br>")}</div></div>` : ""}
 <div class="suivi"><span class="cap" id="t-etat">Mon choix</span><div class="seg" id="etat" role="radiogroup" aria-labelledby="t-etat"></div></div>
 <div class="pan" id="recruter" hidden></div><div class="pan" id="avis" aria-live="polite" hidden></div>`,
-prix: `<div class="pan" id="prix-c" hidden></div><div class="pan" id="bp" hidden></div><div class="pan" id="bpc" hidden></div>`,
+prix: `<div class="pan" id="prix-c" hidden></div><div class="pan" id="bpc" hidden></div><div class="pan" id="bp" hidden></div>`,
+parametres: `${["cles", "prix", "centrale", "reglages"].map(k => `<div class="pan" id="r-${k}" hidden></div>`).join("")}`,
 centrale: `<div class="pan" id="producteur" hidden></div>
 <details class="pan" id="contacts" hidden><summary>Contacts du producteur</summary><div></div></details>
 <div class="pan"><h3>La centrale</h3><dl class="faits">${T("Production", `${nb(c.kwh_an / 1000)} MWh par an, ${production(c)}`)}${c.exploitant && !c.nom && !c.proprietaire ? T("Exploitant probable", `${esc(c.exploitant.nom)}${c.exploitant.mere ? `, société de ${esc(c.exploitant.mere)}` : ""}. ${esc(c.exploitant.preuve)}. À vérifier`) : ""}${T("Position", c.deplacee ? "Confirmée par toi" : Calculs.probablePlace(c) ? `Probable : ${esc(c.preuve)}. À confirmer` : c.localisation[0].toUpperCase() + c.localisation.slice(1))}${T("Confiance du départ", c.partage_kwh === null ? "Calcul en cours" : `${c.confiance}, ${MOTS[c.confiance]}`)}${T(c.origines?.contrat ? "Contrat, confirmé par toi" : "Contrat supposé", esc(c.contrat))}${T("ACC avec ce contrat", esc(c.acc[0].toUpperCase() + c.acc.slice(1)))}${T("Mise en service", c.date_service ? datee(c.date_service) + (c.origines?.date_service ? ", confirmée par toi" : "") : "Inconnue")}${Calculs.finContrat(c) ? T("Fin du contrat, estimée", `Vers ${Calculs.finContrat(c)}, 20 ans après la mise en service`) : ""}${der ? T("Avec dérogation", `${der}, contre ${nb(c.partage_kwh / 1000)} à 2 km. Sans tenir compte des prix`) : c.perimetre ? T("Périmètre", `${c.perimetre} km, sur dérogation du ministère`) : c.a_recalculer ? T("Avec dérogation, 10 ou 20 km", "À essayer sur la carte") : ""}</dl>${placee(c) ? `<p class="liens"><button class="lien" data-act="placer" data-centrale="${c.id}">${Calculs.probablePlace(c) ? "Vérifier sa position" : "Corriger sa position"}</button>${c.ajoutee ? `<button class="lien" data-act="supprimer" data-centrale="${c.id}">Supprimer cette centrale</button>` : ""}${c.deplacee ? `<button class="lien" data-act="placer-depart" data-centrale="${c.id}">Revenir à la position de départ</button>` : ""}<a class="lien" target="_blank" rel="noopener" href="https://cartes.gouv.fr/explorer-les-cartes/?c=${c.lon},${c.lat}&l=ORTHOIMAGERY.ORTHOPHOTOS$GEOPORTAIL:OGC:WMTS(1;1;1;0)&permalink=yes&z=18">Voir la photo aérienne IGN</a><a class="lien" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lon}">Ouvrir dans Google Maps</a></p>` : ""}</div>

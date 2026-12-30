@@ -13,7 +13,7 @@ LISTE = config.charger()["bp"]["reglages"]
 
 def js(corps, **v):
     code = (f"const B = require({json.dumps(str(APP / 'bp.js'))}), P = require({json.dumps(str(APP / 'plan.js'))}), v = JSON.parse(require('fs').readFileSync(0));"
-            "const vue = plus => { const corr = v.c || {}, hyp = B.lire(v.l, corr, 'x'); return { manque: [], etude: B.etudier(B.exemple(), hyp, v.l), liste: v.l, hyp, corrections: corr, id: 'x', portee: 'x', ouverts: [], su: {}, avis: {}, ...plus }; };"
+            "const vue = plus => { const corr = v.c || {}, hyp = B.lire(v.l, corr, 'x'); return { manque: [], etude: B.etudier(B.exemple(), hyp, v.l), liste: v.l, hyp, corrections: corr, id: 'x', portee: 'x', ouverts: ['dossier'], su: {}, avis: {}, ...plus }; };"
             f"process.stdout.write(String((() => {{ {corps} }})()).replace(/[\\u202f\\u00a0]/g, ' '))")
     r = subprocess.run(["node", "-e", code], input=json.dumps({"l": LISTE} | v), capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
@@ -22,14 +22,14 @@ def js(corps, **v):
 
 def test_ce_qui_manque_ferme_le_business_plan():
     h = js("return P.html(vue({ etude: null, manque: [{ qui: 'Martin <b>', cle: 'facture', texte: 'Sa facture', voisin: 'a' }, { qui: 'Le producteur', cle: 'fin', texte: 'La fin de son contrat' }] }));")
-    assert "Il manque 2 valeurs" in h and "Martin &lt;b&gt;" in h and "Voir un exemple" in h and "g-cumul" not in h
-    assert 'data-bp="fin"' in h and 'data-bp="ecrit"' in h
+    assert "il manque 2 valeurs" in h and "Martin &lt;b&gt;" in h and "Voir un exemple" in h and "g-cumul" not in h
+    assert "data-bp=" not in h and 'data-v="parametres"' in h and 'data-z="bp-fin"' in h      # la saisie est dans Paramètres, à un geste
 
 
 def test_la_vue_simple():
     h = js("return P.html(vue());")
     assert "Avec 12 voisins, la centrale gagne" in h and h.count('class="g-chiffre"') == 4 and "g-cumul" in h and "g-prix" in h
-    assert "Tout voir" in h and "Ce qui change tout" not in h and "data-bp=" not in h.replace('data-bp="fin"', "").replace('data-bp="ecrit"', "").replace('data-bp="debut"', "")
+    assert "Tout voir" in h and "Ce qui change tout" not in h and "data-bp=" not in h and "Réglages" not in h
 
 
 def test_l_exemple_le_dit():
@@ -38,15 +38,19 @@ def test_l_exemple_le_dit():
 
 
 def test_la_vue_complete():
-    h = js("return P.html(vue({ ouverts: ['tout', 'Frais'] }));")
-    for t in ("Ce qui change tout", "Ce qui peut arriver", "Chaque voisin", "Année par année", "Réglages", "2036", "Voisin 12"):
+    h = js("return P.html(vue({ ouverts: ['dossier', 'tout'] }));")
+    for t in ("Ce qui change tout", "Ce qui peut arriver", "Chaque voisin", "Année par année", "2036", "Voisin 12"):
         assert t in h, t
+
+
+def test_seul_le_groupe_ouvert_montre_ses_champs():
+    h = js("return P.reglages(vue({ ouverts: ['Frais'] }));")
     assert 'data-bp="montage"' in h and 'data-bp="turpe_pct"' not in h      # seul le groupe ouvert montre ses champs
     assert "De 3 000 à 16 000" in h and "Tarifs publics de deux prestataires" in h
 
 
 def test_une_valeur_reglee_se_voit():
-    h = js("return P.html(vue({ ouverts: ['tout', 'Frais'] }));", c={"tous": {"montage": 3000}, "x": {"frais_pct": 2.5}})
+    h = js("return P.reglages(vue({ ouverts: ['Frais'] }));", c={"tous": {"montage": 3000}, "x": {"frais_pct": 2.5}})
     assert re.search(r'data-bp="montage"[^>]*value=""[^>]*placeholder="3 000"', h) and re.search(r'data-bp="frais_pct"[^>]*value="2,5"', h)
     assert "Revenir aux valeurs de départ" in h
 
@@ -69,12 +73,12 @@ def test_sans_prix_possible():
 
 
 def test_la_taxe_dit_ce_que_perd_le_voisin():
-    h = js("const e = vue().etude; e.scenarios = [{ cle: 'taxe', nom: 'La taxe devient due', cumul: e.cumul[1], base: e.cumul[1], voisin: -900 }]; return P.html(vue({ etude: e, ouverts: ['tout'] }));")
+    h = js("const e = vue().etude; e.scenarios = [{ cle: 'taxe', nom: 'La taxe devient due', cumul: e.cumul[1], base: e.cumul[1], voisin: -900 }]; return P.html(vue({ etude: e, ouverts: ['dossier', 'tout'] }));")
     assert "Un voisin gagne 900 € de moins par an" in re.sub("<[^>]+>", "", h) and "Aucun effet" in h
 
 
 def test_le_prix_revu_est_un_scenario():
-    assert "Prix revu" in js("return P.html(vue({ ouverts: ['tout'] }));")
+    assert "Prix revu" in js("return P.html(vue({ ouverts: ['dossier', 'tout'] }));")
 
 
 def test_une_perte_se_dit():
@@ -83,7 +87,7 @@ def test_une_perte_se_dit():
 
 
 def test_les_entrees_du_calcul():
-    h = js("return P.html(vue({ ouverts: ['tout'], entrees: { debut: '2027-07', production_kwh: 280000, vente: 80, fin: '2033-05-01', frais_an: 1500 } }));")
+    h = js("return P.html(vue({ ouverts: ['dossier', 'tout'], entrees: { debut: '2027-07', production_kwh: 280000, vente: 80, fin: '2033-05-01', frais_an: 1500 } }));")
     t = re.sub("<[^>]+>", " ", h)
     for x in ("Ce qui entre dans le calcul", "280 MWh", "80 €/MWh", "01/05/2033", "1 500 €", "Voisin 12", "31/12/2028", "juillet"):
         assert x in t, x
@@ -96,9 +100,9 @@ def test_les_valeurs_etonnantes_sont_dites():
 
 
 def test_la_date_de_demarrage_se_regle():
-    h = js("return P.html(vue({ su: { debut: '2027-10-01' }, demarrage: '2027-06' }));")
+    h = js("return P.dates(vue({ su: { debut: '2027-10-01' }, demarrage: '2027-06' }));")
     assert re.search(r'data-bp="debut"[^>]*value="2027-10-01"', h)
-    assert "juin 2027" in js("return P.html(vue({ demarrage: '2027-06' }));")
+    assert "juin 2027" in js("return P.dates(vue({ demarrage: '2027-06' }));")
 
 
 @pytest.mark.parametrize("partis, mot", [([2029, 2029], "Dès 2029, plus aucun voisin n'y gagne"), ([2030, None], "1 voisin sur 2 n'y gagne plus avant la fin, le premier en 2030"), ([None, None], None)])
@@ -115,7 +119,7 @@ def test_le_resultat_passe_avant_les_alertes():
 
 def test_une_piece_qui_manque_mene_au_bon_onglet():
     h = js("return P.html(vue({ etude: null, manque: [{ qui: 'Le producteur', cle: 'courbe', texte: 'Sa courbe' }, { qui: 'Le producteur', cle: 'vente', texte: 'Son prix' }, { qui: 'Les voisins', cle: 'accord', texte: 'Un accord' }] }));")
-    assert h.count('data-fiche="onglet"') == 2 and 'data-v="centrale"' in h and 'data-v="recruter"' in h
+    assert h.count('data-fiche="onglet"') == 3 and 'data-v="centrale"' in h and 'data-z="p-vente"' in h and 'data-v="recruter"' in h
 
 
 def test_les_curseurs_disent_l_ecart_avec_l_etude():
@@ -130,7 +134,7 @@ def test_sans_essai_en_cours_pas_de_bouton_de_retour():
 
 
 def test_projet_ouvert_le_reglage_dit_ce_projet():
-    assert "Ce projet" in js("return P.html(vue({ ouverts: ['tout'], projet: true }));") and "Ce projet" not in js("return P.html(vue({ ouverts: ['tout'] }));")
+    assert "Ce projet" in js("return P.reglages(vue({ projet: true }));") and "Ce projet" not in js("return P.reglages(vue());")
 
 
 def test_le_bouton_pdf_suit_l_etude():
@@ -147,16 +151,25 @@ MANQUE = "etude: null, manque: [{ qui: 'Le producteur', cle: 'fin', texte: 'La f
 @pytest.mark.parametrize("plus", ["", MANQUE, "exemple: true"])
 def test_les_reglages_se_modifient_toujours(plus):
     """Avec ou sans étude, sans passer par « Tout voir » ni par l'exemple."""
-    ferme, ouvert = (js(f"return P.html(vue({{ {plus}{', ' if plus else ''}ouverts: {o} }}));") for o in ("[]", "['Frais', 'Finance']"))
+    ferme, ouvert = (js(f"return P.reglages(vue({{ {plus}{', ' if plus else ''}ouverts: {o} }}));") for o in ("[]", "['Frais', 'Finance']"))
     assert ferme.count("Réglages du calcul") == 1 and 'data-v="Frais"' in ferme and 'data-bp="montage"' not in ferme
     assert 'data-bp="montage"' in ouvert and 'data-bp="impot"' in ouvert
 
 
 def test_un_voisin_du_calcul_ouvre_sa_fiche():
-    e = "entrees: { ...B.exemple(), debut: '2027-06' }, ouverts: ['tout']"
+    e = "entrees: { ...B.exemple(), debut: '2027-06' }, ouverts: ['dossier', 'tout']"
     assert js(f"return P.html(vue({{ {e} }}));").count('data-fiche="bpVoisin"') == 12
-    assert 'data-fiche="bpVoisin"' not in js("return P.html(vue({ exemple: true, ouverts: ['tout'] }));")
+    assert 'data-fiche="bpVoisin"' not in js("return P.html(vue({ exemple: true, ouverts: ['dossier', 'tout'] }));")
 
 
 def test_l_etude_ne_se_fait_pas_passer_pour_un_dossier_de_banque():
     assert "pas un dossier de banque" in js("return P.html(vue());") and "pas un dossier de banque" not in js(f"return P.html(vue({{ {MANQUE} }}));")
+
+
+def test_le_dossier_strict_tient_en_une_ligne():
+    """Un seul plan se voit : celui-ci attend, replié, et dit où il en est."""
+    ferme = lambda plus: js(f"return P.html(vue({{ ouverts: []{plus} }}));")
+    for plus, mot in ((", etude: null, manque: [{ qui: 'P', cle: 'fin', texte: 'x' }, { qui: 'P', cle: 'ecrit', texte: 'y' }]", "il manque 2 valeurs"), (", etude: null, manque: [{ qui: 'P', cle: 'fin', texte: 'x' }]", "il manque 1 valeur"), ("", "complet"), (", alertes: [{ texte: 'Date passée' }]", "1 point à relire")):
+        h = ferme(plus)
+        assert mot in h and 'aria-expanded="false"' in h and 'data-v="dossier"' in h and h.count("<button") == 1 and "g-chiffre" not in h, mot
+    assert 'aria-expanded="true"' in js("return P.html(vue());")

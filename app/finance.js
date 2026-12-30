@@ -8,7 +8,7 @@ const Finance = (B => {
   function liste(cfg, d) {
     const fixe = v => ({ bas: v, central: v, haut: v }), mis = {};
     for (const [cle, l] of Object.entries(cfg.par_taille)) { const x = l.find(x => (x.support ?? d.support) === d.support && d.kw <= x.max); mis[cle] = { bas: x.v[0], central: x.v[1], haut: x.v[2], ...(x.source ? { source: x.source } : {}) }; }
-    if (d.neuve && d.vente) mis.tarif_neuf = { ...fixe(d.vente), source: "Ton prix de vente, écrit plus haut" };
+    if (d.neuve && d.vente) mis.tarif_neuf = { ...fixe(d.vente), source: "Ton prix de vente" };
     if (!d.recente) mis.ifer = fixe(cfg.ifer_apres);
     if (!d.neuve) mis.amort = fixe(Math.max(1, cfg.contrat_ans - d.age));
     return cfg.reglages.filter(r => r.neuve === undefined || !!r.neuve === !!d.neuve).map(r => ({ ...r, ...mis[r.cle] }));

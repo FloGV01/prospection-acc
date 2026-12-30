@@ -1,6 +1,6 @@
-/* La fiche d'une centrale en trois onglets. L'en-tête reste à l'écran ; un seul onglet est ouvert à la fois. */
+/* La fiche d'une centrale en quatre onglets : on lit dans « Prix et BP », on écrit dans « Paramètres ». L'en-tête reste à l'écran ; un seul onglet est ouvert à la fois. */
 const Onglets = (() => {
-  const NOMS = [["recruter", "Recruter"], ["prix", "Prix et BP"], ["centrale", "Centrale"]];
+  const NOMS = [["recruter", "Recruter"], ["prix", "Prix et BP"], ["parametres", "Paramètres"], ["centrale", "Centrale"]];
   const VERDICT = { interessant: ["bon", "Intéressant"], creuser: ["moyen", "À creuser"], non: ["", "Pas intéressant"] };
   const lire = v => NOMS.some(([k]) => k === v) ? v : NOMS[0][0], nb = v => Math.round(v).toLocaleString("fr-FR");
   /* e : rendu d'Affinage.calculer. */

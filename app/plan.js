@@ -59,7 +59,9 @@ ${essai(v)}${S.points("À confirmer", points, "coches")}`;
   }
   const alertes = l => !l?.length ? "" : `<h4>À relire dans tes valeurs</h4><ul class="relire">${l.map(a => `<li><i class="pt moyen"></i><span>${esc(a.texte)}${a.voisin ? ` <button class="lien" data-fiche="bpVoisin" data-cle="${esc(a.voisin)}">Ouvrir</button>` : ""}</span></li>`).join("")}</ul>`;
 
-  const versOnglet = (v, t) => `<button class="lien" data-fiche="onglet" data-v="${v}">${t}</button>`;
+  /* Mène à un autre onglet, et jusqu'au champ à remplir s'il est donné. groupe : la partie des réglages à déplier. */
+  const versOnglet = (v, t, champ = "", groupe = "", classe = "lien") => `<button class="${classe}" data-fiche="onglet" data-v="${v}"${champ ? ` data-z="${champ}"` : ""}${groupe ? ` data-groupe="${groupe}"` : ""}>${t}</button>`;
+  const CHAMP = { vente: "p-vente", frais_an: "p-frais_an", fin: "bp-fin", ecrit: "bp-ecrit", dit: "comp-" };
 
   const total = t => `<b class="nb">${euro(t)}</b>`;
   function complet(v) {
@@ -73,29 +75,34 @@ ${essai(v)}${S.points("À confirmer", points, "coches")}`;
   }
 
   /* f et depart : le plan complet a les mêmes réglages, avec ses propres gestes. */
-  function reglages(v, { f = "bp", depart = "bpDepart", titre = "Réglages du calcul" } = {}) {
+  function reglages(v) {
     const ici = v.corrections[v.portee] || {}, groupes = [...new Set(v.liste.map(r => r.groupe))], regles = v.liste.filter(r => ici[r.cle] !== undefined).length;
     const champ = r => { const sans = r.cle in ici ? null : v.hyp[r.cle], commun = v.portee !== "tous" && v.corrections.tous?.[r.cle] !== undefined, vide = commun ? v.corrections.tous[r.cle] : sans ? sans[1] : r.central;
       return `<label class="reglage"><span>${esc(r.nom)}</span><span class="saisie"><input inputmode="decimal" autocomplete="off" data-bp="${r.cle}" data-f="bp-${r.cle}" value="${ici[r.cle] === undefined ? "" : ecrit(ici[r.cle])}" placeholder="${ecrit(vide)}"><i>${esc(r.unite)}</i></span><span class="cap">${commun ? "Réglé par toi pour toutes les centrales. " : ""}De ${ecrit(r.bas)} à ${ecrit(r.haut)}, ${PREUVE[r.preuve]}. ${esc(r.source).replace(/ ([:;])/g, "\u00a0$1")}.</span></label>`; };
-    return `<div class="bp-reglages"><h4>${titre}</h4>${cap(`${v.etude ? "" : "Prêts pour quand le business plan se calculera. "}Champ vide : la valeur en gris est prise.${v.exemple ? " Ce que tu écris ici vaut pour toutes les centrales." : ""}`)}${v.exemple ? "" : `<div class="seg fixe" role="radiogroup" aria-label="Pour quelles centrales">${[[v.id, v.projet ? "Ce projet" : "Cette centrale"], ["tous", "Toutes"]].map(([k, t]) => `<button role="radio" aria-checked="${v.portee === k}" tabindex="${v.portee === k ? 0 : -1}" data-fiche="bpPortee" data-v="${k}" data-f="${f}-p-${k === "tous" ? k : "ici"}">${t}</button>`).join("")}</div>`}
-${groupes.map(g => { const l = v.liste.filter(r => r.groupe === g), o = v.ouverts.includes(g), n = l.filter(r => ici[r.cle] !== undefined).length; return `<button class="deplier" data-fiche="bpOuvrir" data-v="${esc(g)}" data-f="${f}-g-${esc(g)}" aria-expanded="${o}">${esc(g)}${n ? `, ${n} réglé${n > 1 ? "s" : ""} par toi` : ""}</button>${o ? `<div class="reglages">${l.map(champ).join("")}</div>` : ""}`; }).join("")}<p class="err" role="alert"></p>
-${regles ? `<div class="gestes"><button class="pilule" data-fiche="${depart}">Revenir aux valeurs de départ</button></div>` : ""}</div>`;
+    return `<div class="bp-reglages"><h3>Réglages du calcul</h3>${cap(`Champ vide : la valeur en gris est prise.${v.exemple ? " Ce que tu écris ici vaut pour toutes les centrales." : ""}`)}${v.exemple ? "" : `<div class="seg fixe" role="radiogroup" aria-label="Pour quelles centrales">${[[v.id, v.projet ? "Ce projet" : "Cette centrale"], ["tous", "Toutes"]].map(([k, t]) => `<button role="radio" aria-checked="${v.portee === k}" tabindex="${v.portee === k ? 0 : -1}" data-fiche="bpPortee" data-v="${k}" data-f="bp-p-${k === "tous" ? k : "ici"}">${t}</button>`).join("")}</div>`}
+${groupes.map(g => { const l = v.liste.filter(r => r.groupe === g), o = v.ouverts.includes(g), n = l.filter(r => ici[r.cle] !== undefined).length; return `<button class="deplier" data-fiche="bpOuvrir" data-v="${esc(g)}" data-f="bp-g-${esc(g)}" aria-expanded="${o}">${esc(g)}${n ? `, ${n} réglé${n > 1 ? "s" : ""} par toi` : ""}</button>${o ? `<div class="reglages">${l.map(champ).join("")}</div>` : ""}`; }).join("")}<p class="err" role="alert"></p>
+${regles ? `<div class="gestes"><button class="pilule" data-fiche="bpDepart" data-f="bp-depart">Revenir aux valeurs de départ</button></div>` : ""}</div>`;
   }
 
   /* Ce que Florent a appris sur le contrat du producteur : seules ces deux dates n'ont pas de place ailleurs. */
   const dates = v => `<div class="champs"><label>Fin de son contrat de vente<span class="saisie"><input type="date" min="2024-01-01" max="2065-12-31" data-bp="fin" data-f="bp-fin" value="${esc(v.su.fin || "")}"></span></label><label>Accord écrit de son acheteur, reçu le<span class="saisie"><input type="date" min="2020-01-01" max="2065-12-31" data-bp="ecrit" data-f="bp-ecrit" value="${esc(v.su.ecrit || "")}"></span></label><label>Démarrage de l'opération<span class="saisie"><input type="date" min="2026-01-01" max="2045-12-31" data-bp="debut" data-f="bp-debut" value="${esc(v.su.debut || "")}"></span></label></div>${v.su.debut || !v.demarrage ? "" : cap(`Démarrage supposé en ${enMois(v.demarrage)}, dans six mois.`)}${v.su.fin || !v.su.prevue ? "" : cap(`Fin du contrat estimée vers ${esc(v.su.prevue)}, à lire sur son contrat.`)}<p class="err" role="alert"></p>`;
 
+  /* Le plan complet est le seul déployé. Celui-ci, plus strict, attend sur une ligne qui dit où il en est. */
   function html(v) {
-    if (v.exemple) return `<h3>Business plan</h3><p class="cap"><b>Exemple, chiffres inventés.</b> Il montre ce que tu verras avec un vrai dossier.</p><div class="gestes"><button class="pilule" data-fiche="bpExemple" data-f="bp-exemple">Fermer l'exemple</button></div>${corps(v)}${reglages(v)}`;
-    if (v.etude) return `<h3>Business plan</h3>${cap("Pour décider, pas un dossier de banque.")}${corps(v)}<h4>Les dates</h4>${dates(v)}${reglages(v)}`;
-    const qui = [...new Set(v.manque.map(m => m.qui))], n = v.manque.length;
-    return `<h3>Business plan</h3><p>Il manque ${n} valeur${n > 1 ? "s" : ""}.</p>${cap("Il ne se calcule qu'avec de vraies valeurs, et seulement avec les voisins d'accord.")}
-${qui.map(q => { const l = v.manque.filter(m => m.qui === q), cle = l[0].voisin; return `<div class="manque"><h4>${esc(q)}</h4><ul>${l.map(m => `<li><i class="pt creux"></i>${esc(m.texte)}</li>`).join("")}</ul>${cle ? `<button class="lien" data-fiche="bpVoisin" data-cle="${esc(cle)}">Ouvrir sa fiche</button>` : l.some(m => m.cle === "courbe") ? versOnglet("centrale", "Ajouter sa courbe") : l.some(m => m.cle === "accord") ? versOnglet("recruter", "Voir qui recruter") : ""}</div>`; }).join("")}
-<h4>Les dates</h4>${dates(v)}<div class="gestes"><button class="pilule" data-fiche="bpExemple" data-f="bp-exemple">Voir un exemple</button></div>${reglages(v)}`;
+    const o = v.ouverts.includes("dossier"), n = v.manque.length, a = v.alertes?.length || 0, ou = v.exemple ? "exemple" : !v.etude ? `il manque ${n} valeur${n > 1 ? "s" : ""}` : a ? `${a} point${a > 1 ? "s" : ""} à relire` : "complet";
+    return `<h3 class="plier"><button class="deplier" data-fiche="bpOuvrir" data-v="dossier" data-f="bp-dossier" aria-expanded="${o}">Dossier avec de vraies valeurs : ${ou}</button></h3>${o ? contenu(v) : ""}`;
+  }
+  function contenu(v) {
+    if (v.exemple) return `<p class="cap"><b>Exemple, chiffres inventés.</b> Il montre ce que tu verras avec un vrai dossier.</p><div class="gestes"><button class="pilule" data-fiche="bpExemple" data-f="bp-exemple">Fermer l'exemple</button></div>${corps(v)}`;
+    if (v.etude) return `${cap("Sur 10 ans, l'écart avec aujourd'hui. Pour décider, pas un dossier de banque.")}${corps(v)}`;
+    const qui = [...new Set(v.manque.map(m => m.qui))];
+    return `${cap("Il ne se calcule qu'avec de vraies valeurs, et seulement avec les voisins d'accord.")}
+${qui.map(q => { const l = v.manque.filter(m => m.qui === q), cle = l[0].voisin, ici = l.find(m => CHAMP[m.cle]); return `<div class="manque"><h4>${esc(q)}</h4><ul>${l.map(m => `<li><i class="pt creux"></i>${esc(m.texte)}</li>`).join("")}</ul>${cle ? `<button class="lien" data-fiche="bpVoisin" data-cle="${esc(cle)}">Ouvrir sa fiche</button>` : [ici && versOnglet("parametres", "Écrire dans Paramètres", CHAMP[ici.cle]), l.some(m => m.cle === "courbe") && versOnglet("centrale", "Ajouter sa courbe"), l.some(m => m.cle === "accord") && versOnglet("recruter", "Voir qui recruter")].filter(Boolean).join(" ")}</div>`; }).join("")}
+<div class="gestes"><button class="pilule" data-fiche="bpExemple" data-f="bp-exemple">Voir un exemple</button></div>`;
   }
   /* Le PDF part de l'étude enregistrée, jamais d'un essai en cours. */
   const enPdf = v => v.pdf ? `<div class="gestes"><button class="pilule" data-fiche="bpPdf" data-f="bp-pdf">${v.exemple ? "Enregistrer l'exemple en PDF" : "Enregistrer en PDF"}</button></div>${cap(`Pour le producteur : aucun voisin n'y est nommé. Les curseurs n'y comptent pas.`)}<p class="cap" id="bp-enregistre" role="status"></p>` : "";
   const corps = v => { const o = v.ouverts.includes("tout"); return `${simple(v)}${alertes(v.alertes)}${enPdf(v)}<button class="deplier" id="bp-tout" data-fiche="bpOuvrir" data-v="tout" data-f="bp-tout" aria-expanded="${o}">${o ? "Replier" : "Tout voir : valeurs, risques, voisins, années"}</button>${o ? complet(v) : ""}`; };
-  return { html, cumul, ecarts, resultat, lu, reglages, chiffre, abs, enMois };
+  return { html, versOnglet, dates, cumul, ecarts, resultat, lu, reglages, chiffre, abs, enMois };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./schemas.js")] : [Calculs, Schemas]));
 if (typeof module !== "undefined") module.exports = Plan;

@@ -10,7 +10,7 @@ Le business plan de `docs/bp-2026-12.md` reste la référence pour un vrai dossi
 |---|---|
 | `config.toml`, `[finance]` | Réglages, bornes, sources, valeurs par taille et par support |
 | `app/finance.js` | Le calcul. Le partage et le prix de chaque voisin viennent de `app/bp.js` |
-| `app/plan-complet.js` | L'écran, dans l'onglet Prix et BP |
+| `app/plan-complet.js` | L'écran : résultats dans l'onglet Prix et BP, saisies dans l'onglet Paramètres |
 | `app/excel.js`, `app/bp-excel.js` | Le classeur Excel, avec ses formules |
 
 ## Les règles
