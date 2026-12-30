@@ -43,17 +43,17 @@ const Finance = (B => {
   function calculer(d0, h, cfg, choix = {}, memoire, commun = null) {
     const d = d0.neuve ? { ...d0, vente: h.tarif_neuf } : d0, [an0, m] = B.depart(d.debut), acc = commun || partager(d, h, choix, memoire), poids = v => v.accord ? 1 : h.part / 100, r = h.actualisation / 100, frais_an = choix.frais_an ?? d.frais_an[1];
     /* Combien de fois les onduleurs changent pendant l'étude. La dépense est mise de côté en parts égales. */
-    const construction = d.neuve ? d.kw * h.invest : 0, remplacements = Math.floor((d.age + h.duree - 1) / h.onduleurs_ans) - Math.floor(d.age / h.onduleurs_ans), lignes = []; let quote = 1;
+    const construction = d.neuve ? d.kw * h.invest : 0, remplacements = Math.floor((d.age + h.duree - 1) / h.onduleurs_ans) - Math.floor(d.age / h.onduleurs_ans), lignes = [], siens = []; let quote = 1;
     for (let t = 0; t < h.duree; t++) {
       const a = an0 + t, inf = hausse(h.inflation, t), g = B.avant(d.fin, a, m), capte = B.capte(h, a, m), garanti = d.vente * hausse(h.vente_pct, t), reseau = hausse(h.turpe_pct, t) * (a >= 2029 ? 1 + h.turpe_marche / 100 : 1), age = d.age + t + 1;
       const production = d.kwh_an * h.production / 100 * hausse(-h.degradation, t), tarif = g * garanti + (1 - g) * capte, garde = d.garde ? g * (garanti - capte) : 0, vente_marche = (d.complement ? 1 : 1 - g) * h.agregateur * inf;
       const tous = d.voisins.filter(v => acc.annees[t].voisins[v.cle]).map(v => ({ v, x: acc.annees[t].voisins[v.cle] })), f_ = d.fractions && d.fractions(tous.map(({ v }) => v.cle))[d.id], vus = f_ ? tous.map(({ v, x }) => ({ v, x: { ...x, kwh: x.kwh * f_[v.cle], verse: x.verse * f_[v.cle] } })) : tous;
       /* Sa part des frais de l'opération : celle de l'énergie qu'il partage cette année-là. */
-      const pese = l => somme(l, ({ v, x }) => x.kwh * poids(v)), q = !f_ ? 1 : pese(tous) ? pese(vus) / pese(tous) : 1 / d.producteurs.length; if (!t) quote = q;
+      const pese = l => somme(l, ({ v, x }) => x.kwh * poids(v)), q = !f_ ? 1 : pese(tous) ? pese(vus) / pese(tous) : 1 / d.producteurs.length; if (!t) quote = q; siens.push({ annee: a, voisins: Object.fromEntries(vus.map(({ v, x }) => [v.cle, x])) });
       const partage_kwh = h.production / 100 * somme(vus, ({ v, x }) => x.kwh * poids(v)), ventes_acc = h.production / 100 * somme(vus, ({ v, x }) => x.verse * poids(v));
       const taux = d.kw < cfg.ifer_seuil_kw ? 0 : (d.recente && age > cfg.contrat_ans ? cfg.ifer_apres : h.ifer) + (!d.recente && a >= cfg.ifer_plus_ans[0] && a <= cfg.ifer_plus_ans[1] ? cfg.ifer_plus : 0);
       const ex = { maintenance: d.kw * h.maintenance * inf, assurance: d.kw * h.assurance * inf, loyer: d.kw * h.loyer * inf, onduleurs: d.kw * h.onduleurs * remplacements / h.duree * inf, societe: h.societe * inf, turpe: h.turpe_fixe * reseau, cfe: d.kw * h.cfe * inf, ifer: d.kw * taux * inf };
-      const signes = somme(vus, ({ v }) => poids(v)), la = signes > 0 ? 1 : 0, f = hausse(h.frais_pct, t), presents = signes * hausse(-h.departs, t), pmo = { signes, gestion: la * frais_an * f * q, fixe: la * h.pmo_fixe * inf * q, presents, cotisations: presents * h.cotisation * f * q }; pmo.contribution = Math.max(0, pmo.gestion + pmo.fixe - pmo.cotisations);
+      const signes = somme(vus, ({ v }) => poids(v)), la = signes > 0 ? 1 : 0, f = hausse(h.frais_pct, t), presents = signes * hausse(-h.departs, t), pmo = { signes, gestion: la * frais_an * f * q, fixe: la * h.pmo_fixe * inf * q, presents, cotisations: presents * h.cotisation * f * q, ...(f_ ? { quote: q } : {}) }; pmo.contribution = Math.max(0, pmo.gestion + pmo.fixe - pmo.cotisations);
       lignes.push({ annee: a, g, garanti, capte, tarif, garde, vente_marche, production, partage_kwh, ventes_acc, ...ex, entretien: somme(Object.values(ex)), pmo, impayes: ventes_acc * h.impayes / 100, gestion_reseau: la * h.gestion_centrale * reseau, indice_acc: hausse(h.acc_pct, t) });
     }
     const base = d.neuve ? construction * (1 + (h.raccordement + h.projet) / 100) : 0, montage = d.voisins.some(v => poids(v) > 0) ? h.montage * quote : 0, n = d.neuve ? h.pret : h.pret_ans, dette = !n ? 0 : d.neuve ? base * h.dette / 100 : h.pret_reste, i = h.taux / 100;
@@ -68,7 +68,7 @@ const Finance = (B => {
       return conclure(annees, h, { investissement, apport: investissement - (d.neuve ? dette : 0), neuve: d.neuve, n, facteur });
     }
     const sans = comptes(false), avec = comptes(true), vaut = f => somme(lignes.map((l, t) => f(l) / (1 + r) ** (t + 1))), vendu = vaut(l => l.partage_kwh / 1000 * l.indice_acc) * (1 - h.impayes / 100);
-    return assembler({ sans, avec, dette, duree_pret: n, annuite, construction, montage, partis: acc.partis, revus: d.voisins.filter(v => acc.annees.some((a, t) => a.voisins[v.cle] && a.voisins[v.cle].prix < v.prix * hausse(h.acc_pct, t) - 1e-6)).map(v => v.cle), partage: acc,
+    return assembler({ sans, avec, dette, duree_pret: n, annuite, construction, montage, partis: acc.partis, revus: d.voisins.filter(v => acc.annees.some((a, t) => a.voisins[v.cle] && a.voisins[v.cle].prix < v.prix * hausse(h.acc_pct, t) - 1e-6)).map(v => v.cle), partage: d.fractions ? { ...acc, annees: siens } : acc,
       sommes: { depenses: base + vaut(l => l.entretien), produit: vaut(l => l.production / 1000), renonce: montage + vaut(l => l.partage_kwh / 1000 * (l.tarif - l.garde - l.vente_marche) + l.pmo.contribution + l.gestion_reseau), vendu } });
   }
   /* Ce qui se lit de deux comptes, sans puis avec : pareil pour une centrale ou pour toutes celles d'un propriétaire. */
@@ -88,11 +88,11 @@ const Finance = (B => {
   /* Les centrales d'un même propriétaire : leurs comptes s'additionnent, puis l'impôt et ce qui en découle se refont une fois. */
   const SOMMES = ["production", "partage_kwh", "ventes_acc", "surplus_kwh", "entretien", "recettes", "agregateur", "charges", "charges_acc", "ebe", "amortissement", "annuite", "interets", "capital", "reste", "impayes", "gestion_reseau"];
   function reunir(l, h, neuves) {
-    if (l.length === 1) return l[0]; const plus = f => somme(l, f), cote = c => {
+    if (l.length === 1) return { ...l[0], centrales: l }; const plus = f => somme(l, f), cote = c => {
       const annees = l[0][c].annees.map((a, t) => { const x = Object.fromEntries(SOMMES.map(k => [k, plus(r => r[c].annees[t][k])])); return { annee: a.annee, ...x, pmo: { contribution: plus(r => r[c].annees[t].pmo.contribution) }, dscr: x.annuite ? x.ebe / x.annuite : null }; });
       return conclure(annees, h, { investissement: plus(r => r[c].investissement), apport: plus(r => r[c].apport), neuve: neuves, n: Math.max(...l.map(r => r.duree_pret)), facteur: null });
     };
-    return assembler({ sans: cote("sans"), avec: cote("avec"), dette: plus(r => r.dette), duree_pret: Math.max(...l.map(r => r.duree_pret)), annuite: plus(r => r.annuite), construction: plus(r => r.construction), montage: plus(r => r.montage), partis: l[0].partis, revus: l[0].revus, partage: l[0].partage, sommes: Object.fromEntries(Object.keys(l[0].sommes).map(k => [k, plus(r => r.sommes[k])])) });
+    return assembler({ sans: cote("sans"), avec: cote("avec"), dette: plus(r => r.dette), duree_pret: Math.max(...l.map(r => r.duree_pret)), annuite: plus(r => r.annuite), construction: plus(r => r.construction), montage: plus(r => r.montage), partis: l[0].partis, revus: l[0].revus, centrales: l, sommes: Object.fromEntries(Object.keys(l[0].sommes).map(k => [k, plus(r => r.sommes[k])])) });
   }
 
   /* ---------- Une boucle ---------- */
@@ -114,11 +114,11 @@ const Finance = (B => {
   function totaliser(l) {
     const cote = c => ({ van: somme(l, r => r[c].van), investissement: somme(l, r => r[c].investissement), apport: somme(l, r => r[c].apport), tresorerie: somme(l, r => r[c].tresorerie), flux_projet: l[0][c].flux_projet.map((_, t) => somme(l, r => r[c].flux_projet[t])), flux_apport: l[0][c].flux_apport.map((_, t) => somme(l, r => r[c].flux_apport[t])),
       annees: l[0][c].annees.map((a, t) => ({ annee: a.annee, ...Object.fromEntries([...SOMMES, "impot", "flux", "tresorerie"].map(k => [k, somme(l, r => r[c].annees[t][k])])) })) });
-    return assembler({ sans: cote("sans"), avec: cote("avec"), montage: somme(l, r => r.montage), dette: somme(l, r => r.dette), partis: l[0].partis, partage: l[0].partage, sommes: Object.fromEntries(Object.keys(l[0].sommes).map(k => [k, somme(l, r => r.sommes[k])])) });
+    return assembler({ sans: cote("sans"), avec: cote("avec"), montage: somme(l, r => r.montage), dette: somme(l, r => r.dette), partis: l[0].partis, sommes: Object.fromEntries(Object.keys(l[0].sommes).map(k => [k, somme(l, r => r.sommes[k])])) });
   }
   function etudierBoucle(dossiers, x, cfg, memoire = new Map()) {
     const cas = q => calculerBoucle(dossiers, x.map(y => B.cote(y.hyp, y.liste, q)), cfg, { frais_an: dossiers[0].frais_an[2 - q] }, memoire), l = [cas(0), cas(1), cas(2)], trois = f => ({ prudent: f(l[0]), central: f(l[1]), favorable: f(l[2]) });
-    return { proprietaires: l[1].map((p, i) => ({ id: p.id, ids: p.l.map(j => dossiers[j].id), nom: nommer(p.l.map(j => dossiers[j])), ...trois(c => c[i].r) })), total: trois(c => totaliser(c.map(p => p.r))) };
+    return { proprietaires: l[1].map((p, i) => ({ id: p.id, ids: p.l.map(j => dossiers[j].id), nom: nommer(p.l.map(j => dossiers[j])), kw: somme(p.l, j => dossiers[j].kw), ...trois(c => c[i].r) })), total: trois(c => totaliser(c.map(p => p.r))) };
   }
 
   /* Un prêt dont on ne connaît pas la durée : sans elle, il ne serait jamais remboursé et le résultat serait faux. hyp : rendu de Bp.lire. */
@@ -172,6 +172,6 @@ const Finance = (B => {
   /* Des chiffres inventés : une centrale de 1 MWc et douze voisins. */
   const exemple = neuve => ({ neuve: !!neuve, support: 0, kw: 1000, kwh_an: 1.1e6, debut: "2027-01", age: neuve ? 0 : 6, recente: !!neuve, vente: neuve ? null : 88, fin: neuve ? "2047-01-01" : "2040-12-31", garde: false, complement: !!neuve, frais_an: [2000, 3000, 5000], estimes: [],
     voisins: Array.from({ length: 12 }, (_, i) => ({ cle: "e" + i, nom: "Voisin " + (i + 1), accord: false, prix: 105, paye: 124 + i * 2, accise: 0, gestion: 66, fin: `${2028 + i % 4}-12-31` })), partage: cles => Object.fromEntries(cles.map(k => [k, 50000])) });
-  return { liste, tri, seule, calculer, trous, etudier, effets, hypotheses, etudierBoucle, effetsBoucle, dossier, exemple, support, SUPPORTS };
+  return { liste, tri, seule, calculer, trous, etudier, effets, hypotheses, etudierBoucle, effetsBoucle, PROPRES, dossier, exemple, support, SUPPORTS };
 })(typeof module !== "undefined" ? require("./bp.js") : Bp);
 if (typeof module !== "undefined") module.exports = Finance;

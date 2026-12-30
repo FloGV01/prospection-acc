@@ -1,8 +1,12 @@
 """Le business plan d'une boucle : un par propriétaire, et le total. Les frais de l'opération ne comptent qu'une fois. Chiffres inventés, recalculés ici à part."""
+import base64
+import io
 import json
 import subprocess
 
+import openpyxl
 import pytest
+import tableur
 
 from prospection import config
 
@@ -124,3 +128,44 @@ def test_le_plan_simple_partage_le_gain_entre_producteurs():
 def test_il_manque_quelque_chose_a_chaque_producteur():
     r = js("return B.manque([{ qui: 'Un', courbe: 1, vente: 60, fin: '2030-01-01', ecrit: '2026-12-01', frais_an: 2000 }, { qui: 'Deux', id: 'B', vente: 60, ecrit: '2026-12-01' }], [{ nom: 'V', facture: 1, courbe: 1, fin: 1, minimum: false }]);")
     assert [(m["qui"], m["cle"]) for m in r] == [("Deux", "courbe"), ("Deux", "fin")]
+
+
+# ---------- Le tableur ----------
+
+def tableur_de(proprietaire="'B'", neuves=("true", "true"), qui="B", c="{}"):
+    """Le fichier du propriétaire « qui », et ce que l'app calcule pour lui."""
+    r = js(f"const X = require({json.dumps(str(APP / 'bp-excel.js'))}); const l = boucle([ex('A', {neuves[0]}, 1000), ex('B', {neuves[1]}, 500, {{ proprietaire: {proprietaire} }})], i => i ? .3 : .7), {{ x, e }} = etudier(l, {c}), p = e.proprietaires.find(p => p.id === '{qui}');"
+           "const centrales = p.ids.map(id => { const i = l.findIndex(d => d.id === id); return { nom: l[i].nom, d: l[i], hyp: x[i].hyp, liste: x[i].liste, corrections: {} }; });"
+           "return { o: Buffer.from(X.classeur({ nom: p.nom, centrales, cfg: v.fin, etude: p, effets: F.effetsBoucle(l, x, v.fin, p.id), boucle: e, date: '2026-12-29', exemple: true })).toString('base64'), van: p.central.avec.van, gain: p.central.gain_van };")
+    return base64.b64decode(r["o"]), r
+
+
+EXCELS = [dict(), dict(qui="A"), dict(proprietaire="'A'", qui="A"), dict(proprietaire="'A'", qui="A", neuves=("false", "true")), dict(neuves=("false", "false"), c="{ A: { cotisation: 40 } }")]
+
+
+@pytest.mark.parametrize("o", EXCELS)
+def test_l_excel_de_la_boucle_retrouve_l_app(o):
+    octets, r = tableur_de(**o)
+    w = openpyxl.load_workbook(io.BytesIO(octets), data_only=True)
+    assert "La boucle" in w.sheetnames and ("Hypothèses 2" in w.sheetnames) == (o.get("proprietaire") == "'A'")
+    vu = tableur.recalculer(io.BytesIO(octets))
+    assert len(vu) > 400
+    for (feuille, case), b in vu.items():
+        a = w[feuille][case].value
+        assert b == pytest.approx(a, abs=1e-4, rel=1e-6) if isinstance(a, (int, float)) else (a or "") == b, (feuille, case, a, b)
+    ligne = next(x for x in w["Synthèse"].iter_rows() if str(x[0].value).startswith("Valeur créée"))
+    assert ligne[2].value == pytest.approx(r["van"]) and ligne[3].value == pytest.approx(r["gain"])
+
+
+def test_un_reglage_commun_ne_se_change_qu_une_fois():
+    """Deux centrales, une seule case pour la hausse des charges : la changer dans la première change les deux."""
+    o, _ = tableur_de(proprietaire="'A'", qui="A")
+    w = openpyxl.load_workbook(io.BytesIO(o))
+    for nom, case in w["Hypothèses 1"].iter_rows(min_col=1, max_col=2):
+        if nom.value == "Hausse des charges":
+            case.value = 3
+    s = io.BytesIO()
+    w.save(s)
+    vu, voulu = tableur.recalculer(s), tableur_de(proprietaire="'A'", qui="A", c="{ A: { inflation: 3 } }")[1]
+    ligne = next(x[0].row for x in w["Synthèse"].iter_rows() if str(x[0].value).startswith("Valeur créée"))
+    assert vu[("Synthèse", f"C{ligne}")] == pytest.approx(voulu["van"], rel=1e-6)
