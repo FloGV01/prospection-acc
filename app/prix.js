@@ -5,14 +5,25 @@ const Prix = (() => {
   const trois = v => [v, v, v];
 
   /* La taxe que le voisin ne paie plus sur l'électricité partagée : seulement si la centrale fait moins de 1 MW. */
-  const accise = (c, p, contrat) => c.kw < p.accise_max_kw ? contrat.taxe : trois(0);
+  const accise = (c, p, contrat) => { const f = petites(c, p.accise_max_kw); return f === 1 ? contrat.taxe : contrat.taxe.map(t => t * f); };
+  /* La part de l'énergie partagée qui vient de centrales de moins de `max` kW. Dans une boucle, chaque producteur compte pour ce qu'il partage. */
+  function petites(c, max) {
+    if (!c.producteurs) return c.kw < max ? 1 : 0; const somme = l => l.reduce((s, x) => s + x.poids, 0), l = c.producteurs.filter(x => x.kw < max);
+    return l.length === c.producteurs.length ? 1 : l.length ? somme(l) / somme(c.producteurs) : 0;
+  }
   /* L'avantage tombe avec l'article 68 de la loi de finances 2027, votée, pas encore promulguée. Le réglage vaut pour toutes les centrales. */
-  const avecTaxe = (p, base, due) => ({ ...p, accise_max_kw: due ? 0 : base.accise_max_kw }), taxeDue = (p, base) => p.accise_max_kw < base.accise_max_kw, concernee = (c, base) => c.kw < base.accise_max_kw, depart = base => avecTaxe(base, base, !!base.accise_due);
+  const avecTaxe = (p, base, due) => ({ ...p, accise_max_kw: due ? 0 : base.accise_max_kw }), taxeDue = (p, base) => p.accise_max_kw < base.accise_max_kw, concernee = (c, base) => petites(c, base.accise_max_kw) > 0, depart = base => avecTaxe(base, base, !!base.accise_due);
   /* contrat : le contrat probable du voisin (contrat.js). paye : la fourniture lue sur sa vraie facture, qui l'emporte. */
   const plafond = (c, p, contrat, paye) => accise(c, p, contrat).map((t, i) => t + (paye === undefined ? contrat.paye[i] : paye));
 
   /* Complément de rémunération gardé : le producteur ne renonce qu'au prix de marché. */
-  const plancher = (c, p, vente, garde) => garde && c.plancher.complement ? p.marche : vente !== undefined ? trois(vente) : c.plancher.prix;
+  const seul = (c, p, vente, garde) => garde && c.plancher.complement ? p.marche : vente !== undefined ? trois(vente) : c.plancher.prix;
+  /* Dans une boucle, chaque producteur a le sien ; ce qu'il a confirmé l'emporte sur le cas étudié. Celui de la boucle est leur moyenne, au poids de l'énergie partagée. */
+  const planchers = (c, p, garde) => c.producteurs.map(x => seul(x, p, x.reglages.vente, x.reglages.complement === undefined ? garde : x.reglages.complement === 1));
+  function plancher(c, p, vente, garde) {
+    if (!c.producteurs) return seul(c, p, vente, garde); const l = planchers(c, p, garde), total = c.producteurs.reduce((s, x) => s + x.poids, 0);
+    return l.every(Boolean) ? [0, 1, 2].map(i => l.reduce((s, b, j) => s + b[i] * c.producteurs[j].poids, 0) / total) : null;
+  }
 
   /* Le voisin gagne d'abord son minimum, le reste de la marge se partage. null : il n'y gagnerait pas assez.
      commun : un même prix pour tous, décidé par Florent. */
@@ -34,7 +45,11 @@ const Prix = (() => {
 
   /* Au-dessus de 500 kW, on ne sait pas si le complément est gardé : on calcule les deux, le plus prudent d'abord.
      dit : 1 gardé, 0 perdu, quand le producteur l'a confirmé. */
-  const cas = (c, dit) => !c.plancher.complement ? ["seul"] : dit === 1 ? ["garde"] : dit === 0 ? ["perdu"] : ["perdu", "garde"];
+  const cas = (c, dit) => {
+    if (!c.producteurs) return casSeul(c, dit); const l = c.producteurs.filter(x => x.plancher.complement).map(x => casSeul(x, x.reglages.complement));
+    return !l.length ? ["seul"] : l.some(x => x.length > 1) ? ["perdu", "garde"] : l.every(x => x[0] === l[0][0]) ? l[0] : ["seul"];      // ["seul"] : chacun a confirmé le sien, rien à comparer
+  };
+  const casSeul = (c, dit) => !c.plancher.complement ? ["seul"] : dit === 1 ? ["garde"] : dit === 0 ? ["perdu"] : ["perdu", "garde"];
 
   /* Intéressant seulement si la centrale y gagne dans le cas le plus prudent. Un prix inconnu reste à demander. */
   function juger(liste) {
@@ -47,6 +62,6 @@ const Prix = (() => {
   /* Ce que gagnerait un voisin si la taxe restait due sur l'énergie partagée (loi de finances 2027, article 68). */
   const sansTaxe = v => v.economie[1] - v.accise * v.recu_kwh / 1000;
 
-  return { depart, avecTaxe, taxeDue, concernee, sansTaxe, accise, foyers, gestion, plafond, plancher, proposer, euros, cas, juger };
+  return { depart, avecTaxe, taxeDue, concernee, petites, sansTaxe, accise, foyers, gestion, plafond, plancher, planchers, proposer, euros, cas, juger };
 })();
 if (typeof module !== "undefined") module.exports = Prix;

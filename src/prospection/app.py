@@ -244,7 +244,7 @@ def exporter(cfg: dict) -> None:
     noms.proposer(contenus["voisins"], noms.lire_probables(config.RACINE / "donnees" / "noms-probables.csv"), cfg["zone"]["epci"])
     contenus["reglages"] |= {"replie_mwh": cfg["affichage"]["replie_mwh"], "dependance": cfg["affichage"]["dependance"], "baisse": cfg["affichage"]["baisse"], "gain_cercle_min": cfg["affichage"]["gain_cercle_min"], "bp": cfg["bp"]["reglages"], "finance": cfg["finance"], "optimum": cfg["optimum"],
                              "tranches_mwh": cfg["classement"]["tranches_mwh"],
-                             "regles": cfg["regles"] | {"puissance_min_kw": cfg["sources"]["registre"]["puissance_min_kw"]}}
+                             "regles": cfg["regles"] | {"puissance_min_kw": cfg["sources"]["registre"]["puissance_min_kw"], "perimetre": cfg["perimetre"]}}
     contenus["baremes"] = plancher.baremes(plancher.charger(), cfg)
     contenus["terrains"] = terrains.exporter(cfg, communes, centre)
     contenus["fonds"] = fonds.exporter(cfg, zone, centre, dossier / "fonds")

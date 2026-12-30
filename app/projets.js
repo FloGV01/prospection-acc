@@ -1,7 +1,7 @@
 /* Un projet de boucle : une vue posée sur une centrale. Aucun écran ici. Testé par tests/test_projets.py.
    Ce que Florent apprend (consommations, factures, accords, refus, voisins ajoutés) est commun à tous les projets ;
    ce qu'il choisit (voisins écartés, prix, réglages du business plan) est propre à chacun. Un projet s'archive ou se supprime ; les deux s'annulent. */
-const Projets = ((K, Z) => {
+const Projets = ((K, Z, B) => {
   const ETAPES = { idee: "Idée", contact: "Contact pris", qualification: "En qualification", pret: "Prêt à présenter", abandonne: "Abandonné" };
   const VERDICT = { interessant: "Intéressant", creuser: "À creuser", non: "Pas intéressant" }, NOM_MAX = 120, NOTE_MAX = 2000;
   /* La fin du contrat et l'accord de l'acheteur sont des faits, lus sur un papier : ils ne dépendent pas du projet. */
@@ -22,12 +22,15 @@ const Projets = ((K, Z) => {
   /* brut : les lignes de la base, rangées par champ. Sans nom ni centrale, ce n'est pas un projet. */
   function lire(brut) {
     const nom = texte(brut.nom, NOM_MAX), centrale = /^[A-Za-z0-9]+$/.test(brut.centrale) && typeof brut.centrale === "string" ? brut.centrale : ""; if (!nom || !centrale) return null;
-    return { nom, centrale, zone: Z.de(brut.zone), etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, optimum: objet(brut.optimum).voisins ? brut.optimum : null, bp: sauf(brut.bp, FAITS_BP) };
+    return { nom, centrale, zone: Z.de(brut.zone), etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, optimum: objet(brut.optimum).voisins ? brut.optimum : null, bp: sauf(brut.bp, FAITS_BP), producteurs: B.lire(brut.producteurs) };
   }
 
   /* ---------- Écrire ---------- */
   const champ = (id, quoi, valeur) => ({ [`j_${id}_${quoi}`]: { valeur } });
+  /* Un producteur de la boucle, en plus de la centrale du projet : v à null pour le retirer. */
+  const producteur = (id, centrale, v) => ({ [`e_${id}_${centrale}`]: { valeur: v } });
   const lignes = (id, p) => ({
+    ...Object.assign({}, ...Object.entries(p.producteurs || {}).map(([k, v]) => producteur(id, k, v))),
     ...champ(id, "nom", p.nom), ...champ(id, "centrale", p.centrale), ...champ(id, "zone", Z.de(p.zone)), ...champ(id, "etape", p.etape || "idee"), ...(p.note ? champ(id, "note", p.note) : {}), ...(p.repere ? champ(id, "repere", p.repere) : {}),
     ...(p.cercle ? { [`o_${id}_cercle`]: { valeur: p.cercle } } : {}), ...(p.optimum ? { [`o_${id}_optimum`]: { valeur: p.optimum } } : {}),
     ...Object.fromEntries([...Object.entries(p.choix).map(([k, v]) => [`c_${id}_${k}`, v]), ...Object.entries(p.prix).map(([k, v]) => [`p_${id}_${k}`, v]), ...Object.entries(p.bp).map(([k, v]) => [`b_${id}_${k}`, v])].map(([k, valeur]) => [k, { valeur }])),
@@ -44,7 +47,7 @@ const Projets = ((K, Z) => {
   }
   /* Ses lignes à lui, jamais celles de sa centrale ni de ses voisins. remet : de quoi annuler. */
   function supprimer(lignes, id) {
-    const siennes = Object.entries(lignes).filter(([k, d]) => /^[jcpbo]_/.test(k) && k.split("_")[1] === id && d.valeur !== null);
+    const siennes = Object.entries(lignes).filter(([k, d]) => /^[jcpboe]_/.test(k) && k.split("_")[1] === id && d.valeur !== null);
     return { efface: Object.fromEntries(siennes.map(([k]) => [k, { valeur: null }])), remet: Object.fromEntries(siennes.map(([k, { valeur }]) => [k, { valeur }])) };
   }
   /* Défait un geste { ecrit, remet }, et lui seul : ce qu'un autre appareil a écrit entre-temps reste. Vide : plus rien à défaire. */
@@ -89,6 +92,6 @@ const Projets = ((K, Z) => {
     const pris = new Set(Object.values(projets).map(p => p.nom)), b = base.trim().slice(0, 110); if (!pris.has(b)) return b;
     let n = 2; while (pris.has(`${b} ${n}`)) n++; return `${b} ${n}`;
   }
-  return { ETAPES, VERDICT, NOM_MAX, NOTE_MAX, FAITS_BP, estProjet, identifiant, lire, champ, creer, changements, dupliquer, supprimer, defaire, choisir, vue, plan, repere, memesPrix, ecart, ranger, nomLibre };
-})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./zones.js")] : [Calculs, Zones]));
+  return { ETAPES, VERDICT, NOM_MAX, NOTE_MAX, FAITS_BP, estProjet, identifiant, lire, champ, producteur, creer, changements, dupliquer, supprimer, defaire, choisir, vue, plan, repere, memesPrix, ecart, ranger, nomLibre };
+})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./zones.js"), require("./boucle.js")] : [Calculs, Zones, Boucle]));
 if (typeof module !== "undefined") module.exports = Projets;

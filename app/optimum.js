@@ -1,7 +1,7 @@
 /* L'optimum d'une centrale : quel groupe de voisins, à quel prix pour chacun, avec quelle clé de répartition. Aucun écran ici.
    Règles et limites : docs/specs/2026-12-30-optimum.md. Testé par tests/test_optimum.py.
    C'est une recherche pas à pas : le meilleur groupe trouvé, pas une preuve qu'il n'en existe aucun autre. */
-const Optimum = ((K, A) => {
+const Optimum = ((K, A, B, P) => {
   const somme = (l, f) => l.reduce((s, x, i) => s + f(x, i), 0), acquis = v => v.etat === "accord";
 
   /* Un groupe, au prorata. marge : ce que ce voisin apporte à partager entre lui et le producteur, sa gestion payée. du : son minimum ;
@@ -43,19 +43,31 @@ const Optimum = ((K, A) => {
   /* Ce qui cloche dans un calcul par rapport aux minimums, null si tout tient. Un optimum pris se périme : prix corrigé, voisin parti ou ajouté. */
   function tenir(e, x) {
     const ici = new Map(e.gardes.map(v => [v.cle, v])), gain = v => e.cas[0].par[v.cle] / 1000 * (v.haut[1] - v.prix) - v.gestion;
-    const partis = Object.entries(e.optimum?.voisins || {}).filter(([k, prix]) => prix > 0 && !ici.has(k)).length, sous = e.gardes.filter(v => !acquis(v) && v.prix !== null && gain(v) < x.min_voisin - 2).length, prod = (e.euros.prod?.[1] ?? 0) < x.min_prod - 2;
+    const partis = Object.entries(e.optimum?.voisins || {}).filter(([k, prix]) => prix > 0 && !ici.has(k)).length, sous = e.gardes.filter(v => !acquis(v) && v.prix !== null && gain(v) < x.min_voisin - 2).length, prod = e.proprietaires ? e.proprietaires.some(p => (p.euros?.[1] ?? 0) < x.min_prod - 2) : (e.euros.prod?.[1] ?? 0) < x.min_prod - 2;
     return partis || sous || prod ? { partis, sous, prod } : null;
   }
   function chercher(M, c, e, base, seuils, actuel = e) {
-    if (!e.plancher) return { etat: "inconnu" };
-    const x = { ...lireSeuils(seuils, e.prix_donnes), bas: e.plancher[1], frais: e.frais[1] }, aujourdhui = new Map(actuel.gardes.map(v => [v.cle, v.prix])),
+    if (!e.plancher) return { etat: "inconnu" }; c = e.centrale || c;
+    /* Dans une boucle, chaque propriétaire doit avoir son minimum. */
+    const x = { ...lireSeuils(seuils, e.prix_donnes), bas: e.plancher[1], frais: e.frais[1] }, min_seul = x.min_prod, n = e.proprietaires?.length || 1; x.min_prod *= n;
+    const aujourdhui = new Map(actuel.gardes.map(v => [v.cle, v.prix])),
       candidats = [...e.gardes, ...e.hors.filter(v => v.etat === "prix")].filter(v => acquis(v) || v.haut[1] > x.bas).map(v => acquis(v) ? { ...v, fige: aujourdhui.get(v.cle) ?? v.prix } : v);
     if (!candidats.length) return { etat: "rien", raison: "prix" };
     const g = grouper(M, c, candidats, x); if (!g.l.length) return { etat: "rien", raison: "voisin" }; if (g.reste < x.min_prod) return { etat: "rien", raison: "seuil", manque: x.min_prod - g.reste };
     /* Au-dessus des minimums, la marge se partage selon le réglage général, sans jamais priver le producteur du sien. */
     const large = somme(g.l, (v, i) => acquis(v) ? 0 : g.marge[i] - g.du[i]), part = large > 0 ? Math.min(1 - base.part_producteur, (g.reste - x.min_prod) / large) : 0;
-    const groupe = g.l.map((v, i) => { const recu = g.par[v.cle], voulu = g.du[i] + part * (g.marge[i] - g.du[i]), prix = acquis(v) ? v.fige : recu ? Math.round(Math.min(v.haut[1], Math.max(x.bas, v.haut[1] - (voulu + v.gestion) * 1000 / recu)) * 1e4) / 1e4 : x.bas; return { ...v, recu_kwh: recu, prix, gain: recu / 1000 * (v.haut[1] - prix) - v.gestion }; }).sort((a, b) => b.recu_kwh - a.recu_kwh);
-    return { etat: "trouve", groupe, dehors: candidats.filter(v => !g.l.includes(v)).map(v => v.cle), total_kwh: g.total_kwh, autoconsommation: c.kwh_an ? g.total_kwh / c.kwh_an : 0, gain_prod: somme(groupe, v => v.recu_kwh / 1000 * (v.prix - x.bas)) - x.frais, gain_voisins: somme(groupe, v => v.gain), cles: comparer(M, c, g, x), cas: e.cas[0].quoi,
+    const partager = part => g.l.map((v, i) => { const recu = g.par[v.cle], voulu = g.du[i] + part * (g.marge[i] - g.du[i]), prix = acquis(v) ? v.fige : recu ? Math.round(Math.min(v.haut[1], Math.max(x.bas, v.haut[1] - (voulu + v.gestion) * 1000 / recu)) * 1e4) / 1e4 : x.bas; return { ...v, recu_kwh: recu, prix, gain: recu / 1000 * (v.haut[1] - prix) - v.gestion }; }).sort((a, b) => b.recu_kwh - a.recu_kwh);
+    let groupe = partager(part), chacun = null;
+    if (c.producteurs) {
+      const planchers = e.producteurs.map(p => p.plancher), voir = l => { const r = A.compter(M, c, l, g.par, e.plancher, e.frais, planchers), qui = B.parProprietaire(r.producteurs).sort((a, b) => a.euros[1] - b.euros[1]); return { l, qui, gain: r.euros.prod[1], bon: qui[0].euros[1] >= min_seul }; };
+      /* Celui qui gagne le moins fixe la limite : on laisse aux voisins ce qu'on peut sans le priver. */
+      let r = voir(groupe); if (!r.bon) {
+        const plein = voir(partager(0)); if (!plein.bon) return { etat: "rien", raison: "producteur", qui: plein.qui[0].nom, manque: min_seul - plein.qui[0].euros[1] };
+        let a = 0, b = part; r = plein; for (let i = 0; i < 12; i++) { const m = (a + b) / 2, t = voir(partager(m)); if (t.bon) { a = m; r = t; } else b = m; }
+      }
+      groupe = r.l; chacun = { gain_prod: r.gain, proprietaires: e.proprietaires.map(p => r.qui.find(q => q.id === p.id)) };
+    }
+    return { etat: "trouve", groupe, dehors: candidats.filter(v => !g.l.includes(v)).map(v => v.cle), total_kwh: g.total_kwh, autoconsommation: c.kwh_an ? g.total_kwh / c.kwh_an : 0, gain_prod: chacun ? chacun.gain_prod : somme(groupe, v => v.recu_kwh / 1000 * (v.prix - x.bas)) - x.frais, ...(chacun ? { proprietaires: chacun.proprietaires } : {}), gain_voisins: somme(groupe, v => v.gain), cles: comparer(M, c, g, x), cas: e.cas[0].quoi,
       avant: { cles: actuel.gardes.map(v => v.cle), tient: !tenir(actuel, x), total_kwh: actuel.total_kwh, nombre: actuel.nombre, gain_prod: actuel.euros.prod?.[1] ?? 0, gain_voisins: actuel.euros.conso?.[1] ?? 0 } };
   }
 
@@ -85,5 +97,5 @@ const Optimum = ((K, A) => {
   }
 
   return { chercher, tenir, comparer, choix, pareil, lireSeuils, faits };
-})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./affinage.js")] : [Calculs, Affinage]));
+})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./affinage.js"), require("./boucle.js"), require("./prix.js")] : [Calculs, Affinage, Boucle, Prix]));
 if (typeof module !== "undefined") module.exports = Optimum;
