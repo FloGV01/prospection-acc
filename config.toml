@@ -417,3 +417,16 @@ tarif_neuf = [
   { max = 100, v = [11, 11, 11], source = "Arrêté S21, tarif du 05/06/2026" }, { support = 2, max = 1e9, v = [55, 61.3, 74.1], source = "Appels d'offres au sol, prix moyens de 2025 et 2026" },
   { max = 500, v = [70, 75.5, 88.7], source = "Appel d'offres simplifié, prix moyens des périodes 1 et 2" }, { max = 1e9, v = [75.5, 83, 96.5], source = "Appel d'offres bâtiment, prix moyens des périodes 11 et 12, CRE" },
 ]
+
+[france]
+# La carte de France : tri grossier de toutes les centrales dès 36 kW (docs/specs/2026-12-30-france.md).
+brut = "donnees/brut/france"
+app = "app/donnees/france"
+consommation = "https://opendata.enedis.fr/data-fair/api/v1/datasets/j75xc8cglfk5cp800y9uwqx9/lines"   # consommation par commune et NAF, catégorie entreprises
+communes = "https://geo.api.gouv.fr/communes?fields=code,nom,centre,codeEpci,codeDepartement"
+contours = "https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2026/geojson/departements-1000m.geojson"
+rayon_km = 3                          # communes dont le centre est à moins de 3 km : réglé le 30/12/2026 sur les zones étudiées. Plaine de l'Ain : 20 des 20 premières
+                                      # communes à 0, 3, 5 et 8 km, meilleur ordre à 3 km (0,98). Côtière : 8 des 10 premières à toutes les distances
+kwh_par_kw = 1100                     # seulement si aucune centrale ne permet de l'estimer
+kwh_par_kw_max = 2500                 # au-dessus, l'énergie au registre est impossible (92 centrales le 30/12/2026) : remplacée par l'estimation
+minimum = 90000                       # moins de centrales que cela : registre coupé, rien n'est remplacé

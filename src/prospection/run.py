@@ -17,7 +17,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import (app, bilan, centrales, classement, config, consommateurs, courbes, entreprises, estimation, http, icpe,
+from . import (app, bilan, centrales, classement, config, consommateurs, courbes, entreprises, estimation, france, http, icpe,
                indices, localisation, noms, operations, perimetre, pistes, plancher, proprietaires, solaire)
 from .calendrier import Calendrier
 from .centrales import Centrale
@@ -335,7 +335,7 @@ def exporter(cfg: dict) -> None:
 
 
 ETAPES = {"telecharger": telecharger, "preparer": preparer, "calculer": calculer_tout, "exporter": exporter,
-          "app": app.exporter}
+          "app": app.exporter, "france": france.etape}
 
 
 def main(argv: list[str], etapes: dict[str, Callable[[dict], None]] = ETAPES) -> int:
