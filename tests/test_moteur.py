@@ -239,3 +239,79 @@ def test_le_profil_mesure_ne_change_pas_la_centrale_de_depart(brut):
 def test_plus_de_36_kva_comme_python(brut):
     from prospection import courbes
     assert js(brut, "return M.forme('84', 'TERTIAIRE', 20000, true);") == courbes.cle("84", "TERTIAIRE", 20, 1, plus_36=True) == "NAF8411"
+
+
+# ---------- Plusieurs producteurs dans une boucle (convention Enedis-MOP-CF_037E, version 2, annexe 7) ----------
+
+EST = np.roll(SOLEIL, -12) * ((CAL.quart >= 20) & (CAL.quart < 60))      # une centrale tournée vers l'est, en avance de trois heures
+SUD_EST = [{"id": "sud", "production": 0, "kwh_an": 300_000}, {"id": "est", "production": 1, "kwh_an": 150_000}]
+
+
+@pytest.fixture(scope="module")
+def deux(tmp_path_factory):
+    f = tmp_path_factory.mktemp("moteur") / "deux.json"
+    f.write_text(json.dumps(app.moteur(CAL, FORMES, [SOLEIL, EST])))
+    return f
+
+
+def boucle(fichier, producteurs, voisins=VOISINS):
+    return js(fichier, "return M.partageBoucle(v.p, v.v);", p=producteurs, v=voisins)
+
+
+def test_un_seul_producteur_partage_comme_avant(deux):
+    seul, r = js(deux, "return M.partage(v.c, v.v);", c=CENTRALE, v=VOISINS), boucle(deux, [CENTRALE | {"id": "A"}])
+    assert r["total_kwh"] == pytest.approx(seul["total_kwh"], abs=1e-6) and r["producteurs"]["A"]["total_kwh"] == pytest.approx(seul["total_kwh"], abs=1e-6)
+    for k, x in seul["par"].items():
+        assert r["par"][k] == pytest.approx(x, abs=1e-6) and r["producteurs"]["A"]["par"][k] == pytest.approx(x, abs=1e-6)
+
+
+def test_deux_producteurs_identiques_font_moitie_moitie(deux):
+    r = boucle(deux, [CENTRALE | {"id": "A"}, CENTRALE | {"id": "B"}])
+    a, b = r["producteurs"]["A"], r["producteurs"]["B"]
+    assert a["total_kwh"] == pytest.approx(b["total_kwh"]) and a["total_kwh"] + b["total_kwh"] == pytest.approx(r["total_kwh"])
+    assert r["total_kwh"] == pytest.approx(js(deux, "return M.partage(v.c, v.v).total_kwh;", c=CENTRALE | {"kwh_an": 600_000}, v=VOISINS))
+
+
+def test_le_partage_suit_la_regle_de_l_annexe_7(deux):
+    """À chaque quart d'heure, part de P1 = P1 × min(1, consommation / production du groupe) : pas une part fixe."""
+    r = boucle(deux, SUD_EST)
+    p = {"sud": SOLEIL / SOLEIL.sum() * 300_000, "est": EST / EST.sum() * 150_000}
+    total, conso = p["sud"] + p["est"], sum(charge(v) for v in VOISINS)
+    taux = np.where(total > 0, np.minimum(1, conso / np.where(total > 0, total, 1)), 0)
+    for k, x in p.items():
+        assert r["producteurs"][k]["total_kwh"] == pytest.approx((x * taux).sum(), rel=1e-4)
+        assert r["producteurs"][k]["surplus_kwh"] == pytest.approx((x * (1 - taux)).sum(), rel=1e-3)
+        for v in VOISINS:
+            assert r["producteurs"][k]["par"][v["cle"]] == pytest.approx((x * taux * charge(v) / conso).sum(), rel=1e-4)
+    assert abs(r["producteurs"]["sud"]["total_kwh"] / 300_000 - r["producteurs"]["est"]["total_kwh"] / 150_000) > .005
+    assert sum(x["total_kwh"] for x in r["producteurs"].values()) == pytest.approx(sum(r["par"].values()))
+    assert all(r["par"][v["cle"]] <= v["kwh_an"] for v in VOISINS)
+
+
+def test_un_producteur_a_zero_ne_casse_rien(deux):
+    r = boucle(deux, [CENTRALE | {"id": "A"}, {"id": "B", "production": 1, "kwh_an": 0}])
+    assert r["producteurs"]["B"]["total_kwh"] == 0 and r["producteurs"]["A"]["total_kwh"] == pytest.approx(r["total_kwh"])
+    vide = boucle(deux, [CENTRALE | {"id": "A"}, {"id": "B", "production": 1, "kwh_an": 100}], [])
+    assert vide["total_kwh"] == 0 and vide["producteurs"]["A"]["surplus_kwh"] == pytest.approx(300_000)
+
+
+def test_les_productions_reunies_servent_partout(deux):
+    """La production de la boucle est une production comme une autre : ordre, journée type et clés marchent dessus."""
+    r = js(deux, "const c = { production: M.reunir(v.p), kwh_an: 450000 }; return { p: M.partage(c, v.v), o: M.ordre(c, v.v), f: M.fixe(c, v.v, { b: 1 }), j: M.journee(c, v.v).p[2][0].reduce((a, x) => a + x, 0), m: M.reunir(v.p) === c.production };",
+           p=SUD_EST, v=VOISINS)
+    b = boucle(deux, SUD_EST)
+    assert r["p"]["total_kwh"] == pytest.approx(b["total_kwh"], abs=1e-3) and r["o"][-1]["cumul_kwh"] == pytest.approx(b["total_kwh"], abs=1e-3)
+    assert r["f"]["total_kwh"] <= b["total_kwh"] and r["j"] > 0 and r["m"]
+
+
+def test_essayer_beaucoup_de_boucles_garde_le_meme_resultat(deux):
+    """Seules les dernières boucles restent en mémoire : une ancienne se refait, avec les mêmes chiffres."""
+    avant, apres = js(deux, "const faire = () => M.partage({ production: M.reunir(v.p), kwh_an: 450000 }, v.v).total_kwh, a = faire(); for (let i = 1; i < 20; i++) M.partage({ production: M.reunir([v.p[0], { ...v.p[1], kwh_an: 1000 * i }]), kwh_an: 300000 + 1000 * i }, v.v); return [a, faire()];", p=SUD_EST, v=VOISINS)
+    assert avant == apres
+
+
+def test_cinq_producteurs_et_cent_voisins_restent_rapides(deux):
+    ps = [{"id": f"p{i}", "production": i % 2, "kwh_an": 100_000 * (i + 1)} for i in range(5)]
+    vs = [voisin(f"v{i}", f"F{i % 3 + 1}", 5_000 * (i + 1)) for i in range(100)]
+    ms = js(deux, "M.partageBoucle(v.p, v.v); const t = performance.now(); M.partageBoucle(v.p, v.v); return performance.now() - t;", p=ps, v=vs)
+    assert ms < 300

@@ -23,7 +23,20 @@ const Moteur = (Cb => brut => {
     return Float64Array.from(p, (x, t) => { const r = rang(idx[t]); return type[r] > par[r] * .1 ? x * par[r] / type[r] : par[r] / jours[r]; });
   }
   const profils = new Map(), lieu = c => { if (c.profil && !profils.has(c.production)) profils.set(c.production, [c.soleil, c.profil]); return c.production; };
-  const annee = i => { const m = profils.get(i); return m ? unite(profiler(annee(m[0]), m[1])) : unite(serie(brut.productions[i])); };
+  /* Plusieurs producteurs dans une boucle : leur production additionnée est une production comme une autre. Seules les dernières restent
+     en mémoire (une dizaine de Mo chacune) ; une ancienne se refait à la demande. */
+  const reunies = new Map(), recentes = [];
+  function reunir(producteurs) {
+    if (producteurs.length === 1) return lieu(producteurs[0]);
+    const l = producteurs.map(p => [lieu(p), p.kwh_an]), i = "r" + l.map(([k, kwh]) => k + ":" + kwh).join("+"), j = recentes.indexOf(i); reunies.set(i, l);
+    if (j >= 0) recentes.splice(j, 1); recentes.push(i);
+    if (recentes.length > 4) { const x = recentes.shift(); for (const k of [...memoire.keys()]) if (k === "p" + x || k === "m" + x || k.endsWith("|" + x)) memoire.delete(k); }
+    return i;
+  }
+  const annee = i => {
+    const l = reunies.get(i); if (l) { const s = new Float64Array(n); for (const [k, kwh] of l) { const { p } = soleil(k); for (let t = 0; t < n; t++) s[t] += p[t] * kwh; } return unite(s); }
+    const m = profils.get(i); return m ? unite(profiler(annee(m[0]), m[1])) : unite(serie(brut.productions[i]));
+  };
 
   /* Hors soleil, rien ne se partage : on ne garde que les quarts d'heure produits. */
   const soleil = i => garde("p" + i, () => { const p = annee(i), quand = []; for (let t = 0; t < n; t++) if (p[t] > 0) quand.push(t); return { p, quand: Uint16Array.from(quand), utile: Float64Array.from(quand, t => p[t]) }; });
@@ -40,6 +53,21 @@ const Moteur = (Cb => brut => {
     for (let t = 0; t < somme.length; t++) if (somme[t] > 0) { const e = Math.min(utile[t] * centrale.kwh_an, somme[t]); total += e; taux[t] = e / somme[t]; }
     const part = new Map(); for (const f of groupes.keys()) { const u = chargeUtile(f, i); let s = 0; for (let t = 0; t < taux.length; t++) s += u[t] * taux[t]; part.set(f, s); }
     return { total_kwh: total, autoconsommation: centrale.kwh_an ? total / centrale.kwh_an : 0, par: Object.fromEntries(voisins.map(v => [v.cle, v.kwh_an * part.get(v.forme)])) };
+  }
+
+  /* Qui a produit l'énergie partagée. À chaque quart d'heure, chaque producteur donne la même part de sa production : consommation / production
+     de la boucle, au plus 1 (convention Enedis-MOP-CF_037E, version 2, annexe 7). producteurs : [{ id, production, kwh_an }]. */
+  function partageBoucle(producteurs, voisins) {
+    const boucle = { production: reunir(producteurs), kwh_an: producteurs.reduce((s, p) => s + p.kwh_an, 0) }, tous = partage(boucle, voisins);
+    const i = boucle.production, { utile, quand } = soleil(i), somme = new Float64Array(utile.length), groupes = parForme(voisins), rend = {};
+    for (const [f, kwh] of groupes) { const u = chargeUtile(f, i); for (let t = 0; t < somme.length; t++) somme[t] += u[t] * kwh; }
+    for (const x of producteurs) {
+      const { p } = soleil(lieu(x)), taux = new Float64Array(utile.length), part = new Map(); let total = 0;
+      for (let t = 0; t < taux.length; t++) if (somme[t] > 0) { const e = p[quand[t]] * x.kwh_an * Math.min(1, somme[t] / (utile[t] * boucle.kwh_an)); total += e; taux[t] = e / somme[t]; }
+      for (const f of groupes.keys()) { const u = chargeUtile(f, i); let s = 0; for (let t = 0; t < taux.length; t++) s += u[t] * taux[t]; part.set(f, s); }
+      rend[x.id] = { total_kwh: total, surplus_kwh: x.kwh_an - total, par: Object.fromEntries(voisins.map(v => [v.cle, v.kwh_an * part.get(v.forme)])) };
+    }
+    return { ...tous, producteurs: rend };
   }
 
   /* Les clés envoyées d'avance à Enedis. Ce qu'un voisin ne consomme pas de sa part retourne au producteur, pas aux autres (convention
@@ -162,6 +190,6 @@ const Moteur = (Cb => brut => {
     return ({ INDUSTRIE: "I", AGRICULTURE: "G" }[secteur] || "T") + ":" + brut.plages[brut.bornes_kva.filter(b => kva > b).length];
   }
 
-  return { partage, fixe, prevue, quand, mois, jourType, ordre, repartition, repartir, journee, forme, ajouter, poser, annee: brut.annee };
+  return { partage, partageBoucle, reunir, fixe, prevue, quand, mois, jourType, ordre, repartition, repartir, journee, forme, ajouter, poser, annee: brut.annee };
 })(typeof module !== "undefined" ? require("./courbe.js") : Courbe);
 if (typeof module !== "undefined") module.exports = Moteur;

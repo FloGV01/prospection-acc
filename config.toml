@@ -114,6 +114,10 @@ diametre_km = 2
 # Niveaux admis de la grille de densité INSEE 2024 : 3 petites villes, 4 ceintures urbaines, 5 à 7 rural.
 niveaux_10km = [3, 4, 5, 6, 7]
 niveaux_20km = [5, 6, 7]
+# Plusieurs producteurs : puissance crête cumulée, strictement inférieure. Photovoltaique.info, « Définition et périmètre », lu le 30/12/2026.
+puissance_kw = 5000
+puissance_epci_kw = 10000              # une commune ou une intercommunalité participe, et tous sont publics, sur dérogation
+pompiers_km = 20                       # un service d'incendie et de secours participe, sans dérogation
 
 [sources.sirene]
 base = "https://recherche-entreprises.api.gouv.fr/search"
