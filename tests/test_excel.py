@@ -107,3 +107,9 @@ def test_le_calculateur_des_tests_sait_se_tromper():
     w.save(s)
     attendu, vu = lire(fabriquer(True), data_only=True)["Synthèse"], tableur.recalculer(s)
     assert any(isinstance(v, (int, float)) and abs(v - attendu[c].value) > 100 for (f, c), v in vu.items() if f == "Synthèse")
+
+
+def test_l_excel_donne_les_indicateurs_de_l_operation():
+    s = lire(fabriquer(False), data_only=True)["Synthèse"]
+    noms = [r[0].value for r in s.iter_rows() if r[0].value]
+    assert "Rendement de l'opération seule (TRI)" in noms and "Montage de l'opération remboursé en" in noms

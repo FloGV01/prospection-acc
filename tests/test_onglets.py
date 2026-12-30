@@ -45,8 +45,25 @@ def test_chaque_onglet_a_son_panneau():
 
 
 def test_un_onglet_inconnu_ouvre_le_premier():
-    assert js("return O.lire('zzz') + O.lire('prix') + O.lire();") == "recruterprixrecruter"
-    assert json.loads(js("return JSON.stringify(O.NOMS);")) == [["recruter", "Recruter"], ["prix", "Prix et BP"], ["parametres", "Paramètres"], ["centrale", "Centrale"]]
+    assert js("return O.lire('zzz') + O.lire('prix') + O.lire();") == "centraleprixcentrale"
+    assert json.loads(js("return JSON.stringify(O.NOMS);")) == [["centrale", "Analyse"], ["recruter", "Prospect"], ["prix", "BP"], ["parametres", "Paramètres"]]
+
+
+def test_un_texte_ne_cite_que_des_onglets_qui_existent():
+    """Un onglet renommé laisse sinon des phrases et des liens vers rien."""
+    noms = {t for _, t in json.loads(js("return JSON.stringify(O.NOMS);"))} | {re.sub("<[^>]+>", "", t) for _, t in json.loads(js("return JSON.stringify(O.vues({ projets: 0, appels: 0 }));"))}
+    cles = {k for k, _ in json.loads(js("return JSON.stringify(O.NOMS);"))}
+    code = "".join((APP / f).read_text() for f in ("fiche.js", "plan.js", "plan-complet.js", "classeur.js", "afaire.js"))
+    assert set(re.findall(r"l'onglet ([A-ZÀ-Ý]\w+)", code)) <= noms and not re.search("Prix et BP|onglet Centrale|onglet Recruter", code)
+    assert set(re.findall(r'data-fiche="onglet" data-v="(\w+)"', code)) | set(re.findall(r'(?:versOnglet|allerOnglet)\("(\w+)"', code)) <= cles
+    assert re.search(r'let onglet = "centrale"', code)
+
+
+def test_l_analyse_reunit_le_verdict_et_celle_de_claude():
+    fiche = (APP / "fiche.js").read_text()
+    analyse = fiche[fiche.index("\ncentrale: `"):fiche.index("\nrecruter: `")]
+    for i in ("verdict", "etat", "avis", "producteur", "contacts", "corriger", "jour-type"):
+        assert f'id="{i}"' in analyse, i
 
 
 def test_la_page_charge_les_onglets_avant_la_fiche():

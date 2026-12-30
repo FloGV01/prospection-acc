@@ -43,7 +43,7 @@ def tri(flux):
     van = lambda r: sum(f / (1 + r) ** t for t, f in enumerate(flux))
     if not (min(flux) < 0 < max(flux)):
         raise Erreur("NUM")
-    a, b = -.99, 10
+    a, b = 0 if sum(flux) > 0 else -.99, 1000
     if van(a) < 0 or van(b) > 0:
         raise Erreur("NUM")
     for _ in range(200):
@@ -195,7 +195,7 @@ class Lecteur:
                 return None
             r = {"SUM": lambda: sum(nombres(a)), "MIN": lambda: min(nombres(a), default=0), "MAX": lambda: max(nombres(a), default=0), "AND": lambda: all(a), "OR": lambda: any(a), "INT": lambda: math.floor(a[0]), "N": lambda: a[0] if isinstance(a[0], (int, float)) else 0,
                  "CHOOSE": lambda: a[int(a[0])], "DATE": lambda: (datetime.datetime(int(a[0]), int(a[1]), int(a[2])) - EPOQUE).days, "NPV": lambda: sum(f / (1 + a[0]) ** (t + 1) for t, f in enumerate(nombres(a[1:]))),
-                 "IRR": lambda: tri(nombres(a)), "ISNUMBER": lambda: [[isinstance(x, (int, float)) for x in l] for l in a[0]], "INDEX": lambda: plat(a[0])[int(a[1]) - 1], "MATCH": lambda: self.rang(a),
+                 "IRR": lambda: tri(nombres(a[:1])), "ISNUMBER": lambda: [[isinstance(x, (int, float)) for x in l] for l in a[0]], "INDEX": lambda: plat(a[0])[int(a[1]) - 1], "MATCH": lambda: self.rang(a),
                  "SUMPRODUCT": lambda: self.croiser(a)}[nom]()
         if isinstance(r, Exception):
             raise Erreur(str(r))

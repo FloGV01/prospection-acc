@@ -8,18 +8,26 @@ const Finance = (B => {
   function liste(cfg, d) {
     const fixe = v => ({ bas: v, central: v, haut: v }), mis = {};
     for (const [cle, l] of Object.entries(cfg.par_taille)) { const x = l.find(x => (x.support ?? d.support) === d.support && d.kw <= x.max); mis[cle] = { bas: x.v[0], central: x.v[1], haut: x.v[2], ...(x.source ? { source: x.source } : {}) }; }
-    if (d.neuve && d.vente) mis.tarif_neuf = { ...fixe(d.vente), source: "Ton prix de vente" };
+    if (d.neuve && d.vente) mis.tarif_neuf = { ...fixe(d.vente), source: "Ton prix de vente", preuve: "toi" };
     if (!d.recente) mis.ifer = fixe(cfg.ifer_apres);
     if (!d.neuve) mis.amort = fixe(Math.max(1, cfg.contrat_ans - d.age));
     return cfg.reglages.filter(r => r.neuve === undefined || !!r.neuve === !!d.neuve).map(r => ({ ...r, ...mis[r.cle] }));
   }
 
-  /* Le taux qui annule la somme des flux, en %. Sans mise au départ ou sans retour, il n'existe pas. */
+  /* Le taux qui annule la somme des flux, en %. Sans mise au départ ou sans retour, il n'existe pas.
+     Une petite perte à la fin crée un second taux, négatif : si le total est positif, on ne cherche qu'au-dessus de zéro. */
   function tri(flux) {
     const van = r => somme(flux.map((f, t) => f / (1 + r) ** t)); if (!(flux[0] < 0) || !flux.some(f => f > 0)) return null;
-    let a = -.99, b = 10; if (van(a) < 0 || van(b) > 0) return null;
+    let a = somme(flux) > 0 ? 0 : -.99, b = 1000; if (van(a) < 0 || van(b) > 0) return null;
     for (let i = 0; i < 200; i++) { const m = (a + b) / 2; van(m) > 0 ? a = m : b = m; }
     return (a + b) / 2 * 100;
+  }
+
+  /* L'opération comme un projet à part : le montage au départ, puis ce qu'elle ajoute chaque année. Pas de taux si les flux changent trop souvent de sens : il y en aurait plusieurs. */
+  function seule(flux) {
+    let sens = 0, virages = 0, cumul = flux[0], retour = flux[0] < 0 ? null : 0;
+    flux.forEach((f, t) => { const s = f > .005 ? 1 : f < -.005 ? -1 : sens; if (sens && s !== sens) virages++; sens = s; if (!t) return; if (retour === null && f > 0 && cumul + f >= 0) retour = t - 1 - cumul / f; cumul += f; });
+    return { flux, gain: cumul, tri: flux[0] < 0 && (virages === 1 || virages === 2 && cumul > 0) ? tri(flux) : null, retour: cumul < 0 ? null : retour };
   }
 
   /* Les réglages dont dépendent le partage et les prix : les autres ne relancent pas ce calcul, le plus long. */
@@ -61,7 +69,7 @@ const Finance = (B => {
         dscr_min: couverts.length ? Math.min(...couverts) : null, dscr_moyen: couverts.length ? somme(couverts) / couverts.length : null, pret_possible: d.neuve ? n === 0 ? 0 : Math.max(0, Math.min(...annees.slice(0, n).map(a => a.ebe)) / h.dscr * facteur) : null };
     }
     const sans = comptes(false), avec = comptes(true), vaut = f => somme(lignes.map((l, t) => f(l) / (1 + r) ** (t + 1))), vendu = vaut(l => l.partage_kwh / 1000 * l.indice_acc) * (1 - h.impayes / 100);
-    return { sans, avec, dette, duree_pret: n, annuite, construction, montage, gain_van: avec.van - sans.van, partis: acc.partis, revus: d.voisins.filter(v => acc.annees.some((a, t) => a.voisins[v.cle] && a.voisins[v.cle].prix < v.prix * hausse(h.acc_pct, t) - 1e-6)).map(v => v.cle), partage: acc,
+    return { sans, avec, dette, duree_pret: n, annuite, construction, montage, gain_van: avec.van - sans.van, operation: seule(avec.flux_projet.map((f, t) => f - sans.flux_projet[t])), partis: acc.partis, revus: d.voisins.filter(v => acc.annees.some((a, t) => a.voisins[v.cle] && a.voisins[v.cle].prix < v.prix * hausse(h.acc_pct, t) - 1e-6)).map(v => v.cle), partage: acc,
       cout_kwh: (base + vaut(l => l.entretien)) / vaut(l => l.production / 1000),
       prix_min: vendu > 0 ? (montage + vaut(l => l.partage_kwh / 1000 * (l.tarif - l.garde - l.vente_marche) + l.pmo.contribution + l.gestion_reseau)) / vendu : null };
   }
@@ -103,6 +111,6 @@ const Finance = (B => {
   /* Des chiffres inventés : une centrale de 1 MWc et douze voisins. */
   const exemple = neuve => ({ neuve: !!neuve, support: 0, kw: 1000, kwh_an: 1.1e6, debut: "2027-01", age: neuve ? 0 : 6, recente: !!neuve, vente: neuve ? null : 88, fin: neuve ? "2047-01-01" : "2040-12-31", garde: false, complement: !!neuve, frais_an: [2000, 3000, 5000], estimes: [],
     voisins: Array.from({ length: 12 }, (_, i) => ({ cle: "e" + i, nom: "Voisin " + (i + 1), accord: false, prix: 105, paye: 124 + i * 2, accise: 0, gestion: 66, fin: `${2028 + i % 4}-12-31` })), partage: cles => Object.fromEntries(cles.map(k => [k, 50000])) });
-  return { liste, tri, calculer, trous, etudier, effets, dossier, exemple, support, SUPPORTS };
+  return { liste, tri, seule, calculer, trous, etudier, effets, dossier, exemple, support, SUPPORTS };
 })(typeof module !== "undefined" ? require("./bp.js") : Bp);
 if (typeof module !== "undefined") module.exports = Finance;

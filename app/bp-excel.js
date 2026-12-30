@@ -1,7 +1,7 @@
 /* Le plan complet en Excel : chaque compte est une formule, chaque hypothèse une case bleue. Les valeurs gardées dans les cases sont celles de finance.js. Testé par tests/test_excel.py.
    entree : { nom, d, hyp, liste, cfg, etude, effets, corrections, date, exemple }. */
 const PlanExcel = ((X, B) => {
-  const { hausse } = B, PREUVE = { texte: "Source officielle ou étude", vendeur: "Prix de vendeur", "supposé": "Supposé" };
+  const { hausse } = B, PREUVE = { texte: "Source officielle ou étude", vendeur: "Prix de vendeur", "supposé": "Supposé", toi: "Ton prix de vente" };
   const jours = d => d ? Math.round(Date.parse(d) / 864e5) + 25569 : null, jma = d => d.split("-").reverse().join("/");
   /* Ces réglages décident qui reste et à quel prix : l'app refait ce partage au quart d'heure, le tableur ne le peut pas. */
   const DANS_L_APP = ["duree", "turpe_poste", "accise_pct", "marge", "soleil"], INUTILES = ["impot", "duree_ferme"];
@@ -127,6 +127,14 @@ const PlanExcel = ((X, B) => {
       const l2 = ici(); eur("tresorerie", "Cumul", "tresorerie", (c, G, t) => `${C.col(t - 1)}${l2}+${G("flux")}`, "n0", { v: x.flux_apport[0], f: `C${C.ou.flux}` });
       L("dscr", "Marge sur le prêt (DSCR)", "fois", y => y.dscr ?? "", (c, G) => `IF(${G("annuite")}>0,${G("ebe")}/${G("annuite")},"")`, "n2"); if (neuve) eur("prete", "EBE pendant le prêt", (y, t) => t <= N ? y.ebe : "", (c, G) => `IF(${c}$${C.ou.t}<=p_n,${G("ebe")},"")`); L("couvert", "Apport remboursé", "1 oui", y => y.tresorerie >= 0 ? 1 : 0, (c, G) => `IF(${G("tresorerie")}>=0,1,0)`, "an");
       C.section("Le projet seul, sans prêt"); imposer("_sans_pret", "impot_sans_pret", y => y.ebe - y.amortissement, G => `(${G("ebe")}-${G("amortissement")})`); eur("projet", "Reste pour le projet", (_, t) => x.flux_projet[t], (c, G) => `${G("ebe")}-${G("impot_sans_pret")}`, "n0 total", { v: x.flux_projet[0], f: `-(p_base${avec ? "+p_montage" : ""})` });
+      if (avec) {
+        const o = r.operation.flux, sens = o.reduce((l, f) => [...l, f > .005 ? 1 : f < -.005 ? -1 : l.at(-1) ?? 0], []), signer = (c, avant) => `IF(${c}>0.005,1,IF(${c}<-0.005,-1,${avant}))`; let cumul = o[0];
+        C.section("L'opération seule"); eur("ajoute", "Ce que l'opération ajoute", (_, t) => o[t], (c, G, t) => `${G("projet")}-${CS.ref("projet", t)}`, "n0 total", { v: o[0], f: `C${C.ou.projet}-${CS.ref("projet", 0)}` });
+        const l3 = ici(); eur("ajoute_cumul", "Cumul", (_, t) => cumul += o[t], (c, G, t) => `${C.col(t - 1)}${l3}+${G("ajoute")}`, "n0", { v: o[0], f: `C${C.ou.ajoute}` });
+        const l4 = ici(); L("sens", "Sens du flux", "1 ou -1", (_, t) => sens[t], (c, G, t) => signer(G("ajoute"), C.col(t - 1) + l4), "an", { v: sens[0], f: signer("C" + C.ou.ajoute, "0") });
+        L("virage", "Changement de sens", "1 oui", (_, t) => +(!!sens[t - 1] && sens[t] !== sens[t - 1]), (c, G, t) => `IF(${C.col(t - 1)}${l4}=0,0,IF(${G("sens")}=${C.col(t - 1)}${l4},0,1))`, "an");
+        L("ajoute_couvert", "Montage remboursé", "1 oui", (_, t) => +(o.slice(0, t + 1).reduce((x, f) => x + f, 0) >= 0), (c, G) => `IF(${G("ajoute_cumul")}>=0,1,0)`, "an");
+      }
       if (avec) { C.section("Pour le prix minimum"); eur("renonce", "Ce que l'énergie partagée coûte à la centrale", y => y.partage_kwh / 1000 * (y.tarif - y.garde - y.vente_marche) + y.pmo.contribution + y.gestion_reseau, (c, G, t) => `${V.ref("partage", t)}*(${E.ref("tarif", t)}-${E.ref("garde", t)}-${E.ref("vente_marche", t)})+${G("pmo")}+${G("gestion")}`); L("indexe", "Énergie partagée, avec la hausse du prix", "MWh", y => y.partage_kwh / 1000 * y.indice_acc, (c, G, t) => `${V.ref("partage", t)}*(1+h_acc_pct/100)^(${c}$${C.ou.t}-1)`, "n1"); }
       return C;
     }
@@ -141,6 +149,9 @@ const PlanExcel = ((X, B) => {
     deux("Rendement du projet (TRI)", (C, x) => tri(C, "projet", x.tri_projet), "pc droite", false); deux("Rendement de l'apport (TRI)", (C, x) => tri(C, "flux", x.tri_apport), "pc droite", false);
     if (neuve) deux("Apport remboursé en", (C, x) => ({ v: rembourse(x), f: `IFERROR(INDEX(${C.plage("annee")},MATCH(1,${C.plage("couvert")},0)),"${JAMAIS}")` }), "an droite", false);
     deux("Marge sur le prêt, année la plus basse (DSCR)", (C, x) => x.dscr_min === null ? OBJET : { v: x.dscr_min, f: `MIN(${C.plage("dscr")})` }, "n2", false);
+    const op = r.operation, rembourse_op = op.flux.slice(1).findIndex((_, t) => op.flux.slice(0, t + 2).reduce((x, f) => x + f, 0) >= 0);
+    Y.push(["Rendement de l'opération seule (TRI)", null, { v: op.tri === null ? "Aucun" : op.tri / 100, f: `IF(AND(${CA.ref("ajoute", 0)}<0,OR(SUM(${CA.plage("virage")})=1,AND(SUM(${CA.plage("virage")})=2,${CA.ref("ajoute_cumul", n)}>0))),IFERROR(IRR(${CA.plage("ajoute", 0)},${op.tri === null ? .1 : +(op.tri / 100).toFixed(4)}),"Aucun"),"Aucun")`, s: "pc droite" }]);
+    Y.push(["Montage de l'opération remboursé en", null, { v: op.retour === null || rembourse_op < 0 ? JAMAIS : an0 + rembourse_op, f: `IF(${CA.ref("ajoute_cumul", n)}<0,"${JAMAIS}",IFERROR(INDEX(${CA.plage("annee")},MATCH(1,${CA.plage("ajoute_couvert")},0)),"${JAMAIS}"))`, s: "an droite" }]);
     if (neuve) deux("Prêt que la centrale peut porter", (C, x) => ({ v: x.pret_possible, f: `IF(p_n=0,0,MAX(0,MIN(${C.plage("prete")})/h_dscr*p_facteur))` }), "eur");
     Y.push([], section("Prix du kWh")); const seul = (label, c, texte) => Y.push([label, c, { v: texte, s: "note" }]), somme = f => S.reduce((s, x) => s + f(x), 0);
     seul(neuve ? "Coût de production de la centrale" : "Coût de production d'ici la fin", { v: r.cout_kwh, f: `(p_base+NPV(${taux},${E.plage("entretien")}))/NPV(${taux},${E.plage("production")})`, s: "n1" }, "€/MWh, avant impôt");

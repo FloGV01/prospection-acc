@@ -46,7 +46,7 @@ def test_la_vue_complete():
 def test_seul_le_groupe_ouvert_montre_ses_champs():
     h = js("return P.reglages(vue({ ouverts: ['Frais'] }));")
     assert 'data-bp="montage"' in h and 'data-bp="turpe_pct"' not in h      # seul le groupe ouvert montre ses champs
-    assert "De 3 000 à 16 000" in h and "Tarifs publics de deux prestataires" in h
+    assert "De 3 000 à 16 000, " in h and "Tarifs publics" not in h      # la source complète est dans l'Excel
 
 
 def test_une_valeur_reglee_se_voit():

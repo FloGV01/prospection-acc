@@ -141,6 +141,8 @@ def test_l_etude_range_les_trois_cas_et_les_effets():
 def test_le_tri():
     tri = js("return [F.tri([-100, 60, 60]), F.tri([-100, 10, 10]), F.tri([100, 10]), F.tri([0, 5, 5]), F.tri([-1, 0, 0])];")
     assert tri[0] == pytest.approx(13.066, abs=.001) and tri[1] == pytest.approx(-62.98, abs=.01) and tri[2:] == [None, None, None]
+    assert js("return F.tri([-1, 5000]);") is None      # au-delà de 100 000 %, aucun taux
+    assert js("return F.tri([-100, 150, 60, -5]);") == pytest.approx(81.53, abs=.01)      # 150/1,8153 + 60/1,8153² - 5/1,8153³ = 100
 
 
 def test_le_dossier_se_fait_avec_des_estimations():
@@ -193,3 +195,23 @@ def test_tout_ce_que_l_app_suppose_est_estime():
       const f = (c, e, s) => F.dossier(null, c, e, { x: s }, '2027-06', () => ({ par: { a: 1 } }), [1, 2, 3], v.fin).dossier.estimes, s = { fin: '2035-01-01', debut: '2027-06-01' };
       return [f(c, e({}, { vente: 90 }), s), f(c, e({}, { vente: 90 }), { fin: s.fin }), f(c, e({}, { vente: 90 }), { ...s, neuve: 1 }), f({ ...c, contrat: 'Vente libre' }, e({}, {}), s), f(c, e({ signe: {} }, { vente: 90 }), s)];""")
     assert r == [[], ["debut"], ["fin"], ["vente"], ["voisins"]]
+
+
+@pytest.mark.parametrize("neuve", [True, False])
+def test_l_operation_seule_a_son_propre_rendement(neuve):
+    """Ce que l'opération ajoute, année par année : le montage au départ, puis l'écart entre avec et sans."""
+    r = calcul(neuve, {"part": 100, "montage": 5000}, d="{ fin: '2060-01-01', voisins: F.exemple(false).voisins.map(w => ({ ...w, prix: 130, paye: 900, fin: '2060-01-01' })) }")["r"]
+    o = r["operation"]
+    assert o["flux"] == pytest.approx([a - s for a, s in zip(r["avec"]["flux_projet"], r["sans"]["flux_projet"])])
+    assert o["flux"][0] == pytest.approx(-5000) and o["gain"] == pytest.approx(sum(o["flux"])) and o["tri"] > 0
+    assert sum(f / (1 + o["tri"] / 100) ** t for t, f in enumerate(o["flux"])) == pytest.approx(0, abs=1)
+    n = int(o["retour"])
+    assert sum(o["flux"][:n + 1]) < 0 <= sum(o["flux"][:n + 2]) + .01
+
+
+def test_pas_de_rendement_invente_pour_l_operation():
+    """Sans mise, ou si les flux changent plusieurs fois de sens, un taux ne voudrait rien dire."""
+    l = js("return [[-100, 60, 60], [-100, 300, -250], [0, 5, 5], [-100, 10, 10], [-100, 0, 60, 0, 60], [-100, -5, -5], [-100, 150, 60, -5]].map(f => { const o = F.seule(f); return [o.tri === null ? null : Math.round(o.tri * 10) / 10, o.retour]; });")
+    assert l[0][0] == 13.1 and l[0][1] == pytest.approx(1.667, abs=.001) and l[1] == [None, None] and l[2] == [None, 0]
+    assert l[3][0] < 0 and l[3][1] is None and l[4][0] > 0 and l[4][1] == pytest.approx(3.667, abs=.001) and l[5] == [None, None]
+    assert 80 < l[6][0] < 90      # une petite perte à la fin n'efface pas le rendement

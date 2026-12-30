@@ -21,13 +21,35 @@ def js(corps, **v):
 
 def test_un_coup_d_oeil_puis_le_detail():
     h = js("return P.html(vue(false));")
-    assert h.count('class="g-chiffre"') == 4 and "g-cumul" in h and "Enregistrer en Excel" in h
-    assert "Année par année" not in h and "Ce qui change tout" not in h and "rendement" not in h.lower()
+    assert h.count('class="g-chiffre"') == 6 and "g-cumul" in h and "Enregistrer en Excel" in h
+    assert "Année par année" not in h and "Ce qui change tout" not in h
+
+
+def test_les_indicateurs_ont_leur_nom_de_metier():
+    """TRI, VAN, DSCR et ROI se lisent d'un coup d'oeil, avant la courbe."""
+    neuve, service = js("return P.html(vue(true));"), js("return P.html(vue(false));")
+    for h, noms in ((neuve, ("VAN", "TRI du projet", "TRI de l'apport", "ROI", "DSCR", "Coût de production", "Prix minimum aux voisins")), (service, ("VAN", "TRI de l'opération", "ROI de l'opération", "DSCR"))):
+        assert all(f">{n}" in h[:h.index("g-cumul")] for n in noms), noms
+    assert "TRI du projet" not in service and "déjà construite" in service      # ce qu'elle a coûté est inconnu
+
+
+def test_un_rendement_enorme_ne_devient_pas_aucun():
+    """Un petit montage et un gros gain : le taux dépasse 1 000 %, il existe quand même."""
+    h = js("const x = vue(false); x.etude.central.operation = F.seule([-1000, 20000, 20000]); return P.html(x);")
+    assert "Plus de 1 000 %" in h and "Moins d'un an" in h
+
+
+def test_un_dscr_inconnu_ne_passe_pas_pour_une_absence_de_pret():
+    h = js("return P.html(vue(false));")
+    assert "Inconnu" in h and 'data-z="bp-pret_reste"' in h and "Pas de prêt" not in h
+    assert "Pas de prêt" in js("return P.html(vue(false, { corrections: { x: { pret_reste: 0 } } }));")
+    k = js("return P.html(vue(false, { corrections: { x: { pret_reste: 400000, pret_ans: 6 } } }));")
+    assert re.search(r'<b class="nb">[\d,−-]+</b><span class="cap">DSCR', k), k
 
 
 def test_une_centrale_neuve_montre_son_rendement():
     h = js("return P.html(vue(true));")
-    assert "Rendement de l'apport" in h and "Marge sur le prêt" in h and "data-neuve" not in h
+    assert "TRI de l'apport" in h and "DSCR" in h and "data-neuve" not in h
     c = js("return P.centrale(vue(true));")
     assert 'data-support="0"' in c and 'data-neuve="1"' in c and 'data-support="0"' not in js("return P.centrale(vue(false));")
 
@@ -88,6 +110,11 @@ def test_les_chiffres_cles_sont_ceux_du_plan():
         l = re.findall(r'<dd class="nb">([^<]+)</dd>', k)
         assert len(l) == 3 and all(x in h for x in l), (l, neuve)
     assert "Exemple" in js("return P.cles(vue(true, { exemple: true }));") and "Exemple" not in k
+
+
+def test_un_prix_ecrit_par_florent_ne_passe_pas_pour_une_hypothese():
+    h = js("return R('plan').reglages(vue(true, { ouverts: ['Exploitation', 'Investissement', 'Centrale', 'Opération'] }, { vente: 70 }));")
+    assert "Ton prix de vente." in h and "De 70 à 70" not in h
 
 
 def test_ni_tiret_long_ni_nombre_casse():

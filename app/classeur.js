@@ -31,7 +31,7 @@ const Classeur = ((K, J, S) => {
   /* « Optimiser ma boucle ». o.etat : propose, attente, inconnu, rien, mieux, pris. Rien ne change sans un clic sur « Prendre ce cercle ». */
   function optimiser(o) {
     const b = (quoi, t, classe = "pilule") => `<button class="${classe}" type="button" data-fiche="${quoi}" data-f="${quoi}">${t}</button>`, dit = t => `<p class="cap" role="status">${t}</p>`;
-    if (o.etat === "propose") return `${o.perdu ? dit("Ton cercle déplacé ne compte plus : la centrale a bougé depuis.") : ""}<p class="gestes">${b("optimiser", "Optimiser ma boucle")}<span class="cap">Cherche un cercle qui rapporte plus.</span></p>`;
+    if (o.etat === "propose") return `${o.perdu ? dit("Ton cercle déplacé ne compte plus : la centrale a bougé depuis.") : ""}<p class="gestes">${b("optimiser", "Optimiser ma boucle")}</p>`;
     if (o.etat === "attente") return dit("Recherche du meilleur cercle…");
     if (o.etat === "inconnu") return dit("Impossible de comparer : il faut le prix de vente du producteur.");
     if (o.etat === "rien") return dit(`Aucun autre cercle ne rapporte au moins ${nb(o.min)} € de plus par an.`);
