@@ -94,6 +94,18 @@ const Implantation = ((A, K, Cb, P) => {
   /* Les voisins qui ont pu dire oui à cette centrale : ceux du cercle, et ceux à moins de 2 km que le cercle laisse dehors. */
   const portee = (c, consommateurs) => [...new Set([...c.voisins.map(([cle]) => cle), ...(c.perimetre || c.localisation === "à localiser" ? [] : consommateurs.filter(v => Math.hypot(v.x - c.x, v.y - c.y) <= 2).map(v => v.cle))])];
 
+  /* Les voisins ajoutés à la main, posés sur la photo. Hors des communes de la zone, seule la distance est sûre. */
+  const poses = (ajoutes, contexte) => Object.entries(A.lireAffinage({ ajoutes }).ajoutes).map(([cle, v]) => {
+    if (v.lat === undefined) return null; const [x, y] = enKm(v.lat, v.lon, contexte.origine); return { cle, x, y, kwh_an: v.courbe?.kwh_an ?? v.kwh_an, jusqua: jusqua({ x, y, deplacee: true }, contexte.communes) };
+  }).filter(Boolean);
+  /* Ils entrent dans le cercle de la centrale, sans le déplacer. Un accord le déplacera : voir garderAccords. siens : rendu par poses(). */
+  function accueillir(c, siens, contexte) {
+    if (!siens.length || c.localisation === "à localiser") return c; const r = { ...c, poses: Object.fromEntries(siens.map(({ cle, x, y, jusqua }) => [cle, { x, y, jusqua }])) };
+    const eux = new Set(siens.map(v => v.cle)), { x, y } = rond(c, { ...contexte, voisins: contexte.voisins.filter(v => !eux.has(v.cle)) }), m = (x, y) => l93(...degres(x, y, contexte.origine)), loin = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const o = m(x, y), ici = m(c.x, c.y), dedans = siens.filter(v => loin(m(v.x, v.y), o) <= RAYON).map(v => [v.cle, Math.round(loin(m(v.x, v.y), ici))]);
+    return { ...r, centre: { x, y }, ...(dedans.length && { voisins: [...c.voisins, ...dedans], depart: c.depart || c, partage_kwh: null, a_recalculer: true }) };
+  }
+
   /* Un voisin d'accord, tout proche mais hors du cercle : le cercle est refait pour le garder. S'ils y sont tous, il est déjà le bon.
      kwh : les consommations corrigées par Florent, { voisin: kWh par an }. */
   function garderAccords(c, accords, contexte, kwh = {}) {
@@ -291,6 +303,6 @@ const Implantation = ((A, K, Cb, P) => {
   /* L'exploitant probable vient du terrain : il change avec la position. Posée à moins de 150 m d'un terrain loué connu, elle prend son locataire. Remise à sa place, elle retrouve le sien. */
   const exploitant = (c, propositions) => !c.deplacee ? c.exploitant : [c.depart, ...(propositions || [])].find(p => p?.exploitant && Math.hypot(p.x - c.x, p.y - c.y) < .15)?.exploitant ?? null;
 
-  return { former, refuser, exploitant, mesurer, enKm, enDegres, voisins, cercle, optimiser, recercler, rond, jusqua, caserne, elargir, portee, garderAccords, commune, position, bareme, valable, appliquer, nouvelle, aRanger, identifiant, lirePuissance, lireCrete, lireDedie, lireProduction, finir, CONTRATS, confiance, completer };
+  return { former, refuser, exploitant, mesurer, enKm, enDegres, voisins, cercle, optimiser, recercler, rond, jusqua, caserne, elargir, portee, poses, accueillir, garderAccords, commune, position, bareme, valable, appliquer, nouvelle, aRanger, identifiant, lirePuissance, lireCrete, lireDedie, lireProduction, finir, CONTRATS, confiance, completer };
 })(...(typeof module !== "undefined" ? [require("./affinage.js"), require("./calculs.js"), require("./courbe.js"), require("./perimetre.js")] : [Affinage, Calculs, Courbe, Perimetre]));
 if (typeof module !== "undefined") module.exports = Implantation;

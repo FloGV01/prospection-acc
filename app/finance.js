@@ -147,7 +147,7 @@ const Finance = (B => {
     const s = su?.[c.id] || {}, service = B.jour(c.date_service), future = !service || service.slice(0, 7) > depart, neuve = s.neuve === undefined ? future : !!s.neuve, arrete = !!c.fin_loi, libre = arrete || /^vente libre/i.test(c.contrat || ""), [an, m] = B.depart(depart);
     if (arrete) vente = undefined;      // son ancien prix ne vaut plus
     const lu = { neuve, support: [0, 1, 2].includes(s.support) ? s.support : support(c) }, estimes = [], sinon = (cle, v, defaut) => v === undefined || v === null ? (estimes.push(cle), defaut) : v;
-    const prix = neuve ? (future ? vente ?? null : null) : libre && vente === undefined ? (estimes.push("vente"), 0) : sinon("vente", vente, c.plancher?.prix?.[1] ?? null);
+    const prix = neuve ? vente ?? null : libre && vente === undefined ? (estimes.push("vente"), 0) : sinon("vente", vente, c.plancher?.prix?.[1] ?? null);
     const fin = neuve ? plus(depart, cfg.contrat_ans) + "-01" : libre ? vente === undefined ? depart + "-01" : null : sinon("fin", B.jour(s.fin), service ? plus(service, cfg.contrat_ans) : depart + "-01");
     return { ...lu, estimes, manque: c.crete_inconnue ? ["crete"] : !neuve && !service ? ["date"] : !neuve && prix === null ? ["vente"] : [], kw: c.kw, kwh_an: c.kwh_an, debut: depart, age: neuve || !service ? 0 : Math.max(0, Math.floor(((an * 12 + m) - (+service.slice(0, 4) * 12 + +service.slice(5, 7) - 1)) / 12)), recente: neuve || service > "2021-01-01", vente: prix, fin,
       garde: !neuve && !!c.plancher?.complement && complement === 1, complement: neuve ? c.kw > cfg.oa_max_kw : !!c.plancher?.complement };

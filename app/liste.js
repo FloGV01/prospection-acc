@@ -1,7 +1,7 @@
 /* La liste d'appels d'une centrale, pour un tableur français. Testé par tests/test_liste.py.
    Rien n'est recalculé : ce sont les voisins de la fiche, dans l'ordre où les recruter. Ni SIRET, ni compteur, ni code interne. */
 const Liste = ((K, A, S) => {
-  const NOMS = { inconnue: "inconnu, à trouver", probable: "probable, à vérifier", identifiée: "identifié", confirmée: "confirmé par toi" };
+  const NOMS = { inconnue: "inconnu, à trouver", "à trouver": "inconnu, à trouver", probable: "probable, à vérifier", identifiée: "identifié", confirmée: "confirmé par toi" };
   const nombre = (v, d = 0) => typeof v === "number" && isFinite(v) ? v.toFixed(d).replace(/^-(0(\.0+)?)$/, "$1").replace(".", ",") : "";
   const mwh = v => nombre(v / 1000, 1).replace(/,0$/, "");
   const gain = i => r => nombre(r.economie?.[i]);

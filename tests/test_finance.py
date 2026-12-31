@@ -195,6 +195,12 @@ def test_les_effets_d_une_centrale_en_service_portent_sur_le_bonus():
     assert r[0]["base"] == pytest.approx(r[1]) and all(s["ecart"] == pytest.approx(s["van"] - r[1]) for s in r[0]["scenarios"])
 
 
+def test_le_prix_tape_d_une_neuve_deja_en_service_compte():
+    r = js("const c = { id: 'c', kw: 1000, kwh_an: 1.1e6, date_service: '2019-03-01', contrat: '', plancher: { prix: [70, 80, 90] } }, base = { frais_an: [3000, 3000, 3000], marche: [50, 60, 70], eco: { reglages: v.bp, finance: v.fin, corrections: {}, debut: '2027-06' } };"
+           "const f = vente => F.economies(c, { vente, frais_an: 3000 }, base, { c: { neuve: 1 } }, false)[0].renonce; return [f(60), f(90), f(undefined)];")
+    assert r[1] > r[0] and r[1] / r[0] == pytest.approx(90 / 60, rel=.05) and r[2] > 0
+
+
 def test_une_neuve_ne_garde_pas_l_ancien_complement():
     """« Neuve » et « Gardé » à la fois : la fiche comptait l'ancien complément, le BP non. L'une gagnait, l'autre perdait."""
     r = js("const c = { id: 'c', kw: 1000, kwh_an: 1.1e6, date_service: '2019-03-01', contrat: '', plancher: { prix: [70, 80, 90], complement: true } }, base = { frais_an: [3000, 3000, 3000], marche: [50, 60, 70], eco: { reglages: v.bp, finance: v.fin, corrections: {}, debut: '2027-06' } };"

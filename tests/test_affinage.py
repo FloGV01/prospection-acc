@@ -147,6 +147,73 @@ def test_voisin_ajoute(brut):
     assert e["total_kwh"] > e["depart"]["total_kwh"]
 
 
+POSE = {"nom": "Boulangerie", "kwh_an": 80_000, "naf2": "10", "lat": 45.9, "lon": 5.31}
+
+
+def test_voisin_ajoute_et_pose_dans_le_cercle(brut):
+    """Posé sur la photo, il a une distance et un point sur la carte."""
+    e = etat(brut, affinage={"ajoutes": {"x1": POSE}}, voisins=CENTRALE["voisins"] + [["x1", 640]], poses={"x1": {"x": .6, "y": .2}})
+    x = next(r for r in e["rangs"] if r["cle"] == "x1")
+    assert (x["distance_m"], x["x"], x["y"]) == (640, .6, .2)
+
+
+def test_voisin_pose_hors_du_cercle_ne_compte_pas(brut):
+    seul = etat(brut)["total_kwh"]
+    for reponse in ("recruter", "accord"):
+        e = etat(brut, affinage={"ajoutes": {"x1": POSE | {"etat": reponse}}}, x=0, y=0, poses={"x1": {"x": 3, "y": 4}})
+        [x] = [v for v in e["hors"] if v["cle"] == "x1"]
+        assert e["total_kwh"] == pytest.approx(seul) and (x["etat"], x["reponse"], x["distance_m"]) == ("loin", reponse, 5000)
+    refuse = etat(brut, affinage={"ajoutes": {"x1": POSE | {"etat": "refus"}}}, x=0, y=0, poses={"x1": {"x": 3, "y": 4}})
+    assert next(v for v in refuse["hors"] if v["cle"] == "x1")["etat"] == "refus"
+
+
+def test_un_lieu_abime_ne_perd_pas_le_voisin():
+    lire = lambda **p: js("return A.lireAffinage({ ajoutes: { x1: v.x } }).ajoutes.x1;", x=POSE | p)
+    assert lire()["lat"] == 45.9 and lire()["lon"] == 5.31
+    assert "lat" not in lire(lat="nord") and "lon" not in lire(lat="nord") and lire(lat="nord")["nom"] == "Boulangerie"
+
+
+def test_un_accord_pose_compte_pour_le_cercle():
+    accords = lambda **p: js("return A.accords({ c1: { choix: {}, ajoutes: { x1: v.x } } });", x=POSE | p)
+    assert accords(etat="accord") == {"c1": ["x1"]} and accords() == {}
+    assert js("const { lat, lon, ...x } = v.x; return A.accords({ c1: { ajoutes: { x1: { ...x, etat: 'accord' } } } });", x=POSE) == {}
+
+
+def test_un_accord_ecarte_de_la_version_de_travail_tient_encore_le_cercle():
+    """Un projet compte sur lui : l'écarter ici ne l'efface pas."""
+    x = POSE | {"etat": "retire", "commun": "accord"}
+    assert js("return A.accords({ c1: { ajoutes: { x1: v.x } } });", x=x) == {"c1": ["x1"]}
+    assert "commun" not in js("return A.lireAffinage({ ajoutes: { x1: v.x } }).ajoutes.x1;", x=x | {"commun": "nul"})
+
+
+def test_sans_nom_il_reste_a_trouver(brut):
+    noms = lambda n: next(r for r in etat(brut, affinage={"ajoutes": {"x1": POSE | {"nom": n}}})["rangs"] if r["cle"] == "x1")["mention_nom"]
+    assert [noms(n) for n in ("Consommateur non identifié", "Consommateur non identifié 2", "Four")] == ["à trouver", "à trouver", "confirmée"]
+
+
+def test_l_origine_du_lieu_est_dite(brut):
+    x = lambda **p: next(r for r in etat(brut, affinage={"ajoutes": {"x1": POSE | p}}, voisins=CENTRALE["voisins"] + [["x1", 640]], poses={"x1": {"x": .6, "y": .2}})["rangs"] if r["cle"] == "x1")
+    assert x(pose=1)["pose"] is True and x(pose=1)["precision"] == "numéro" and x()["pose"] is False and "precision" not in x()
+
+
+def test_claude_ne_lit_pas_un_refus_pour_un_voisin_hors_du_cercle(brut):
+    r = js("const e = A.calculer(M, v.c, v.par, {}, v.a, v.prix); const x = A.vue(v.c, e, null); return [x.exclus, x.loin];", brut, par=PAR, prix=PRIX, a={"ajoutes": {"x1": POSE}}, c=CENTRALE | {"x": 0, "y": 0, "poses": {"x1": {"x": 3, "y": 4}}})
+    assert r == [0, 1]
+
+
+def test_un_voisin_pose_n_est_plus_a_verifier():
+    lignes = {"g_c1_position": {"valeur": {"lat": 45.9, "lon": 5.3}, "le": "2026-12-26T10:00:00.000Z"}, "a_c1_x1": {"valeur": POSE, "le": "2026-12-26T09:00:00.000Z"}}
+    assert js("return A.averifier(v.l, 'c1');", l=lignes) == []
+
+
+def test_pourquoi_un_voisin_pose_est_dehors():
+    dit = lambda m, etat="recruter", perimetre=None, cercle=False: js("return A.dehors({ distance_m: v.m, reponse: v.e }, v.p, v.c);", m=m, e=etat, p=perimetre, c=cercle)
+    assert "2,4" in dit(2400) and "trop loin" in dit(2400)
+    assert "s'il dit oui" in dit(1500).lower() and "s'il dit oui" not in dit(1500, "accord").lower() and "s'il dit oui" not in dit(1500, cercle=True).lower()
+    assert "10 km" in dit(5400, perimetre=10)
+    assert "urbaine" in js("return A.dehors({ distance_m: 3800, reponse: 'recruter', jusqua: 2 }, 10, false);") and "urbaine" not in js("return A.dehors({ distance_m: 5400, reponse: 'recruter', jusqua: 20 }, 10, false);")
+
+
 def test_voisin_disparu_signale(brut):
     e = etat(brut, affinage={"choix": {"vieux": {"etat": "accord", "qui": "Garage Petit"}, "autre": {"etat": "recruter"}}})
     assert e["disparus"] == ["Garage Petit"] and len(e["rangs"]) == 3
@@ -192,7 +259,7 @@ def test_un_meme_prix_pour_tous(brut):
     e = etat(brut, affinage={"prix": {"acc": 100, "vente": 80, "frais_an": 1000}})
     mwh = e["total_kwh"] / 1000
     assert [r["prix"] for r in e["rangs"]] == [100] * 3 and e["euros"]["prod"][:2] == pytest.approx([mwh * 20 - 1000] * 2)
-    assert e["euros"]["prod"][2] > e["euros"]["prod"][1] and all(r["prix_haut"] > 100 for r in e["rangs"])        # l'optimiste vise le prix le plus haut
+    assert e["euros"]["prod"][2] == pytest.approx(e["euros"]["prod"][1]) and all(r["prix_haut"] == 100 for r in e["rangs"])        # le même pour tous : l'optimiste ne le dépasse pas
 
 
 def test_voisin_qui_n_y_gagnerait_pas_n_est_pas_recrute(brut):
@@ -718,3 +785,9 @@ def test_la_taxe_ne_se_dit_que_pour_une_centrale_concernee(brut):
     """1 MW ou plus : elle n'a jamais eu l'avantage, la loi de finances ne lui retire rien."""
     vue = lambda kw: js("const P = require(%s); return A.vue(v.c, A.calculer(M, v.c, v.par, {}, {}, { ...P.avecTaxe(v.p, v.p, true), accise_seuil_kw: v.p.accise_max_kw })).taxe ?? null;" % json.dumps(str(APP / "prix.js")), brut, c=CENTRALE | {"kw": kw}, par=PAR, p=PRIX | {"accise_max_kw": 1000})
     assert [vue(999), vue(1000)] == ["due", None]
+
+
+def test_un_producteur_non_identifie_reste_a_trouver():
+    c = {"nom": "Producteur non identifié", "kw": 100, "localisation": "placée par toi", "commune": "Blyes"}
+    dit = lambda **p: js("return K.prochaineAction(v.c, v.e);", c=c | p, e={"verdict": "interessant", "nombre": 2, "euros": {"prod": [1, 2, 3]}})
+    assert "Trouver le propriétaire" in dit() and "Trouver le propriétaire" not in dit(nom="Toit")

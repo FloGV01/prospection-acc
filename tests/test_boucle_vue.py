@@ -62,6 +62,10 @@ def test_les_centrales_proposees():
     assert "Aucune centrale" in html(producteurs=P[:1], choix=choix[8:], ouvert=True)
 
 
+def test_un_producteur_absent_se_cree_depuis_la_liste():
+    assert 'data-fiche="boucleNeuve"' in html(producteurs=P[:1], ouvert=True) and "boucleNeuve" not in html(producteurs=P[:1])
+
+
 def test_les_reglages_d_un_producteur_ajoute():
     h = js("return V.reglages(v.p, v.l, v.o);", p=P[1], l=P, o={"vente": 82.5, "complement": None, "concerne": True, "indice": "environ 90"})
     assert 'data-boucle="vente"' in h and 'value="82,5"' in h and h.count('data-fiche="boucleComplement"') == 3 and "Pas confirmé" in h and "Perdu" in h

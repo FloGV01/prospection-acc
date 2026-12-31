@@ -166,6 +166,31 @@ def test_le_cercle_suit_les_accords_et_revient_sans_eux():
     assert js("return I.garderAccords(v.c, ['est'], v.x);", c=perdue, x=x) == perdue
 
 
+def test_un_voisin_pose_entre_dans_le_cercle_ou_reste_dehors():
+    """Posé dans le cercle, il y entre sans le déplacer. À l'opposé, il attend d'avoir dit oui."""
+    l = groupes(("ouest", -1.7, 500_000)); lieu = lambda x: js("return I.enDegres(v.x, 0, v.o);", x=x, o=ORIGINE)
+    c = BASE | {"x": 0, "y": 0, "localisation": "toit", "voisins": [["ouest", 1700]], "partage_kwh": 40}
+    f = """const s = I.poses({ x1: v.a }, v.x), x = { ...v.x, voisins: [...v.x.voisins, ...s] }, r = I.accueillir(v.c, s, x), g = I.garderAccords(r, v.oui, x);
+        return [r.voisins.map(([k]) => k), g.voisins.map(([k]) => k), Object.keys(r.poses), r.depart, I.rond(r, x), I.rond(v.c, v.x)];"""
+    a = {"nom": "Four", "kwh_an": 9_000, "naf2": "10"}
+    dedans = js(f, c=c, x=CONTEXTE | {"voisins": l}, a=a | lieu(-.5), oui=[])
+    assert dedans[0] == ["ouest", "x1"] == dedans[1] and dedans[2] == ["x1"] and dedans[3] == c and dedans[4] == dedans[5]
+    dehors = js(f, c=c, x=CONTEXTE | {"voisins": l}, a=a | lieu(1.7), oui=[])
+    assert dehors[0] == ["ouest"] == dehors[1] and dehors[2] == ["x1"]
+    assert js(f, c=c, x=CONTEXTE | {"voisins": l}, a=a | lieu(1.7), oui=["x1"])[1] == ["x1"]
+
+
+def test_sans_lieu_rien_ne_change_et_hors_commune_la_distance_compte():
+    a = {"nom": "Four", "kwh_an": 9_000, "naf2": "10"}
+    r = js("return [I.poses({ x1: v.a, x2: { ...v.a, lat: 48, lon: 2 } }, v.x), I.accueillir(v.c, [], v.x)];", a=a, c=BASE, x=CONTEXTE)
+    assert [(p["cle"], p["jusqua"]) for p in r[0]] == [("x2", 2)] and r[1] == BASE
+
+
+def test_une_centrale_a_localiser_garde_ses_voisins_poses():
+    c = BASE | {"x": 0, "y": 0, "localisation": "à localiser"}
+    assert js("return I.accueillir(v.c, [{ cle: 'x1', x: 9, y: 9, kwh_an: 1 }], v.x);", c=c, x=CONTEXTE) == c
+
+
 def test_le_cercle_lit_les_consommations_corrigees():
     x = CONTEXTE | {"voisins": groupes(("est", 1.7, 10_000), ("ouest", -1.7, 20_000))}
     c = BASE | {"localisation": "placée par toi", "voisins": [["z", 100]]}

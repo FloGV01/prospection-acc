@@ -191,6 +191,11 @@ def test_quand_proposer_la_fiche_du_voisin():
     assert not ok(accise=26.35, economie=[0, 1500, 3000]), "sans l'avantage de taxe, il perdrait"
 
 
+def test_un_voisin_sans_nom_ne_se_lit_pas_dans_le_fichier():
+    r = js("return [D.fichierVoisin({ nom: 'Consommateur non identifié', mention_nom: 'à trouver', ajoute: true, adresse: '', commune: '' }, 'J'), D.fichierVoisin({ nom: 'Four', mention_nom: 'confirmée', ajoute: true, adresse: '', commune: '' }, 'J')];")
+    assert r == ["solaire-voisin-J.pdf", "solaire-four-J.pdf"]
+
+
 def test_nom_du_fichier_du_voisin():
     assert js("return [D.fichierVoisin(v.v, '2026-12-26'), D.fichierVoisin({...v.v, mention_nom: 'inconnue'}, '2026-12-26')];", v=voisin()) == ["solaire-martin-sa-2026-12-26.pdf", "solaire-12-rue-du-port-2026-12-26.pdf"]
 

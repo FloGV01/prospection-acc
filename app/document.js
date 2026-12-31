@@ -71,14 +71,14 @@ const Fiches = ((K, A, P, L, Px) => {
   }
   /* Les euros s'affichent à la centaine : sous 50, la fiche dirait 0 €. Rien à laisser à quelqu'un qui n'y gagne pas, ou qui n'y gagne que par un avantage de taxe menacé. Un immeuble, c'est chaque foyer. */
   const proposable = v => v.prix !== null && !!v.economie && v.economie[1] >= 50 && Px.sansTaxe(v) >= 50 && v.naf2 !== "98";
-  const nomme = v => v.ajoute || ["identifiée", "confirmée"].includes(v.mention_nom), rue = v => K.minus(v.adresse || "").toLowerCase(), seul = v => v.nom.replace(/\s*\(.*$/, "") || v.nom;
+  const nomme = v => v.mention_nom !== "à trouver" && v.ajoute || ["identifiée", "confirmée"].includes(v.mention_nom), rue = v => K.minus(v.adresse || "").toLowerCase(), seul = v => v.nom.replace(/\s*\(.*$/, "") || v.nom;
 
   /* La fiche d'un voisin : son prix et son économie. Rien sur le producteur, son contrat ou les autres voisins. */
   function voisin(c, v, date, logo, suivre) {
     const d = P.page("De l'électricité solaire produite à côté de chez vous"), { t, lignes, points, entete, trait, pied, case_ } = plume(d, suivre), demi = LARGE / 2 - 14;
     entete(logo, date);
     let y = lignes(MARGE, 104, "De l'électricité solaire produite à côté de chez vous", LARGE, { taille: 20, gras: true }, 24);
-    y = lignes(MARGE, y - 2, nomme(v) ? `Pour ${[seul(v), v.commune].filter(Boolean).join(", ")}` : rue(v) ? `Pour le site du ${rue(v)}, ${v.commune}` : `Pour votre site de ${v.commune}`, LARGE, { taille: 11, couleur: GRIS }, 14);
+    y = lignes(MARGE, y - 2, nomme(v) ? `Pour ${[seul(v), v.commune].filter(Boolean).join(", ")}` : rue(v) ? `Pour le site du ${rue(v)}, ${v.commune}` : `Pour votre site${v.commune ? ` de ${v.commune}` : ""}`, LARGE, { taille: 11, couleur: GRIS }, 14);
     y += 6; trait(y); y += 20;
     case_(y, 0, "Électricité solaire pour vous", mwh(v.recu_kwh), ["par an", `${nb(v.couverture * 100)} % de votre consommation`]);
     const deux = v.saisons && Math.abs(v.saisons[0] - v.saisons[1]) >= 1; case_(y, 1, deux ? "Prix proposé, hiver et été" : "Prix proposé", deux ? `${nb(v.saisons[0])} et ${nb(v.saisons[1])} €/MWh` : `${nb(v.prix)} €/MWh`, ["l'énergie seule, hors TVA", deux ? "hiver : novembre à mars" : `soit ${nb(v.prix / 10, 1)} centimes le kWh`]);

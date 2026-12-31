@@ -38,8 +38,8 @@ Trouvé par une relecture indépendante, puis corrigé, un test par défaut sauf
 | | Reste | Effet |
 |---|---|---|
 | 1.10 | Le prix proposé laisse d'abord 10 % au voisin, puis coupe le reste en deux (`prix.js`, `proposer`), sans compter les 5 €/MWh de vente au marché que le producteur évite | Le voisin garde un peu plus que sa moitié : 57 % du gain, avant frais fixes. Une première note disait l'inverse, à tort. Florent, 31/12/2026 : le prix reste comme il est, il se règle voisin par voisin |
-| 1.11 | « Un même prix pour tous » reste dans Paramètres, et l'optimiste le dépasse | Décision de Florent |
-| 1.12 | Une centrale en service marquée « Neuve » : son prix de vente tapé est ignoré dans le gain (`finance.js`, `conditions`) | Cas rare, à voir avec 4.3 |
+| 1.11 | « Un même prix pour tous » reste dans Paramètres, et l'optimiste le dépassait | Corrigé le 31/12/2026 : l'optimiste s'arrête à ce prix. Le réglage reste |
+| 1.12 | Une centrale en service marquée « Neuve » : son prix de vente tapé était ignoré dans le gain (`finance.js`, `conditions`) | Corrigé le 31/12/2026 : le prix tapé compte |
 | 1.13 | « À faire maintenant » lit la version de travail d'une centrale : il peut demander ce qu'un projet de cette centrale dit déjà, et ouvre la version de travail (`app.js`, `aFaire`) | Vu le 31/12/2026, à voir avec le lot 2 |
 
 ## Lot 2. Les textes de la fiche se contredisent
@@ -153,9 +153,17 @@ Sources : code de l'énergie, L. 315-2 (en vigueur depuis le 03/05/2025) ; arrê
 - Le CSV, et le PDF ou l'Excel d'une boucle.
 - Le texte officiel du décret 2026-561 : lu par d'autres sources seulement.
 
-## À la toute fin, après le lot 5 et les bricoles
+## Autre chantier : la batterie
 
-- **Ajouter une batterie (BESS)**, demandé par Florent le 31/12/2026. À cadrer avant tout code : où elle est (chez le producteur ou chez un voisin), ce qu'elle rapporte (soleil du midi vendu le soir aux voisins, ou marché), son prix, et ce que les règles de l'ACC permettent. L'optimum l'avait laissée hors périmètre le 30/12/2026.
+Florent, 31/12/2026 : la batterie (BESS) ne fait pas partie de ce chantier.
+
+## Bricoles : ce qui manque aux données (31/12/2026)
+
+- **Consommateur** : le nom est facultatif (« Consommateur non identifié »). « Placer sur la carte » donne sa distance. Hors du cercle, il ne compte pas ; s'il dit oui et qu'il est à 2 km au plus, le cercle se déplace pour le garder. Sa consommation reste à taper : l'outil n'en invente pas.
+- **Producteur** : « Elle n'est pas dans la liste », sous « Ajouter un producteur », le crée et le met dans la boucle si la règle le permet. Le nom est facultatif, la puissance non.
+- Un immeuble ou une borne ajouté arrive avec sa place.
+- Relecture par un agent neuf : 8 défauts corrigés, chacun avec un test sauf ceux de la fiche. Les deux plus graves perdaient en silence l'accord d'un voisin posé, une fois écarté de la version de travail.
+- Tests de vitesse du moteur et de la courbe : à relancer au calme. Ils passent seuls ou échouent selon la charge de la machine ; `moteur.js` et `courbe.js` n'ont pas changé.
 
 ## Relecture du lot 5 et des SDIS (31/12/2026)
 

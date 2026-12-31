@@ -126,9 +126,27 @@ def test_ajouter_enregistre_une_seule_ligne_et_s_annule():
 
 
 def test_ajouter_dit_ce_qui_manque():
-    r = js(AJOUT + "const l = [a.confirmer()]; a.poser(0.5, 0.5); l.push(a.confirmer()); a.noter('nom', 'T'); l.push(a.confirmer()); a.noter('kw', '20'); l.push(a.confirmer()); a.noter('kw', '40'); a.noter('date', '1890-01-01'); l.push(a.confirmer()); return [l, ecrits];", x2=X2)
-    assert [x["champ"] for x in r[0]] == ["lieu", "nom", "kw", "kw", "date"] and r[1] == [] and "36" in r[0][3]["erreur"]
+    r = js(AJOUT + "const l = [a.confirmer()]; a.poser(0.5, 0.5); l.push(a.confirmer()); a.noter('kw', '20'); l.push(a.confirmer()); a.noter('kw', '40'); a.noter('date', '1890-01-01'); l.push(a.confirmer()); return [l, ecrits];", x2=X2)
+    assert [x["champ"] for x in r[0]] == ["lieu", "kw", "kw", "date"] and r[1] == [] and "36" in r[0][2]["erreur"]
 
+
+def test_un_producteur_sans_nom_est_non_identifie():
+    la = [C | {"nom": "Producteur non identifié", "x": 9, "y": 9}]
+    f = AJOUT + "a.poser(0.5, 0.5); a.noter('kw', '100'); a.confirmer(); return Object.values(ecrits[0])[0].valeur.nom;"
+    assert js(f, x2=X2) == "Producteur non identifié" and js(f, x2=X2, la=la) == "Producteur non identifié 2"
+
+
+def test_poser_un_voisin_sur_la_photo():
+    f = "const a = P.situer({ centrale: { id: 'c', x: 0, y: 0, commune: 'Blyes', ...v.plus }, voisin: { cle: 'x1', nom: 'Four' }, contexte: v.x2 }); const l = [a.confirmer()]; for (const p of v.points) { a.poser(...p); l.push([a.avis(), a.confirmer()]); } return l;"
+    r = js(f, x2=X2, plus={}, points=[[.5, 0], [2.5, 0], [50, 50]])
+    assert r[0] is None and r[1][0] is None and trace.km(r[1][1]["lon"], r[1][1]["lat"], tuple(ORIGINE)) == [.5, 0]
+    assert r[2][0]["bloque"] is False and "2,5 km" in r[2][0]["texte"] and r[2][1]
+    assert r[3][0]["bloque"] is True and r[3][1] is None
+    rural, urbain = (X2 | {"communes": [k | {"jusqua": j} for k in X2["communes"]]} for j in (20, 2))
+    assert js(f, x2=rural, plus={"perimetre": 10}, points=[[2.5, 0]])[1][0] is None
+    assert "urbaine" in js(f, x2=urbain, plus={"perimetre": 10}, points=[[2.5, 0]])[1][0]["texte"] and js(f, x2=urbain, plus={"perimetre": 20, "sdis": {}}, points=[[2.5, 0]])[1][0] is None
+    html = js("const a = P.situer({ centrale: { id: 'c', x: 0, y: 0 }, voisin: { cle: 'x1', nom: '<b>Four' }, contexte: v.x2 }); return P.entete(a.centrale, O, a.voisin) + P.panneau(a, { ...O, detail: v.detail, reste: 3 });", x2=X2)
+    assert "<b>Four" not in html and "&lt;b&gt;Four" in html and "disabled" in html and "Centrale suivante" not in html
 
 def test_ajouter_hors_zone_refuse_et_voisine_avertit():
     la = [C | {"nom": "DEJA LA", "x": 0.1, "y": 0.1, "localisation": "toit"}, C | {"nom": "PERDUE", "x": 0.1, "y": 0.1}]

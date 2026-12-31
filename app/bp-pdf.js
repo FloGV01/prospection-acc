@@ -12,7 +12,7 @@ const PlanPdf = ((K, P, F, B, L) => {
 
   /* Une moyenne ne dit rien d'un site quand trois au moins sont servis et qu'aucun ne pèse 85 % : la règle du secret statistique. Sinon, rien de ce qui dépend du prix payé. */
   const secret = l => { const s = l.map(w => w.recu_kwh).filter(k => k > 0), total = s.reduce((a, b) => a + b, 0); return s.length < 3 || Math.max(...s) >= .85 * total; };
-  const connu = c => c.nom || c.proprietaire;
+  const connu = K.connu;
 
   /* logo, date, suivre : comme dans document.js. suivre reçoit aussi le numéro de la page. */
   function pdf(c, v, date, logo, suivre) {

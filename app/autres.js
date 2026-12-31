@@ -15,8 +15,8 @@ const Autres = (K => {
   const combien = l => { const n = l.filter(a => a.type === "immeuble").length, m = l.length - n; return [n && des(n, "immeuble", "immeubles"), m && des(m, "station de recharge", "stations de recharge")].filter(Boolean).join(", "); };
   /* Ce qui préremplit « Ajouter un voisin ». Rien n'est enregistré avant qu'il valide. */
   const saisie = a => a.type === "immeuble"
-    ? { nom: `Immeuble, ${nom(a)}`, conso: nb(a.kwh_an / 1000, 1), naf2: "98", de: a.cle, aide: `${nb(a.logements)} logements : chaque foyer doit dire oui. Ne garde que la part qui accepterait.` }
-    : { nom: a.nom, conso: "", naf2: "47", de: a.cle, aide: `Consommation à demander à ${[a.operateur || "son exploitant", a.tel].filter(Boolean).join(", ")}. L'activité « commerce » donne la courbe la plus proche.` };
+    ? { nom: `Immeuble, ${nom(a)}`, conso: nb(a.kwh_an / 1000, 1), naf2: "98", de: a.cle, x: a.x, y: a.y, aide: `${nb(a.logements)} logements : chaque foyer doit dire oui. Ne garde que la part qui accepterait.` }
+    : { nom: a.nom, conso: "", naf2: "47", de: a.cle, x: a.x, y: a.y, aide: `Consommation à demander à ${[a.operateur || "son exploitant", a.tel].filter(Boolean).join(", ")}. L'activité « commerce » donne la courbe la plus proche.` };
   return { autour, combien, detail, montres, nom, saisie };
 })(typeof module !== "undefined" ? require("./calculs.js") : Calculs);
 if (typeof module !== "undefined") module.exports = Autres;

@@ -13,8 +13,8 @@ const engager = a => Affinage.engagements(a, C.length ? new Map([...Object.keys(
 const formees = new Map();
 function laBoucle(id, p, c) {
   const ids = Object.keys(p.producteurs || {}); if (!ids.length || !regles) return null;
-  const autres = ids.map(k => C.find(x => x.id === k)).filter(Boolean), a = Affinage.accords(app.affinages), accords = new Set([c.id, ...ids].flatMap(k => a[k] || []).filter(k => !p.choix[k])), kwh = Affinage.consommations(app.faits), cle = JSON.stringify([p.producteurs, [...accords], kwh]); let m = formees.get(id);
-  if (m?.cle !== cle || m.V !== V || m.l.length !== autres.length + 1 || [c, ...autres].some((x, i) => x !== m.l[i])) formees.set(id, m = { cle, V, l: [c, ...autres], b: { ...Implantation.former(c, autres, p.producteurs, app.contexte(), accords, kwh), absents: ids.filter(k => !autres.some(x => x.id === k)) } });
+  const autres = ids.map(k => C.find(x => x.id === k)).filter(Boolean), a = Affinage.accords(app.affinages), accords = new Set([c.id, ...ids].flatMap(k => a[k] || []).filter(k => !p.choix[k])), kwh = Affinage.consommations(app.faits), cle = JSON.stringify([p.producteurs, [...accords], kwh, app.poses(c.id)]); let m = formees.get(id);
+  if (m?.cle !== cle || m.V !== V || m.l.length !== autres.length + 1 || [c, ...autres].some((x, i) => x !== m.l[i])) formees.set(id, m = { cle, V, l: [c, ...autres], b: { ...Implantation.former(c, autres, p.producteurs, app.contexte(c.id), accords, kwh), absents: ids.filter(k => !autres.some(x => x.id === k)) } });
   return m.b;
 }
 /* Tout ce que la fiche lit. Le tri et les corrections vivent chacun dans leur dépôt ; on ne recalcule que s'ils changent. */
@@ -23,7 +23,9 @@ const app = { moteur: null, panne: false, par: {}, faits: {}, affinages: {}, imp
   leProjet: c => { const p = app.projets[app.projet]; return p?.centrale === c.id ? p : null; }, commun: c => app.affinages[c.id], affinage: c => app.affinageDe(c, app.leProjet(c) && app.projet), affinageDe: (c, id) => { const p = id && app.projets[id], boucle = p && app.boucle(id, p, c); return p ? { ...Projets.vue(app.affinages[c.id], p), bp: Projets.plan(app.bp, p), ...(boucle ? { boucle } : {}) } : app.affinages[c.id]; }, boucle: (id, p, c) => laBoucle(id, p, c), cadrer: () => choisie && viserCentrale(choisie), plan: c => { const p = app.leProjet(c); return p ? Projets.plan(app.bp, p) : app.bp; }, portee_ecriture: c => app.leProjet(c) ? app.projet : c.id,
   get reglages() { const g = prixAGarder(prix, depart); return g ? JSON.stringify(g.prix) : ""; },
   /* Les prix, avec de quoi compter toute la durée du contrat (finance.js) : jamais dans « prix », qui se compare aux prix de départ et s'enregistre. */
-  get prix() { return app.finances ? { ...prix, accise_seuil_kw: base.accise_max_kw, min_voisin: app.seuils?.min_voisin ?? 0, min_prod: app.seuils?.min_prod ?? 0, eco: { reglages: app.hypotheses, finance: app.finances, corrections: app.bp, debut: Bp.demarrage(new Date().toLocaleDateString("sv-SE")) } } : prix; }, get tarifs() { return base; }, reglerTaxe: due => { prix = Prix.avecTaxe(prix, base, due); caleCurseurs(); recalculer(); }, get centrales() { return C; }, get voisins() { return V; }, ou: id => C.some(c => c.id === id) ? null : autres.zone(id), get zoneOuverte() { return zone?.epci ?? null; }, get zonesEtudiees() { return zones; }, nomZone: epci => zones.find(z => z.epci === epci)?.nom || "", contexte: () => ({ zone: zone?.epci, origine, communes: geo.communes, casernes: geo.casernes, voisins: V, baremes, regles, rendements }), redessiner: () => redessiner(), cherche: () => !!q,  nomDe: id => { const c = C.find(c => c.id === id); return c ? Assistant.nomSeul(c, C) : autres.zone(id) ? `une centrale de la zone ${app.nomZone(autres.zone(id))}` : autres.zone(id) === "" ? "une centrale d'une autre zone" : "une autre centrale"; }, resultat(c, e) { Object.assign(c, { kwh: e.total_kwh, e: e.euros, verdict: e.verdict, affine: e.affine, si_garde: e.si_garde, estime: e.estime, tient: Decision.tient(e) }); redessiner(); } };
+  get prix() { return app.finances ? { ...prix, accise_seuil_kw: base.accise_max_kw, min_voisin: app.seuils?.min_voisin ?? 0, min_prod: app.seuils?.min_prod ?? 0, eco: { reglages: app.hypotheses, finance: app.finances, corrections: app.bp, debut: Bp.demarrage(new Date().toLocaleDateString("sv-SE")) } } : prix; }, get tarifs() { return base; }, reglerTaxe: due => { prix = Prix.avecTaxe(prix, base, due); caleCurseurs(); recalculer(); }, get centrales() { return C; }, get voisins() { return V; }, ou: id => C.some(c => c.id === id) ? null : autres.zone(id), get zoneOuverte() { return zone?.epci ?? null; }, get zonesEtudiees() { return zones; }, nomZone: epci => zones.find(z => z.epci === epci)?.nom || "", poses: id => geo && app.affinages[id]?.ajoutes ? Implantation.poses(app.affinages[id].ajoutes, { origine, communes: geo.communes }) : [],
+  /* id : avec les voisins ajoutés et posés autour de cette centrale. */
+  contexte: id => ({ zone: zone?.epci, origine, communes: geo.communes, casernes: geo.casernes, voisins: id && app.poses(id).length ? [...V, ...app.poses(id)] : V, baremes, regles, rendements }), redessiner: () => redessiner(), cherche: () => !!q,  nomDe: id => { const c = C.find(c => c.id === id); return c ? Assistant.nomSeul(c, C) : autres.zone(id) ? `une centrale de la zone ${app.nomZone(autres.zone(id))}` : autres.zone(id) === "" ? "une centrale d'une autre zone" : "une autre centrale"; }, resultat(c, e) { Object.assign(c, { kwh: e.total_kwh, e: e.euros, verdict: e.verdict, affine: e.affine, si_garde: e.si_garde, estime: e.estime, tient: Decision.tient(e) }); redessiner(); } };
 app.garde = Garde({ lire, garder, change() {
   const avant = JSON.stringify(app.tri); app.tri = app.garde.tri();
   if (C.length && avant !== JSON.stringify(app.tri)) { lister(); if (choisie) { fiche.caler(app.tri[choisie.id] || "etude"); fiche.direContacts(); } }
@@ -37,7 +39,7 @@ app.corrections = Depot({ nom: "affinages", valider: Affinage.ligneValide, lire,
   app.bp = bp;      // durée, frais, dates : le verdict en dépend, tout se recalcule plus bas
   if (JSON.stringify(projets) !== JSON.stringify(app.projets)) { app.projets = projets; if (C.length) lister(); fiche.rafraichir(); }
   fiche.retenir(); app.france?.dessiner();      // aussi quand seul l'enregistrement avance
-  app.mesprojets.dessiner(); app.noms.dessiner(); if (neuf === app.lu) return fiche.direGarde(); app.lu = neuf; const place = x => JSON.stringify([x.implantations, x.nouvelles, Affinage.accords(x.affinages), Affinage.consommations(x.faits)]), deplacee = D.length && place({ faits, affinages, implantations, nouvelles }) !== place(app);
+  app.mesprojets.dessiner(); app.noms.dessiner(); if (neuf === app.lu) return fiche.direGarde(); app.lu = neuf; const place = x => JSON.stringify([x.implantations, x.nouvelles, Affinage.accords(x.affinages), Affinage.consommations(x.faits), Affinage.poses(x.affinages)]), deplacee = D.length && place({ faits, affinages, implantations, nouvelles }) !== place(app);
   Object.assign(app, { faits, affinages, implantations, nouvelles }); if (zone) situer(); if (deplacee) implanter(); app.engages = engager(affinages);
   if (C.length) recalculer();
 } });
@@ -45,7 +47,7 @@ app.tri = app.garde.tri(); Object.assign(app, lireSaisies()); app.engages = enga
 const couches = Couches({ lire, garder }); let terrains = { sources: {}, objets: [] }, fonds = { credit: "", dalles: [] }, objet = null;
 app.dialogue = Dialogue(app); app.zone = Zone(app); app.agenda = Agenda(app); app.mesprojets = MesProjets(app, { cherche: () => q }); app.noms = Noms(app, { visiter: v => visiter(v) }); const fiche = app.fiche = Fiche(app);
 app.france = CarteFrance(app, { lireFichier: f => lireFichier(f), visible: () => feuille.visible(), revenir: () => { lister(); legender(); toutVoir(); }, ouvrirProjet: (epci, id, projet) => changerZone(epci, { id, projet }), voirProjets: () => { q = $("#q").value = ""; allerVue("centrales"); if (mobile.matches) feuille.aller(2); app.mesprojets.montrer(); }, ouvrirPanneau: () => { rester(); fermerFlot(); fermer(); placer.fermer(); montrerObjet(null); fermerVues(); lister(); if (mobile.matches) feuille.aller(1); } });
-const placer = app.placer = Placer(app, { charger: () => chargerIndices(), cadrer: c => cadrerCommune(c), approcher: p => approcher(p), montrer: v => montrerPlacement(v), ouvrir: c => ouvrir(c), fermer: () => fermer(), loin: () => ech() < PRES });
+const placer = app.placer = Placer(app, { charger: () => chargerIndices(), cadrer: c => cadrerCommune(c), approcher: p => approcher(p), montrer: v => montrerPlacement(v), ouvrir: (c, projet) => ouvrir(c, projet), fermer: () => fermer(), loin: () => ech() < PRES, rond: c => cercleDe(c) });
 const PRES = 250;      // points par km : en dessous, la photo fine ne se charge pas et un toucher n'est pas précis
 
 /* ---------- Feuille tirée ---------- */
@@ -93,7 +95,7 @@ function toutVoir(sec) { const v = zoneVisible(), [x0, y0, x1, y1] = geo.boite, 
 const cercleDe = c => { const o = fiche.cercle(), b = c === choisie && fiche.boucle(); return b ? { ...b.centre, rayon: b.rayon } : o && c === choisie ? { x: c.x + o.x, y: c.y + o.y, rayon: 1 } : rondDe(c); };
 function viserCentrale(c) { const v = zoneVisible(), o = cercleDe(c); viser(o.x, o.y, Couches.echelle(o.rayon, v.w, v.h)); }
 const boiteDe = k => k.boite ||= (n => { const X = n.map(p => p[0]), Y = n.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; })(k.d.match(/-?[\d.]+ -?[\d.]+/g).map(s => s.split(" ").map(Number)));
-function cadrerCommune(c) { if (c.neuve) return libre || toutVoir(); const v = zoneVisible(), k = geo.communes.find(k => k.nom === c.commune); libre = false; if (!k) return viserCentrale(c); const [x0, y0, x1, y1] = boiteDe(k); viser((x0 + x1) / 2, (y0 + y1) / 2, Math.min(v.w / (x1 - x0), v.h / (y1 - y0)) * .92); }
+function cadrerCommune(c) { const a = placer.autour(); if (a) { libre = false; return viserCentrale(a); } if (c.neuve) return libre || toutVoir(); const v = zoneVisible(), k = geo.communes.find(k => k.nom === c.commune); libre = false; if (!k) return viserCentrale(c); const [x0, y0, x1, y1] = boiteDe(k); viser((x0 + x1) / 2, (y0 + y1) / 2, Math.min(v.w / (x1 - x0), v.h / (y1 - y0)) * .92); }
 /* Assez près pour reconnaître des panneaux : environ 500 m à l'écran. */
 function approcher(p) { const v = zoneVisible(); libre = false; viser(p.x, p.y, Math.max(Math.exp(cam.z.but), Math.min(v.w, v.h) / .5)); }
 function cadrerSiBesoin() { if (app.france.ouverte()) return app.france.cadrer(); if (!W || !geo) return; if (placer.actif()) { if (!libre) placer.point() ? approcher(placer.point()) : cadrerCommune(placer.centrale()); return; } choisie ? viserCentrale(choisie) : libre || (visitee ? approcherSite(visitee) : toutVoir()); }
@@ -128,9 +130,10 @@ function dessinerTerrains(k, d) {
 }
 /* Le placement : les pistes numérotées et le repère choisi, pointe sur l'endroit exact. Le reste s'efface. */
 function dessinerPlacement(k) {
-  const T = teintes, commune = geo.communes.find(c => c.nom === placer.centrale().commune), d = devicePixelRatio || 1;
+  const T = teintes, commune = !placer.rond() && geo.communes.find(c => c.nom === placer.centrale().commune), d = devicePixelRatio || 1;
   if (commune) { ctx.setTransform(d * k, 0, 0, d * k, d * (W / 2 - cam.x.x * k), d * (HT / 2 - cam.y.x * k)); for (const [c, w] of [[T.carte, 5], [T.bleu, 2]]) { ctx.strokeStyle = c; ctx.lineWidth = w / k; ctx.stroke(commune.path); } ctx.setTransform(d, 0, 0, d, 0, 0); }
-  for (const c of C) if (placee(c)) { const [x, y] = ecran(c.x, c.y, k); ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = c.id === placer.centrale().id ? T.encre : T.eteint; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.carte; ctx.stroke(); }      // en foncé : sa position actuelle
+  const rond = placer.rond(), ici = (placer.autour() || placer.centrale()).id; if (rond) { const [x, y] = ecran(rond.x, rond.y, k); for (const [t, w] of [[T.carte, 6], [T.g1, 2.5]]) { ctx.beginPath(); ctx.arc(x, y, rond.rayon * k, 0, 7); ctx.strokeStyle = t; ctx.lineWidth = w; ctx.stroke(); } }      // un voisin se pose dans le cercle de sa centrale
+  for (const c of C) if (placee(c)) { const [x, y] = ecran(c.x, c.y, k); ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = c.id === ici ? T.encre : T.eteint; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.carte; ctx.stroke(); }      // en foncé : sa position actuelle
   const epingle = (o, texte, vu, i) => {
     const [x, y] = ecran(o.x, o.y, k), s = vu ? 15 : 12, cy = y - s * 1.7; ctx.beginPath(); ctx.arc(x, cy, s, Math.PI * .8, Math.PI * 2.2); ctx.lineTo(x, y); ctx.closePath(); ctx.fillStyle = vu ? T.bleu : T.carte; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = vu ? T.carte : T.bleu; ctx.stroke();
     ctx.fillStyle = vu ? T.carte : T.encre; if (texte) { ctx.font = `600 ${vu ? 14 : 12}px -apple-system,BlinkMacSystemFont,system-ui,sans-serif`; ctx.fillText(texte, x, cy + .5); } else { ctx.beginPath(); ctx.arc(x, cy, 4, 0, 7); ctx.fill(); }
@@ -156,7 +159,7 @@ function montrerPlacement(v) {
   legender(); redessiner();
 }
 /* Le cercle qui contient vraiment les voisins retenus : à 2 km, il n'est pas toujours centré sur la centrale. */
-const ronds = new WeakMap(), rondDe = c => { let r = ronds.get(c); if (!r) ronds.set(c, r = Implantation.rond(c, app.contexte())); return r; };
+const ronds = new WeakMap(), rondDe = c => { let r = ronds.get(c); if (!r) ronds.set(c, r = Implantation.rond(c, app.contexte(c.id))); return r; };
 const TOILE = toile.getAttribute("aria-label"); let finePrete = null;
 /* Les voisins retenus : un repère numéroté comme dans la liste, et le nom des premiers. Plein : mesuré ; creux : estimé ; vert d'eau : confirmé.
    Les autres : un petit point gris par endroit. */
@@ -354,17 +357,17 @@ function ajoutes() {
 const faites = new Map();
 /* Les cercles choisis se relisent avec les voisins du jour : un nouveau site y entre, un site disparu en sort. */
 function recercler(x) {
-  const ici = new Map(C.map(c => [c.id, c])), relire = (o, id) => { if (o.cercle && ici.has(id)) o.cercle = Implantation.recercler(o.cercle, ici.get(id), app.contexte()); };
+  const ici = new Map(C.map(c => [c.id, c])), relire = (o, id) => { if (o.cercle && ici.has(id)) o.cercle = Implantation.recercler(o.cercle, ici.get(id), app.contexte(id)); };
   for (const [id, a] of Object.entries(x.affinages)) relire(a, id); for (const p of Object.values(x.projets)) relire(p, p.centrale);
   return x;
 }
 function implanter() {
   const accords = Affinage.accords(app.affinages), kwh = Affinage.consommations(app.faits), corrigees = JSON.stringify(kwh);
   C = [...D, ...ajoutes()].map(d => {
-    const x = app.implantations[d.id], oui = accords[d.id] || []; if (!x && !oui.length) return d;
-    const cle = JSON.stringify(x), qui = oui.join() + corrigees; let f = faites.get(d.id);
-    if (f?.d !== d || f.cle !== cle) faites.set(d.id, f = { d, cle, base: x ? Implantation.elargir(Implantation.appliquer(d, x, app.contexte()), x.perimetre, app.contexte()) : d });
-    if (f.qui !== qui) Object.assign(f, { qui, c: f.base.perimetre ? f.base : Implantation.garderAccords(f.base, oui, app.contexte(), kwh) });
+    const x = app.implantations[d.id], oui = accords[d.id] || [], siens = app.poses(d.id); if (!x && !oui.length && !siens.length) return d;
+    const cle = JSON.stringify([x, siens]), qui = oui.join() + corrigees; let f = faites.get(d.id);
+    if (f?.d !== d || f.cle !== cle) faites.set(d.id, f = { d, cle, base: Implantation.elargir(Implantation.accueillir(x ? Implantation.appliquer(d, x, app.contexte()) : d, siens, app.contexte(d.id)), x?.perimetre, app.contexte(d.id)) });
+    if (f.qui !== qui) Object.assign(f, { qui, c: f.base.perimetre ? f.base : Implantation.garderAccords(f.base, oui, app.contexte(d.id), kwh) });
     return f.c;
   });
   ignorees = D.filter(d => app.implantations[d.id]?.position && !Implantation.position(app.implantations[d.id].position, app.contexte()));
