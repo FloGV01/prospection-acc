@@ -14,7 +14,7 @@ BP = CFG["bp"]["reglages"]
 
 def js(corps, **v):
     code = (f"const B = require({json.dumps(str(APP / 'bp.js'))}), F = require({json.dumps(str(APP / 'finance.js'))}), v = JSON.parse(require('fs').readFileSync(0));"
-            "const pret = (d, c = {}) => { const l = F.liste(v.fin, d); return { d, l, hyp: { ...B.lire(v.bp, {}, 'x'), ...B.lire(l, { x: c }, 'x') } }; };"
+            "const poser = (d, c = {}) => { const l = F.liste(v.fin, d); return { d, l, hyp: { ...B.lire(v.bp, {}, 'x'), ...B.lire(l, { x: c }, 'x') } }; };"
             "const centre = h => Object.fromEntries(Object.entries(h).map(([k, x]) => [k, x[1]]));"
             f"process.stdout.write(JSON.stringify((() => {{ {corps} }})() ?? null))")
     r = subprocess.run(["node", "-e", code], input=json.dumps({"fin": FIN, "bp": BP} | v), capture_output=True, text=True, timeout=60)
@@ -23,60 +23,55 @@ def js(corps, **v):
 
 
 def calcul(neuve=True, corr=None, plus="{}", d="{}"):
-    return js(f"const p = pret({{ ...F.exemple(v.neuve), ...{d} }}, v.c), h = {{ ...centre(p.hyp), ...{plus} }}; return {{ r: F.calculer(p.d, h, v.fin), h, d: p.d }};", neuve=neuve, c=corr or {})
+    return js(f"const p = poser({{ ...F.exemple(v.neuve), ...{d} }}, v.c), h = {{ ...centre(p.hyp), ...{plus} }}; return {{ r: F.calculer(p.d, h, v.fin), h, d: p.d }};", neuve=neuve, c=corr or {})
 
 
 def test_la_liste_suit_la_taille_le_support_et_l_age():
     l = js("return [F.liste(v.fin, { ...F.exemple(true), kw: 80, support: 0 }), F.liste(v.fin, { ...F.exemple(true), kw: 3000, support: 2 }), F.liste(v.fin, { ...F.exemple(false), age: 12, recente: false })].map(l => Object.fromEntries(l.map(r => [r.cle, r.central])));")
     assert l[0]["invest"] == 800 and l[0]["turpe_fixe"] == 547 and l[0]["tarif_neuf"] == 11
-    assert l[1]["invest"] == 850 and l[1]["dette"] == 74 and l[1]["maintenance"] == 4
-    assert "invest" not in l[2] and "pret_reste" in l[2] and l[2]["ifer"] == 8.62 and l[2]["amort"] == 8
-    assert "pret_reste" not in l[0] and l[0]["ifer"] == 3.588
+    assert l[1]["invest"] == 850 and l[1]["maintenance"] == 4
+    assert "invest" not in l[2] and "amort" not in l[2] and l[2]["ifer"] == 8.62 and l[0]["ifer"] == 3.588
+    assert not {"pret_reste", "pret_ans", "valeur_nette", "dette", "taux", "pret", "dscr"} & {k for x in l for k in x}      # un BP de projet : ni prêt ni apport
 
 
 @pytest.mark.parametrize("neuve", [True, False])
 def test_les_comptes_recalcules_a_part(neuve):
-    x = calcul(neuve, None if neuve else {"pret_reste": 400_000, "pret_ans": 6, "valeur_nette": 300_000})
+    x = calcul(neuve)
     r, h, d = x["r"], x["h"], x["d"]
     invest = d["kw"] * h["invest"] * (1 + (h["raccordement"] + h["projet"]) / 100) if neuve else 0
-    dette, n = (invest * h["dette"] / 100, h["pret"]) if neuve else (400_000, 6)
-    i = h["taux"] / 100
-    annuite = dette * i / (1 - (1 + i) ** -n)
     for cote in ("sans", "avec"):      # l'opération ne demande aucune mise au départ
         s = r[cote]
-        assert s["investissement"] == pytest.approx(invest)
-        reste, deficit, deficit_hd, cumul = dette, 0, 0, s["flux_apport"][0]
-        assert s["flux_projet"][0] == pytest.approx(-invest)
-        assert s["flux_apport"][0] == pytest.approx(-(invest - (dette if neuve else 0)))
+        assert s["investissement"] == pytest.approx(invest) and s["flux"][0] == pytest.approx(-invest)
+        deficit, cumul = 0, -invest
         for t, a in enumerate(s["annees"], 1):
-            interet = reste * i if t <= n else 0
-            paye = annuite if t <= n else 0
-            reste -= paye - interet
-            base = invest if neuve else 300_000
-            amort = base / h["amort"] if t <= h["amort"] else 0
+            amort = invest / h["amort"] if neuve and t <= h["amort"] else 0
             ebe = a["recettes"] - a["charges"] - a["charges_acc"]
-
-            def impot(resultat, report):
-                imposable = max(0, resultat - report)
-                return min(imposable, 42500) * .15 + max(0, imposable - 42500) * .25, max(0, report - resultat)
-            du, deficit = impot(ebe - amort - interet, deficit)
-            du_hd, deficit_hd = impot(ebe - amort, deficit_hd)
-            cumul += ebe - du - paye
-            assert a["ebe"] == pytest.approx(ebe) and a["interets"] == pytest.approx(interet, abs=.01) and a["impot"] == pytest.approx(du, abs=.01)
-            assert s["flux_projet"][t] == pytest.approx(ebe - du_hd, abs=.01) and s["flux_apport"][t] == pytest.approx(ebe - du - paye, abs=.01)
-            assert a["tresorerie"] == pytest.approx(cumul, abs=.1)
-            if t <= n:
-                assert a["dscr"] == pytest.approx(ebe / annuite)
-            else:
-                assert a["dscr"] is None
-        assert reste == pytest.approx(0, abs=.01)
-        van = sum(f / 1.055 ** t for t, f in enumerate(s["flux_projet"]))
-        assert s["van"] == pytest.approx(van)
-        if neuve and s["tri_projet"] is not None:
-            assert sum(f / (1 + s["tri_projet"] / 100) ** t for t, f in enumerate(s["flux_projet"])) == pytest.approx(0, abs=1)
-            assert sum(f / (1 + s["tri_apport"] / 100) ** t for t, f in enumerate(s["flux_apport"])) == pytest.approx(0, abs=1)
+            resultat = ebe - amort
+            imposable, deficit = max(0, resultat - deficit), max(0, deficit - resultat)
+            du = min(imposable, 42500) * .15 + max(0, imposable - 42500) * .25
+            cumul += ebe - du
+            assert a["ebe"] == pytest.approx(ebe) and a["impot"] == pytest.approx(du, abs=.01)
+            assert s["flux"][t] == pytest.approx(ebe - du, abs=.01) and a["cumul"] == pytest.approx(cumul, abs=.1)
+        assert s["van"] == pytest.approx(sum(f / 1.055 ** t for t, f in enumerate(s["flux"])))
+        if neuve and s["tri"] is not None:
+            assert sum(f / (1 + s["tri"] / 100) ** t for t, f in enumerate(s["flux"])) == pytest.approx(0, abs=1)
         if not neuve:
-            assert s["tri_projet"] is None and s["tri_apport"] is None
+            assert s["tri"] is None and s["retour"] is None
+
+
+def test_le_bonus_se_lit_en_trois_lignes():
+    """Vendu aux voisins, moins ce que la même énergie rapportait déjà, moins les frais : c'est l'écart entre les deux comptes."""
+    for d in ("{}", "{ garde: true, complement: true }"):
+        r = calcul(False, d=d)["r"]
+        for a, s in zip(r["avec"]["annees"][:3], r["sans"]["annees"]):
+            assert a["renonce"] > 0 and a["ventes_acc"] - a["renonce"] - a["charges_acc"] == pytest.approx(a["ebe"] - s["ebe"])
+
+
+def test_le_temps_de_retour_du_projet():
+    r = calcul(True, {"invest": 500, "tarif_neuf": 100})["r"]["sans"]
+    k = r["retour"]
+    assert 0 < k < 20 and r["annees"][int(k)]["cumul"] >= 0 > r["annees"][int(k) - 1]["cumul"]
+    assert calcul(True, {"invest": 5000})["r"]["sans"]["retour"] is None
 
 
 SEUL = "{ part: 100, is_reduit: 0, is_normal: 0 }"
@@ -85,20 +80,20 @@ DEUX = "h = centre(p.hyp), x = F.calculer(p.d, h, v.fin), b = B.simuler({ ...p.d
 
 def test_sans_impot_l_ecart_est_celui_du_premier_plan():
     """Deux calculs écrits séparément disent la même chose pendant le contrat, et rien n'est ajouté après."""
-    r = js(f"const p = pret(F.exemple(false), {SEUL}), {DEUX} return [x.avec.annees.map((a, i) => [a.ebe - x.sans.annees[i].ebe, b.annees[i]?.gain ?? 0]), x.gain_van, b.van, b.annees.length];")
+    r = js(f"const p = poser(F.exemple(false), {SEUL}), {DEUX} return [x.avec.annees.map((a, i) => [a.ebe - x.sans.annees[i].ebe, b.annees[i]?.gain ?? 0]), x.gain_van, b.van, b.annees.length];")
     assert r[3] == 3 and len(r[0]) == 20 and abs(r[0][0][0]) > 100
     for a, b in r[0] + [r[1:3]]:
         assert a == pytest.approx(b, abs=.01)
 
 
 def test_le_complement_garde_reste_du_par_l_etat():
-    r = js(f"const p = pret({{ ...F.exemple(false), garde: true, complement: true }}, {SEUL}), {DEUX} return [x.gain_van, b.van];")
+    r = js(f"const p = poser({{ ...F.exemple(false), garde: true, complement: true }}, {SEUL}), {DEUX} return [x.gain_van, b.van];")
     assert r[0] == pytest.approx(r[1], abs=.01)
 
 
 def test_le_prix_minimum_rend_l_operation_neutre():
     """Au prix minimum, sans impôt, la centrale gagne autant avec et sans l'opération."""
-    r = js("""const sans = { part: 100, is_reduit: 0, is_normal: 0 }, d = { ...F.exemple(false), fin: '2060-01-01', voisins: F.exemple(false).voisins.map(w => ({ ...w, paye: 900, fin: '2060-01-01' })) }, p = pret(d, sans), h = centre(p.hyp), m = F.calculer(d, h, v.fin).prix_min;
+    r = js("""const sans = { part: 100, is_reduit: 0, is_normal: 0 }, d = { ...F.exemple(false), fin: '2060-01-01', voisins: F.exemple(false).voisins.map(w => ({ ...w, paye: 900, fin: '2060-01-01' })) }, p = poser(d, sans), h = centre(p.hyp), m = F.calculer(d, h, v.fin).prix_min;
     return [m, F.calculer({ ...d, voisins: d.voisins.map(w => ({ ...w, prix: m })) }, h, v.fin).gain_van];""")
     assert 50 < r[0] < 120 and r[1] == pytest.approx(0, abs=.5)
 
@@ -133,18 +128,18 @@ def test_sans_voisin_l_operation_ne_coute_rien_de_plus():
 
 
 def test_l_etude_donne_deux_scenarios_et_les_effets():
-    e = js("const d = F.exemple(true); d.voisins.forEach(w => w.prix_haut = w.prix + 10); const p = pret(d); return F.etudier(p.d, p.hyp, [...v.bp, ...p.l], v.fin);")
+    e = js("const d = F.exemple(true); d.voisins.forEach(w => w.prix_haut = w.prix + 10); const p = poser(d); return F.etudier(p.d, p.hyp, [...v.bp, ...p.l], v.fin);")
     n, o = e["normal"], e["optimiste"]
     assert set(e) == {"normal", "optimiste"} and n["avec"]["van"] < o["avec"]["van"] and n["sans"]["van"] == o["sans"]["van"]
     assert o["avec"]["annees"][0]["partage_kwh"] == pytest.approx(2 * n["avec"]["annees"][0]["partage_kwh"])
-    effets = js("const p = pret(F.exemple(true)); return F.effets(p.d, p.hyp, [...v.bp, ...p.l], v.fin);")
+    effets = js("const p = poser(F.exemple(true)); return F.effets(p.d, p.hyp, [...v.bp, ...p.l], v.fin);")
     larges = [b["haut"] - b["bas"] for b in effets["bascules"]]
     assert larges == sorted(larges, reverse=True) and "invest" in {b["cle"] for b in effets["bascules"]}
     assert {s["cle"] for s in effets["scenarios"]} <= {"marche_bas", "taxe", "construction"} and "marche_bas" in {s["cle"] for s in effets["scenarios"]}
 
 
 def test_tous_d_accord_les_deux_scenarios_se_confondent():
-    e = js("const d = F.exemple(false); d.voisins.forEach(w => { w.accord = true; w.prix_haut = w.prix + 10; }); const p = pret(d); return F.etudier(p.d, p.hyp, [...v.bp, ...p.l], v.fin);")
+    e = js("const d = F.exemple(false); d.voisins.forEach(w => { w.accord = true; w.prix_haut = w.prix + 10; }); const p = poser(d); return F.etudier(p.d, p.hyp, [...v.bp, ...p.l], v.fin);")
     assert e["normal"]["avec"]["van"] == pytest.approx(e["optimiste"]["avec"]["van"])
 
 
@@ -174,17 +169,9 @@ def test_les_onduleurs_changent_une_fois_en_vingt_ans_deux_en_trente():
     assert fois(False, "{ age: 10 }") == pytest.approx(2) and fois(False, "{ age: 13 }", duree=10) == pytest.approx(0)
 
 
-def test_un_pret_sans_duree_n_est_jamais_de_l_argent_gratuit():
-    """Existante : on réclame la durée. Neuve : zéro an veut dire pas de prêt."""
-    t = js("return [[false, { pret_reste: 4e5 }], [false, { pret_reste: 4e5, pret_ans: 6 }], [false, {}], [true, { pret: 0 }]].map(([n, c]) => { const p = pret(F.exemple(n), c); return F.trous(p.d, p.hyp); });")
-    assert t == [["pret_ans"], [], [], []]
-    r = calcul(True, {"pret": 0})["r"]
-    assert r["dette"] == 0 and r["sans"]["apport"] == r["sans"]["investissement"] and r["sans"]["tresorerie"] == pytest.approx(calcul(True, {"dette": 0})["r"]["sans"]["tresorerie"])
-
-
 def test_les_reglages_qui_casseraient_le_calcul_sont_refuses():
-    r = js("const l = Object.fromEntries(F.liste(v.fin, F.exemple(true)).map(r => [r.cle, r])); return [['duree', 0], ['duree', 12.5], ['duree', 12], ['onduleurs_ans', 0], ['dscr', 0], ['dscr', 1.25], ['pret', 12.5], ['pret', 0], ['amort', 0]].map(([k, x]) => B.valable(x, l[k]));")
-    assert r == [False, False, True, False, False, True, False, True, False]
+    r = js("const l = Object.fromEntries(F.liste(v.fin, F.exemple(true)).map(r => [r.cle, r])); return [['duree', 0], ['duree', 12.5], ['duree', 12], ['onduleurs_ans', 0], ['amort', 0], ['production', 0], ['production', 80]].map(([k, x]) => B.valable(x, l[k]));")
+    assert r == [False, False, True, False, False, False, True]
 
 
 def test_une_centrale_sans_date_ne_plante_pas():
@@ -200,3 +187,16 @@ def test_tout_ce_que_l_app_suppose_est_estime():
     assert r == [[], ["debut"], ["fin"], ["vente"], ["voisins"]]
 
 
+
+
+def test_les_effets_d_une_centrale_en_service_portent_sur_le_bonus():
+    """Le marché fait bouger toute la centrale ; ici, seul ce que l'opération ajoute compte."""
+    r = js("const p = poser({ ...F.exemple(false), garde: true, complement: true }), l = [...v.bp, ...p.l]; return [F.effets(p.d, p.hyp, l, v.fin), F.etudier(p.d, p.hyp, l, v.fin).normal.gain_van];")
+    assert r[0]["base"] == pytest.approx(r[1]) and all(s["ecart"] == pytest.approx(s["van"] - r[1]) for s in r[0]["scenarios"])
+
+
+def test_une_neuve_ne_garde_pas_l_ancien_complement():
+    """« Neuve » et « Gardé » à la fois : la fiche comptait l'ancien complément, le BP non. L'une gagnait, l'autre perdait."""
+    r = js("const c = { id: 'c', kw: 1000, kwh_an: 1.1e6, date_service: '2019-03-01', contrat: '', plancher: { prix: [70, 80, 90], complement: true } }, base = { frais_an: [3000, 3000, 3000], marche: [50, 60, 70], eco: { reglages: v.bp, finance: v.fin, corrections: {}, debut: '2027-06' } };"
+           "const f = (su, garde) => F.economies(c, { frais_an: 3000 }, base, su, garde)[0]; return [f({ c: { neuve: 1 } }, true), f({ c: { neuve: 1 } }, false), f({}, true), f({}, false)];")
+    assert r[0] == r[1] and r[0]["marche"] is None and r[2]["marche"] and r[2]["renonce"] < r[3]["renonce"]

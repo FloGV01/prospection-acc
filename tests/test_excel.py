@@ -24,8 +24,8 @@ def fabriquer(neuve, corr=None, d="{}"):
     return base64.b64decode(r.stdout)
 
 
-CAS = [(True, None, "{}"), (False, {"pret_reste": 400_000, "pret_ans": 6, "valeur_nette": 300_000, "commission": 8, "turpe_marche": 10}, "{}"),
-       (False, {"duree": 25}, "{ garde: true, complement: true, debut: '2027-07', fin: '2033-03-15', age: 14 }"), (True, {"duree": 12, "taux": 0}, "{ voisins: [], partage: () => ({}) }"), (True, {"pret": 0}, "{}")]
+CAS = [(True, None, "{}"), (False, {"commission": 8, "turpe_marche": 10}, "{}"),
+       (False, {"duree": 25}, "{ garde: true, complement: true, debut: '2027-07', fin: '2033-03-15', age: 14 }"), (True, {"duree": 12}, "{ voisins: [], partage: () => ({}) }"), (True, {"invest": 400, "tarif_neuf": 110}, "{}")]      # la dernière se rembourse
 
 
 def lire(octets, **o):
@@ -37,7 +37,7 @@ def test_le_fichier_est_bien_forme(neuve, corr, d):
     o = fabriquer(neuve, corr, d)
     assert zipfile.ZipFile(io.BytesIO(o)).testzip() is None
     w = lire(o)
-    assert w.sheetnames == ["Synthèse", "Hypothèses", "Voisins", "Exploitation", "Frais", "Prêt", "Sans opération", "Avec opération", "Risques"]
+    assert w.sheetnames == ["Synthèse", "Hypothèses", "Voisins", "Exploitation", "Frais", *(["Investissement"] if neuve else []), "Sans opération", "Avec opération", "Risques"]
     formules = sum(isinstance(c.value, str) and c.value.startswith("=") for f in w for r in f.iter_rows() for c in r)
     assert formules > 400
     textes = [c.value for f in w for r in f.iter_rows() for c in r if isinstance(c.value, str)]
@@ -60,7 +60,7 @@ def test_les_formules_retrouvent_les_chiffres_de_l_app(neuve, corr, d):
 
 def test_changer_des_cases_bleues_change_tout():
     """Le même changement, fait dans le tableur et dans l'app, donne la même synthèse."""
-    neuf = {"Construction, hors raccordement": 1000, "Taux du prêt": 4.2, "Hausse des charges": 3, "Énergie comptée pour un voisin pas encore d'accord": 75, "Impayés": 2, "Durée du prêt": 11}
+    neuf = {"Construction, hors raccordement": 1000, "Hausse des charges": 3, "Énergie comptée pour un voisin pas encore d'accord": 75, "Impayés": 2}
     w = lire(fabriquer(True))
     for nom, case in w["Hypothèses"].iter_rows(min_col=1, max_col=2):
         if nom.value in neuf:
@@ -68,22 +68,41 @@ def test_changer_des_cases_bleues_change_tout():
     assert not neuf
     s = io.BytesIO()
     w.save(s)
-    vu, voulu = tableur.recalculer(s), lire(fabriquer(True, {"invest": 1000, "taux": 4.2, "inflation": 3, "part": 75, "impayes": 2, "pret": 11}), data_only=True)["Synthèse"]
+    vu, voulu = tableur.recalculer(s), lire(fabriquer(True, {"invest": 1000, "inflation": 3, "part": 75, "impayes": 2}), data_only=True)["Synthèse"]
     lus = {c: v for (f, c), v in vu.items() if f == "Synthèse"}
-    assert len(lus) > 25
+    assert len(lus) > 18
     for c, v in lus.items():
         assert v == (pytest.approx(voulu[c].value, abs=1e-3, rel=1e-6) if isinstance(voulu[c].value, (int, float)) else voulu[c].value), c
 
 
-def test_un_pret_sans_duree_se_voit_dans_les_controles():
-    w = lire(fabriquer(False))
+def changer(neuve, **neuf):
+    """La synthèse avant et après un changement de cases dans Hypothèses."""
+    w, s = lire(fabriquer(neuve)), io.BytesIO()
     for nom, case in w["Hypothèses"].iter_rows(min_col=1, max_col=2):
-        if nom.value == "Prêt restant à rembourser":
-            case.value = 400_000
-    s = io.BytesIO()
+        if nom.value in neuf:
+            case.value = neuf.pop(nom.value)
+    assert not neuf
     w.save(s)
-    ligne = next(r[0].row for r in w["Synthèse"].iter_rows(max_col=1) if r[0].value == "Le prêt a une durée")
-    assert tableur.recalculer(s)[("Synthèse", f"B{ligne}")] == "À revoir"
+    return ({c: v for (f, c), v in tableur.recalculer(x).items() if f == "Synthèse"} for x in (io.BytesIO(fabriquer(neuve)), s))
+
+
+def test_une_case_de_l_app_ne_fausse_pas_le_bonus():
+    """« Les changer ici n'aurait aucun effet » : la durée du contrat déplaçait la moyenne sans déplacer l'énergie."""
+    for neuve in (True, False):
+        avant, apres = changer(neuve, **{"Durée du contrat": 10})
+        assert avant == apres
+
+
+def test_une_part_a_zero_ne_casse_pas_le_prix_minimum():
+    _, apres = changer(False, **{"Énergie comptée pour un voisin pas encore d'accord": 0})
+    assert "Aucun" in apres.values()
+
+
+@pytest.mark.parametrize("neuve", [True, False])
+def test_ni_pret_ni_apport_dans_le_fichier(neuve):
+    textes = " ".join(c.value for f in lire(fabriquer(neuve)) for r in f.iter_rows() for c in r if isinstance(c.value, str)).lower()
+    for mot in ("prêt ", "prêt,", "apport", "dscr", "emprunt", "valeur comptable", "intérêts", "au propriétaire"):
+        assert mot not in textes, mot
 
 
 def test_ce_qui_est_suppose_n_est_pas_dit_connu():
@@ -112,9 +131,9 @@ def test_le_calculateur_des_tests_sait_se_tromper():
 def test_l_excel_dit_les_trois_scenarios():
     w = lire(fabriquer(False), data_only=True)
     s, k = ([[c.value for c in r] for r in w[n].iter_rows()] for n in ("Synthèse", "Risques"))
-    pendant = next(r for r in s if str(r[0]).startswith("Pendant le contrat, 3 ans"))
-    trois = next(r for r in k if str(r[0]).startswith("Pendant le contrat, 3 ans"))
+    bonus = [r for r in s if str(r[0]).startswith("Bonus par an")][0]
+    trois = next(r for r in k if str(r[0]).startswith("Bonus par an, sur 3 ans"))
     assert ["", "Sans ACC", "Normal", "Optimiste"] in [[x or "" for x in r[:4]] for r in k]
-    assert pendant[1:3] == pytest.approx(trois[1:3]) and trois[3] != trois[2]
+    assert bonus[1] == pytest.approx(trois[2]) and trois[1] == "Sans objet" and trois[3] != trois[2]
     noms = [r[0] for r in s if r[0]]
-    assert not any("TRI" in str(n) or "Montage" in str(n) for n in noms)      # déjà construite : aucune mise au départ
+    assert not any("TRI" in str(n) or "Investissement" in str(n) or "Coût" in str(n) for n in noms)      # déjà construite : aucune mise au départ

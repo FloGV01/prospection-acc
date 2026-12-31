@@ -35,7 +35,7 @@ CHAMPS = ("recettes", "charges", "ebe", "flux", "impot")
 def test_un_seul_producteur_donne_le_plan_d_avant():
     """La boucle à un producteur et le plan complet d'une centrale : les mêmes comptes."""
     a, b = js("const d = ex('A', true, 1000), [w] = boucle([d], () => 1), { x, e } = etudier([w]), l = [...v.bp, ...F.liste(v.fin, d)], h = B.lire(l, {}, 'A'), t = F.etudier(d, h, l, v.fin);"
-              "return [t.normal, e.proprietaires[0].normal].map(r => [r.avec.van, r.sans.van, r.gain_van, r.avec.tri_apport, r.avec.dscr_min, r.prix_min, r.cout_kwh, r.avec.annees.map(y => y.flux)]);")
+              "return [t.normal, e.proprietaires[0].normal].map(r => [r.avec.van, r.sans.van, r.gain_van, r.avec.tri, r.avec.retour, r.prix_min, r.cout_kwh, r.avec.annees.map(y => y.flux)]);")
     assert a == b
 
 
@@ -73,22 +73,22 @@ def test_deux_centrales_du_meme_proprietaire_un_seul_impot():
     a, b = (p["normal"] for p in separes["proprietaires"])
     report = 0
     for t, (z, x, y) in enumerate(zip(r["avec"]["annees"], a["avec"]["annees"], b["avec"]["annees"])):
-        assert z["ebe"] == pytest.approx(x["ebe"] + y["ebe"]) and z["annuite"] == pytest.approx(x["annuite"] + y["annuite"])
-        resultat = z["ebe"] - x["amortissement"] - y["amortissement"] - x["interets"] - y["interets"]
+        assert z["ebe"] == pytest.approx(x["ebe"] + y["ebe"])
+        resultat = z["ebe"] - x["amortissement"] - y["amortissement"]
         imposable, report = max(0, resultat - report), max(0, report - resultat)
         impot = min(imposable, h["is_seuil"]) * h["is_reduit"] / 100 + max(0, imposable - h["is_seuil"]) * h["is_normal"] / 100
         assert z["impot"] == pytest.approx(impot), t
-        assert z["flux"] == pytest.approx(z["ebe"] - impot - z["annuite"])
-    assert r["avec"]["van"] == pytest.approx(sum(f / (1 + h["actualisation"] / 100) ** t for t, f in enumerate(r["avec"]["flux_projet"])))
+        assert z["flux"] == pytest.approx(z["ebe"] - impot)
+    assert r["avec"]["van"] == pytest.approx(sum(f / (1 + h["actualisation"] / 100) ** t for t, f in enumerate(r["avec"]["flux"])))
     assert sum(z["impot"] for z in r["avec"]["annees"]) >= sum(x["impot"] + y["impot"] for x, y in zip(a["avec"]["annees"], b["avec"]["annees"])) - 1e-6
-    assert r["avec"]["tri_apport"] is not None and r["gain_van"] == pytest.approx(r["avec"]["van"] - r["sans"]["van"])
+    assert r["avec"]["tri"] is not None and r["gain_van"] == pytest.approx(r["avec"]["van"] - r["sans"]["van"])
 
 
 def test_une_neuve_et_une_en_service_du_meme_proprietaire():
     """L'une est déjà payée : pas de TRI d'ensemble, mais les deux comptes et l'opération restent."""
     e = deux(proprietaire="'A'", neuves=("false", "true"))
     r = e["proprietaires"][0]["normal"]
-    assert r["avec"]["tri_projet"] is None and r["avec"]["investissement"] > 0 and r["gain_van"] == pytest.approx(r["avec"]["van"] - r["sans"]["van"])
+    assert r["avec"]["tri"] is None and r["avec"]["investissement"] > 0 and r["gain_van"] == pytest.approx(r["avec"]["van"] - r["sans"]["van"])
 
 
 def test_le_prix_auquel_on_renonce_est_celui_de_chacun():
@@ -99,15 +99,21 @@ def test_le_prix_auquel_on_renonce_est_celui_de_chacun():
 
 
 def test_les_reglages_du_marche_sont_communs_les_charges_propres():
-    e = deux(c="{ A: { marche_2027: 200, duree: 12, loyer: 9 }, B: { marche_2027: 50, duree: 25, loyer: 1, pret: 9 } }")
+    e = deux(c="{ A: { marche_2027: 200, duree: 12, loyer: 9 }, B: { marche_2027: 50, duree: 25, loyer: 1, societe: 9 } }")
     a, b = e["h"]
     assert (a["marche_2027"], b["marche_2027"], a["duree"], b["duree"]) == (200, 200, 12, 12)
-    assert (a["loyer"], b["loyer"], b["pret"]) == (9, 1, 9)
+    assert (a["loyer"], b["loyer"], b["societe"]) == (9, 1, 9)
 
 
 def test_ce_qui_change_tout_porte_sur_toute_la_boucle():
-    r = js("const l = boucle([ex('A', false, 1000), ex('B', false, 500)], i => i ? .3 : .7), { x, e } = etudier(l), f = F.effetsBoucle(l, x, v.fin, 'B'); return { f, van: e.proprietaires[1].normal.avec.van };")
-    assert r["f"]["base"] == pytest.approx(r["van"]) and any(s["cle"] == "marche_bas" for s in r["f"]["scenarios"]) and len(r["f"]["bascules"]) > 3
+    r = js("const l = boucle([ex('A', false, 1000), ex('B', false, 500)], i => i ? .3 : .7), { x, e } = etudier(l), f = F.effetsBoucle(l, x, v.fin, 'B'); return { f, van: e.proprietaires[1].normal.gain_van };")
+    assert r["f"]["base"] == pytest.approx(r["van"]) and any(s["cle"] == "marche_bas" for s in r["f"]["scenarios"]) and len(r["f"]["bascules"]) > 1
+
+
+def test_ce_qui_change_tout_ne_depend_pas_de_l_ordre_des_centrales():
+    """Une neuve et une en service du même propriétaire : seuls les réglages de la première étaient essayés."""
+    noms = [js("const l = boucle([ex('A', %s, 1000), ex('B', %s, 1000, { proprietaire: 'A' })], i => .5), { x } = etudier(l); return F.effetsBoucle(l, x, v.fin, 'A').bascules.map(b => b.cle).sort();" % o) for o in (("true", "false"), ("false", "true"))]
+    assert noms[0] == noms[1] and "tarif_neuf" in noms[0]
 
 
 # ---------- Le dossier avec de vraies valeurs ----------
@@ -152,8 +158,12 @@ def test_l_excel_de_la_boucle_retrouve_l_app(o):
     for (feuille, case), b in vu.items():
         a = w[feuille][case].value
         assert b == pytest.approx(a, abs=1e-4, rel=1e-6) if isinstance(a, (int, float)) else (a or "") == b, (feuille, case, a, b)
-    ligne = next(x for x in w["Synthèse"].iter_rows() if str(x[0].value).startswith("Valeur créée"))
-    assert ligne[2].value == pytest.approx(r["van"]) and ligne[3].value == pytest.approx(r["gain"])
+    s = {str(x[0].value): [c.value for c in x] for x in w["Synthèse"].iter_rows()}
+    assert s["VAN du bonus"][1] == pytest.approx(r["gain"])
+    neuve = o.get("neuves", ("true", "true")) == ("true", "true")
+    assert any("à investir" in k for k in s) == (o.get("neuves") == ("false", "true"))
+    projet = next((x for k, x in s.items() if k.startswith("VAN du projet")), None)
+    assert projet[2] == pytest.approx(r["van"]) and projet[3] == pytest.approx(r["gain"]) if neuve else projet is None
 
 
 def test_un_reglage_commun_ne_se_change_qu_une_fois():
@@ -166,7 +176,7 @@ def test_un_reglage_commun_ne_se_change_qu_une_fois():
     s = io.BytesIO()
     w.save(s)
     vu, voulu = tableur.recalculer(s), tableur_de(proprietaire="'A'", qui="A", c="{ A: { inflation: 3 } }")[1]
-    ligne = next(x[0].row for x in w["Synthèse"].iter_rows() if str(x[0].value).startswith("Valeur créée"))
+    ligne = next(x[0].row for x in w["Synthèse"].iter_rows() if str(x[0].value).startswith("VAN du projet"))
     assert vu[("Synthèse", f"C{ligne}")] == pytest.approx(voulu["van"], rel=1e-6)
 
 

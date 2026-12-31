@@ -16,12 +16,12 @@ const Schemas = ((K, F, T) => {
 <span class="g-piste"${x.avant === undefined ? "" : ` title="Seule : ${mwh(x.avant)}"`}>${x.avant === undefined ? "" : `<i class="pale" style="width:${pc(x.avant, max)}%"></i>`}<i style="width:${pc(x.kwh, max)}%"></i></span></li>`).join("")}</ul>` : "";
   }
 
-  /* [{ nom, val, cap?, ton?, de, a? }] : la valeur écrite en face du nom, sa barre dessous. de : plein ; a : pâle, jusqu'où ça peut aller. Une perte part du zéro vers la gauche.
+  /* [{ nom, val, cap?, ton?, de, a?, sorte? }] : la valeur écrite en face du nom, sa barre dessous. de : plein ; a : pâle, jusqu'où ça peut aller. Une perte part du zéro vers la gauche.
      max : le bout de l'échelle, sinon la plus grande valeur du groupe. */
   function mesures(l, max) {
     const bas = Math.min(0, ...l.flatMap(x => [x.de, x.a ?? 0])), haut = max ?? Math.max(0, ...l.flatMap(x => [x.de, x.a ?? 0])), large = haut - bas, x0 = pc(-bas, large);
     const trait = (v, c) => !v ? "" : `<i${c ? ` class="${c}"` : ""} style="left:${v < 0 ? pc(v - bas, large) : x0}%;width:${pc(Math.abs(v), large)}%"></i>`;
-    return l.length ? `<ul class="g-barres g-mesures">${l.map(x => `<li><span class="g-nom"><span>${esc(x.nom)}</span></span><span class="g-val"><b class="nb${x.ton ? " " + x.ton : ""}">${esc(x.val)}</b>${cap(x.cap)}</span><span class="g-piste">${x.a > 0 && x.a > x.de ? trait(x.a, "pale") : ""}${trait(x.de, x.de < 0 ? "perte" : "")}${bas < 0 ? `<u style="left:${x0}%"></u>` : ""}</span></li>`).join("")}</ul>` : "";
+    return l.length ? `<ul class="g-barres g-mesures">${l.map(x => `<li><span class="g-nom"><span>${esc(x.nom)}</span></span><span class="g-val"><b class="nb${x.ton ? " " + x.ton : ""}">${esc(x.val)}</b>${cap(x.cap)}</span><span class="g-piste">${x.a > 0 && x.a > x.de ? trait(x.a, "pale") : ""}${trait(x.de, x.de < 0 ? "perte" : x.sorte)}${bas < 0 ? `<u style="left:${x0}%"></u>` : ""}</span></li>`).join("")}</ul>` : "";
   }
 
   /* La part du solaire dans chaque tranche d'une facture, et le prix de la tranche. */

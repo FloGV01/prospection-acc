@@ -1,6 +1,6 @@
 # Le plan complet, décembre 2026
 
-Les comptes de toute la centrale, sur 10 à 30 ans, sans puis avec l'opération. Il sert à décider et à préparer un rendez-vous. Ce n'est pas un dossier de banque.
+Les comptes de toute la centrale, sur 10 à 30 ans, sans puis avec l'opération. C'est un plan de projet : ni prêt ni apport (choix de Florent, 31/12/2026). L'opération est un bonus, elle ne change pas l'investissement de départ. Il sert à décider et à préparer un rendez-vous. Ce n'est pas un dossier de banque.
 
 Le business plan de `docs/bp-2026-12.md` reste la référence pour un vrai dossier : il ne se calcule qu'avec de vraies valeurs. Le plan complet se calcule aussi avec des estimations, et les nomme.
 
@@ -20,13 +20,13 @@ Le business plan de `docs/bp-2026-12.md` reste la référence pour un vrai dossi
 3. **Voisins et prix** : les trois scénarios de `docs/bp-2026-12.md`. Sans ACC, normal, optimiste.
 4. **Durée** : l'opération s'arrête à la fin du contrat. Ensuite, la centrale vend comme sans elle.
 5. **Frais** : 3 000 € par an et 15 € par MWh partagé, les mêmes dans tous les scénarios.
-6. **Prêt** : remboursement constant.
-7. **Impôt** : 15 % puis 25 %. Les pertes se déduisent des bénéfices suivants. Le rendement du projet est calculé avec l'impôt d'une centrale sans prêt.
-8. **Valeur (VAN)** : flux du projet avant prêt, au taux d'actualisation du plan.
+6. **Bonus** : vendu aux voisins, moins ce que la même énergie rapportait déjà, moins les frais. En moyenne par an sur la durée du contrat, avant impôt.
+7. **Impôt** : 15 % puis 25 %. Les pertes se déduisent des bénéfices suivants.
+8. **Valeur (VAN)** : flux du projet après impôt, au taux d'actualisation du plan.
 9. **Prix minimum aux voisins** : le prix de la première année qui annule ce que l'opération coûte à la centrale, avant impôt.
-10. **Centrale en service** : l'investissement passé ne compte plus, donc pas de rendement. Le prêt restant est à demander ; il vaut 0 € par défaut.
-11. **Ce qui bloque le calcul** : un prix de vente inconnu, une centrale en service sans date, ou un prêt restant sans durée. L'écran le réclame au lieu de donner un chiffre faux.
-12. **TRI et ROI** : pour une centrale neuve seulement. Une centrale en service n'en a pas : l'opération ne demande aucune mise au départ.
+10. **Centrale en service** : déjà payée. L'écran et l'Excel montrent seulement le bonus, sa VAN et le prix minimum aux voisins.
+11. **Ce qui bloque le calcul** : un prix de vente inconnu, ou une centrale en service sans date. L'écran le réclame au lieu de donner un chiffre faux.
+12. **VAN du projet, TRI, temps de retour et coût de production** : pour une centrale neuve seulement.
 
 ## Pas compté
 
@@ -34,14 +34,15 @@ TVA, taxe foncière, démontage, valeur de la centrale après l'étude, délais 
 
 ## L'Excel
 
-Neuf feuilles : Synthèse, Hypothèses, Voisins, Exploitation, Frais, Prêt, Sans opération, Avec opération, Risques. Les cases bleues se changent, le reste est en formules. Deux limites :
+Synthèse, Hypothèses, Voisins, Exploitation, Frais, Investissement (centrale neuve), Sans opération, Avec opération, Risques. Les cases bleues se changent, le reste est en formules. Trois limites :
 
 - le partage au quart d'heure reste calculé par l'app ;
+- la durée du contrat se change dans l'app, pas dans l'Excel ;
 - la feuille Risques contient des valeurs écrites, sans formule.
 
 Les voisins y sont nommés : le fichier ne part pas chez un tiers tel quel.
 
-## Contrôles du 29/12/2026, avant les règles du 31/12/2026
+## Contrôles du 29/12/2026, avant les règles du 31/12/2026 (prêt compris, retiré depuis)
 
 - `tests/tableur.py` relit et refait chaque formule du classeur : mêmes valeurs que l'app.
 - Un outil libre de recalcul Excel : 4 056 formules, 0 écart.

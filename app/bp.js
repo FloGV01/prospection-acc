@@ -113,7 +113,7 @@ const Bp = (() => {
 
   /* Combien de voisins il faut pour gagner sur la durée du contrat : ceux qui rapportent le plus d'abord. */
   function minimum(d, h) {
-    const kwh = d.partage(d.voisins.map(v => v.cle)), l = [...d.voisins].sort((a, b) => kwh[b.cle] * (b.prix - d.vente) - kwh[a.cle] * (a.prix - d.vente));
+    const seul = new Map(d.voisins.map(v => [v, simuler({ ...d, voisins: [v] }, h).cumul])), l = [...d.voisins].sort((a, b) => seul.get(b) - seul.get(a));
     for (let n = 1; n <= l.length; n++) if (simuler({ ...d, voisins: l.slice(0, n) }, h).cumul > 0) return n;
     return null;
   }

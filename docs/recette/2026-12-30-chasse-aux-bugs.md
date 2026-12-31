@@ -88,6 +88,20 @@ Corrigé le 31/12/2026, avec 1.13 (`app/decision.js`, `tests/test_decision.py`).
 | 4.5 | « Il faut 4 voisins » alors qu'un seul suffit (`bp.js:115`) | 41 cas d'essai | Reproduit |
 | 4.6 | L'Excel donne une année de remboursement, l'écran dit « Jamais » (`bp-excel.js:184`) | 0 aux réglages de départ. Centrale neuve, étude de 30 ans, construction à bas prix | Reproduit |
 
+### Ce qui a été corrigé (31/12/2026)
+
+- **4.1, 4.4, 4.5** : corrigés, un test chacun (`tests/test_cas_particuliers.py`).
+- **4.2, 4.6** : disparus avec le prêt et l'apport.
+- **4.3** : ne se reproduit plus, déjà réglé par le lot 1.
+
+### BP de projet
+
+Demande de Florent : « On reste en BP projet. Pas de Equity pour le moment. » Prêt, apport, DSCR, TRI de l'apport et « reste au propriétaire » sont retirés de l'écran, de l'Excel et des réglages. Centrale en service : seulement le bonus de l'ACC. Centrale neuve : le bonus, puis le projet entier.
+
+Relu par un agent neuf : 7 défauts et des textes, tous corrigés avec un test. Le plus sérieux : changer la durée du contrat dans l'Excel faussait le bonus sans prévenir.
+
+Un propriétaire avec une centrale neuve et une en service : le BP de la boucle montre le bonus et l'investissement, pas la VAN ni le TRI de la neuve. Ils se lisent sur sa propre fiche.
+
 ## Lot 5. Claude, carte de France et documents
 
 | | Défaut | Ampleur | Preuve |
@@ -116,6 +130,6 @@ Corrigé le 31/12/2026, avec 1.13 (`app/decision.js`, `tests/test_decision.py`).
 - Le CSV, et le PDF ou l'Excel d'une boucle.
 - Le texte officiel de l'arrêté de 2019 et du décret 2026-561 : lus par d'autres sources seulement.
 
-## À étudier après le lot 4
+## À la toute fin, après le lot 5 et les bricoles
 
 - **Ajouter une batterie (BESS)**, demandé par Florent le 31/12/2026. À cadrer avant tout code : où elle est (chez le producteur ou chez un voisin), ce qu'elle rapporte (soleil du midi vendu le soir aux voisins, ou marché), son prix, et ce que les règles de l'ACC permettent. L'optimum l'avait laissée hors périmètre le 30/12/2026.

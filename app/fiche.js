@@ -411,10 +411,9 @@ function completer() { const v = lus(aRegler()); return seule() || v.etude || !b
 function completerBoucle() {
   const cfg = app.finances, bp = app.plan(c), l = e.producteurs, lu = Finance.dossier(app.moteur, c, e, bp, Bp.demarrage(jourAuj()), A.partager, app.prix.frais_an, cfg, A.repartir), choisi = l.find(p => p.id === bpv.producteur) || l[0], premier = choisi.id === c.id;
   const base = { corrections: bp, projet: true, ouverts: bpv.ouverts, exemple: false, excel: !!app.fichiers, etat: { neuve: lu.neuve, support: lu.support } }, siens = p => ({ neuve: bp[p.id]?.neuve === undefined ? undefined : !!bp[p.id].neuve, support: bp[p.id]?.support });
-  const dossiers = lu.boucle || [], x = dossiers.length ? Finance.hypotheses(dossiers, app.hypotheses, cfg, bp) : [], i = Math.max(0, dossiers.findIndex(d => d.id === choisi.id)), trou = dossiers.findIndex((d, k) => Finance.trous(d, x[k].hyp).length), d0 = dossiers[i];
+  const dossiers = lu.boucle || [], x = dossiers.length ? Finance.hypotheses(dossiers, app.hypotheses, cfg, bp) : [], i = Math.max(0, dossiers.findIndex(d => d.id === choisi.id)), d0 = dossiers[i];
   const liste = d0 ? Finance.liste(cfg, d0) : [], propres = t => premier ? t : t.filter(r => Finance.PROPRES.includes(r.cle)), regler = { ...base, id: choisi.id, titre: choisi.nom, commune: premier ? "Marché, taxes, contrats et durée : communs à toute la boucle." : "Le marché, les taxes et la durée se règlent sur la première centrale.", projet: premier, d: d0, portee: bpv.portee === "tous" ? "tous" : choisi.id, liste: propres(liste), tous: propres([...liste, ...app.hypotheses]), hyp: x[i]?.hyp || {}, etat: d0 ? { neuve: d0.neuve, support: d0.support } : premier ? base.etat : siens(choisi) };
-  const creux = lu.manque.length ? { manque: lu.manque, id: lu.id, qui: lu.qui } : trou >= 0 ? { manque: Finance.trous(dossiers[trou], x[trou].hyp), id: dossiers[trou].id, qui: dossiers[trou].nom } : null;
-  if (creux) return { ...base, ...creux, autre: creux.id !== c.id, d: null, etude: null, regler, tous: regler.tous, liste: regler.liste, portee: regler.portee };
+  if (lu.manque.length) return { ...base, manque: lu.manque, id: lu.id, qui: lu.qui, autre: lu.id !== c.id, d: null, etude: null, regler, tous: regler.tous, liste: regler.liste, portee: regler.portee };
   const cle = JSON.stringify([dossiers, x.map(y => y.hyp), dossiers[0].partage(dossiers[0].voisins.map(v => v.cle)), dossiers[0].fractions(dossiers[0].voisins.map(v => v.cle))]); if (memoc.cle !== cle) memoc = { cle, memoire: new Map(), effets: {} }; const m = memoc, etude = m.etude ??= Finance.etudierBoucle(dossiers, x, cfg, m.memoire);
   const p = etude.proprietaires.find(p => p.id === bpv.qui) || etude.proprietaires[0], ks = p.ids.map(id => dossiers.findIndex(d => d.id === id)), k = ks[0], somme = f => ks.reduce((s, j) => s + f(dossiers[j]), 0);
   const d = ks.length === 1 ? dossiers[k] : { ...dossiers[k], kw: somme(d => d.kw), kwh_an: somme(d => d.kwh_an), neuve: ks.every(j => dossiers[j].neuve), estimes: [...new Set(ks.flatMap(j => dossiers[j].estimes))] };
@@ -422,9 +421,9 @@ function completerBoucle() {
 }
 function completerSeule() {
   const cfg = app.finances, bp = app.plan(c), { dossier, ...lu } = seule() ? Finance.dossier(app.moteur, c, e, bp, Bp.demarrage(jourAuj()), A.partager, app.prix.frais_an, cfg) : { dossier: null, manque: [] }, exemple = bpv.inventee && !dossier, corrections = exemple ? { tous: bp.tous } : bp;
-  const d = dossier || (exemple ? { ...Finance.exemple(bpv.faits.neuve), support: bpv.faits.support || 0 } : null), liste = d ? Finance.liste(cfg, d) : [], tous = [...app.hypotheses, ...liste], hyp = Bp.lire(tous, corrections, c.id), manque = d ? Finance.trous(d, hyp) : lu.manque;
+  const d = dossier || (exemple ? { ...Finance.exemple(bpv.faits.neuve), support: bpv.faits.support || 0 } : null), liste = d ? Finance.liste(cfg, d) : [], tous = [...app.hypotheses, ...liste], hyp = Bp.lire(tous, corrections, c.id), manque = d ? [] : lu.manque;
   const cle = JSON.stringify([d, hyp, d?.partage(d.voisins.map(v => v.cle))]); if (memoc.cle !== cle) memoc = { cle, memoire: new Map() }; const m = memoc;
-  if (d && !manque.length) m.etude ??= Finance.etudier(d, hyp, tous, cfg, m.memoire);
+  if (d) m.etude ??= Finance.etudier(d, hyp, tous, cfg, m.memoire);
   return { manque, d, tous, etat: { neuve: d?.neuve ?? lu.neuve, support: d?.support ?? lu.support }, etude: m.etude || null, effets: () => m.effets ??= Finance.effets(d, hyp, tous, cfg, m.memoire), liste, hyp, corrections, id: c.id, projet: !!app.leProjet(c), portee: exemple || bpv.portee === "tous" ? "tous" : c.id, ouverts: bpv.ouverts, exemple, excel: !!app.fichiers };
 }
 /* Le calcul le plus long de la fiche : seulement quand son onglet est ouvert. */

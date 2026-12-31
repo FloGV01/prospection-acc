@@ -370,7 +370,7 @@ reglages = [
 ]
 
 [finance]
-# Business plan complet : la centrale, le prêt et l'opération, sur 10 à 30 ans. Méthode : docs/bp-complet-2026-12.md. Les prix du marché, le réseau et les risques viennent de [bp].
+# Business plan du projet : la centrale et l'opération, sans prêt ni apport (choix de Florent, 31/12/2026). Méthode : docs/bp-complet-2026-12.md. Les prix du marché, le réseau et les risques viennent de [bp].
 # Une valeur par taille ou par support remplace celle de la liste : voir finance.par_taille. max : la plus grande valeur acceptée, 1 000 000 sinon. min : la plus petite, 0 sinon. entier : un nombre d'années, sans virgule.
 ifer_seuil_kw = 100
 ifer_apres = 8.62                 # €/kW : centrales d'avant 2021, et les autres après 20 ans. Code général des impôts, art. 1519 F, version du 01/09/2026
@@ -381,15 +381,12 @@ vie_ans = 30                      # photovoltaique.info : 30 ans avec deux renou
 oa_max_kw = 100                   # au-dessus, une centrale neuve vend au marché avec un complément, donc par un agrégateur
 fin_voisin_mois = 24              # fin supposée du contrat d'un voisin quand on ne la connaît pas : choix de Claude, 29/12/2026
 reglages = [
-  { cle = "production", groupe = "Centrale", nom = "Production d'une année, face à l'estimation", unite = "%", bas = 92, central = 100, haut = 100, mauvais = "bas", preuve = "supposé", source = "92 : année dépassée neuf fois sur dix (P90), ordre de grandeur. 100 : année moyenne (P50)" },
+  { cle = "production", groupe = "Centrale", nom = "Production d'une année, face à l'estimation", unite = "%", bas = 92, central = 100, haut = 100, mauvais = "bas", min = 1, preuve = "supposé", source = "92 : année dépassée neuf fois sur dix (P90), ordre de grandeur. 100 : année moyenne (P50)" },
   { cle = "duree", groupe = "Centrale", nom = "Durée étudiée", unite = "ans", bas = 10, central = 20, haut = 30, mauvais = "", max = 30, min = 1, entier = 1, preuve = "texte", source = "photovoltaique.info : durée de vie de 30 ans avec deux renouvellements d'onduleurs. Le contrat de vente dure 20 ans" },
   { cle = "invest", groupe = "Investissement", nom = "Construction, hors raccordement", unite = "€/kWc", bas = 600, central = 900, haut = 1150, mauvais = "haut", neuve = 1, preuve = "texte", source = "photovoltaique.info, page du 18/12/2026, et CRE 2026-01 : 1 150 sur bâtiment et 900 au sol, tout compris, pour les lauréats 2024 et 2025" },
   { cle = "raccordement", groupe = "Investissement", nom = "Raccordement", unite = "% de la construction", bas = 0, central = 10, haut = 25, mauvais = "haut", neuve = 1, preuve = "texte", source = "photovoltaique.info, page du 18/12/2026 : de 0 à 25, 10 en moyenne. Enedis fait le devis" },
-  { cle = "projet", groupe = "Investissement", nom = "Études, banque et juridique", unite = "% de la construction", bas = 2, central = 4, haut = 6, mauvais = "haut", neuve = 1, preuve = "supposé", source = "Aucune source publique trouvée" },
+  { cle = "projet", groupe = "Investissement", nom = "Études et juridique", unite = "% de la construction", bas = 2, central = 4, haut = 6, mauvais = "haut", neuve = 1, preuve = "supposé", source = "Aucune source publique trouvée" },
   { cle = "tarif_neuf", groupe = "Investissement", nom = "Prix de vente d'une centrale neuve", unite = "€/MWh", bas = 75.5, central = 83, haut = 96.5, mauvais = "bas", neuve = 1, preuve = "texte", source = "Prix moyens des derniers lauréats, CRE 2026" },
-  { cle = "pret_reste", groupe = "Prêt en cours", nom = "Prêt restant à rembourser", unite = "€", bas = 0, central = 0, haut = 0, mauvais = "", neuve = 0, max = 50000000, preuve = "supposé", source = "À demander au producteur. 0 : centrale déjà remboursée" },
-  { cle = "pret_ans", groupe = "Prêt en cours", nom = "Années de prêt restantes", unite = "ans", bas = 0, central = 0, haut = 0, mauvais = "", neuve = 0, max = 30, entier = 1, preuve = "supposé", source = "À demander au producteur" },
-  { cle = "valeur_nette", groupe = "Prêt en cours", nom = "Valeur comptable restante", unite = "€", bas = 0, central = 0, haut = 0, mauvais = "", neuve = 0, max = 50000000, preuve = "supposé", source = "À lire sur son bilan. 0 : l'impôt est compté au plus haut" },
   { cle = "maintenance", groupe = "Exploitation", nom = "Entretien", unite = "€/kWc par an", bas = 3, central = 4, haut = 5, mauvais = "haut", preuve = "texte", source = "photovoltaique.info, page du 18/12/2026" },
   { cle = "assurance", groupe = "Exploitation", nom = "Assurance", unite = "€/kWc par an", bas = 4, central = 6, haut = 9, mauvais = "haut", preuve = "texte", source = "photovoltaique.info : 0,5 à 0,8 % des travaux par an, calcul" },
   { cle = "loyer", groupe = "Exploitation", nom = "Loyer du toit ou du terrain", unite = "€/kWc par an", bas = 0, central = 5, haut = 10, mauvais = "haut", preuve = "texte", source = "photovoltaique.info : 1 €/m² par an en toiture, environ 5 m² par kWc, calcul. 0 : la centrale est chez elle" },
@@ -401,14 +398,10 @@ reglages = [
   { cle = "ifer", groupe = "Exploitation", nom = "Taxe sur les réseaux (IFER)", unite = "€/kW par an", bas = 3.588, central = 3.588, haut = 3.588, mauvais = "", preuve = "texte", source = "Code général des impôts, art. 1519 F, version du 01/09/2026. À partir de 100 kW" },
   { cle = "marche_pct", groupe = "Exploitation", nom = "Hausse du marché après 2030", unite = "% par an", bas = 0, central = 0, haut = 2, mauvais = "bas", preuve = "supposé", source = "0 : prudent, les prix restent ceux de 2030 pendant que les charges montent" },
   { cle = "part", groupe = "Opération", nom = "Énergie comptée pour un voisin pas encore d'accord", unite = "%", bas = 50, central = 50, haut = 50, mauvais = "", preuve = "toi", source = "Florent, 31/12/2026 : la moitié dans le scénario normal, tout dans l'optimiste. Un voisin d'accord compte toujours en entier" },
-  { cle = "dette", groupe = "Prêt et impôt", nom = "Part payée par le prêt", unite = "% du total", bas = 60, central = 72, haut = 80, mauvais = "", neuve = 1, preuve = "texte", source = "CRE 2026-01, lauréats 2024 et 2025 : 72 sur bâtiment, 74 au sol" },
-  { cle = "taux", groupe = "Prêt et impôt", nom = "Taux du prêt", unite = "% par an", bas = 3, central = 3.5, haut = 4, mauvais = "haut", preuve = "texte", source = "CRE 2026-01 : 3 à 4 au premier semestre 2025" },
-  { cle = "pret", groupe = "Prêt et impôt", nom = "Durée du prêt", unite = "ans", bas = 12, central = 15, haut = 18, mauvais = "", neuve = 1, max = 30, entier = 1, preuve = "supposé", source = "15 à 20 ans selon des articles spécialisés. 0 : pas de prêt" },
-  { cle = "dscr", groupe = "Prêt et impôt", nom = "Marge demandée par la banque (DSCR)", unite = "fois l'annuité", bas = 1.1, central = 1.2, haut = 1.3, mauvais = "", min = 1, preuve = "supposé", source = "1,15 à 1,2 dans les modèles publics consultés" },
-  { cle = "amort", groupe = "Prêt et impôt", nom = "Durée d'amortissement", unite = "ans", bas = 20, central = 20, haut = 20, mauvais = "", max = 30, min = 1, entier = 1, preuve = "supposé", source = "Usage courant, la durée du contrat de vente. À valider avec un comptable" },
-  { cle = "is_reduit", groupe = "Prêt et impôt", nom = "Impôt, taux réduit", unite = "%", bas = 15, central = 15, haut = 15, mauvais = "", preuve = "texte", source = "Code général des impôts, article 219 : PME détenue à 75 % par des personnes. Filiale d'un groupe : écris 25" },
-  { cle = "is_seuil", groupe = "Prêt et impôt", nom = "Bénéfice au taux réduit, jusqu'à", unite = "€", bas = 42500, central = 42500, haut = 42500, mauvais = "", preuve = "texte", source = "Code général des impôts, article 219" },
-  { cle = "is_normal", groupe = "Prêt et impôt", nom = "Impôt, taux normal", unite = "%", bas = 25, central = 25, haut = 25, mauvais = "", preuve = "texte", source = "Code général des impôts, article 219" },
+  { cle = "amort", groupe = "Impôt", nom = "Durée d'amortissement", unite = "ans", bas = 20, central = 20, haut = 20, mauvais = "", neuve = 1, max = 30, min = 1, entier = 1, preuve = "supposé", source = "Usage courant, la durée du contrat de vente. À valider avec un comptable" },
+  { cle = "is_reduit", groupe = "Impôt", nom = "Impôt, taux réduit", unite = "%", bas = 15, central = 15, haut = 15, mauvais = "", preuve = "texte", source = "Code général des impôts, article 219 : PME détenue à 75 % par des personnes. Filiale d'un groupe : écris 25" },
+  { cle = "is_seuil", groupe = "Impôt", nom = "Bénéfice au taux réduit, jusqu'à", unite = "€", bas = 42500, central = 42500, haut = 42500, mauvais = "", preuve = "texte", source = "Code général des impôts, article 219" },
+  { cle = "is_normal", groupe = "Impôt", nom = "Impôt, taux normal", unite = "%", bas = 25, central = 25, haut = 25, mauvais = "", preuve = "texte", source = "Code général des impôts, article 219" },
 ]
 
 # Première ligne dont le seuil n'est pas dépassé, en kWc. support : 0 toiture, 1 ombrière, 2 sol. Construction : photovoltaique.info, page du 18/12/2026, puis CRE 2026-01.
@@ -420,7 +413,6 @@ invest = [
 ]
 maintenance = [{ max = 500, v = [5, 6.5, 8] }, { max = 1e9, v = [3, 4, 5] }]
 turpe_fixe = [{ max = 36, v = [41, 41, 41] }, { max = 250, v = [547, 547, 547] }, { max = 1e9, v = [898, 898, 898] }]
-dette = [{ support = 2, max = 1e9, v = [60, 74, 80] }, { max = 1e9, v = [60, 72, 80] }]
 tarif_neuf = [
   { max = 100, v = [11, 11, 11], source = "Arrêté S21, tarif du 05/06/2026" }, { support = 2, max = 1e9, v = [55, 61.3, 74.1], source = "Appels d'offres au sol, prix moyens de 2025 et 2026" },
   { max = 500, v = [70, 75.5, 88.7], source = "Appel d'offres simplifié, prix moyens des périodes 1 et 2" }, { max = 1e9, v = [75.5, 83, 96.5], source = "Appel d'offres bâtiment, prix moyens des périodes 11 et 12, CRE" },

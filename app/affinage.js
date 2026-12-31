@@ -131,7 +131,8 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
   const boucles = new WeakMap();
   function repartir(M, centrale, voisins) {
     let m = boucles.get(M); if (!m) boucles.set(M, m = new Map());
-    const k = centrale.production + voisins.map(v => `|${v.cle}:${v.kwh_an}:${v.forme}`).join(""); let r = m.get(k);
+    /* Les noms aussi : deux centrales du même lieu et de la même production donnent la même production réunie. */
+    const k = centrale.producteurs.map(p => p.id).join("+") + "|" + centrale.production + voisins.map(v => `|${v.cle}:${v.kwh_an}:${v.forme}`).join(""); let r = m.get(k);
     if (!r) { if (m.size > 300) m.clear(); m.set(k, r = M.partageBoucle(centrale.producteurs, voisins)); } return r;
   }
   /* Ce que gagnent le producteur et les voisins. Dans une boucle, chaque producteur compte avec son propre prix de vente. */
@@ -230,7 +231,9 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
       if (f.nom) { w.nom = f.nom; w.mention_nom = "confirmée"; }
       if (f.kwh_an) { w.kwh_an = f.kwh_an; w.source = "confirmé par toi"; }
       if (f.paye) w.paye = f.paye;
-      if (f.naf2 && f.naf2 !== v.naf2) { w.naf2 = f.naf2; w.secteur = secteur(f.naf2); w.forme = M.forme(f.naf2, w.secteur, w.kwh_an, v.confiance === "A"); }      // « A » : mesuré par Enedis, donc plus de 36 kVA
+      if (f.naf2 && f.naf2 !== v.naf2) { w.naf2 = f.naf2; w.secteur = secteur(f.naf2); }
+      /* Seulement si la correction le fait changer de type : la préparation connaît le nombre de sites à l'adresse, pas l'app. « A » : mesuré par Enedis, donc plus de 36 kVA. */
+      const type = x => M.forme(x.naf2, x.secteur, x.kwh_an, v.confiance === "A"); if (w.naf2 !== v.naf2 || w.kwh_an !== v.kwh_an) { const t = type(w); if (t !== type(v)) w.forme = t; }
       return facturer(M, centrale, mesurer(M, w, f), f.facture, base);
     });
     for (const [cle, x] of Object.entries(a.ajoutes)) voisins.push(facturer(M, centrale, mesurer(M, { cle, nom: x.nom, mention_nom: "confirmée", adresse: "", commune: "", naf2: x.naf2, secteur: secteur(x.naf2), kwh_an: x.kwh_an, paye: x.paye, forme: M.forme(x.naf2, secteur(x.naf2), x.kwh_an), confiance: "C", source: "ajouté par toi", distance_m: null, ajoute: true, ailleurs: [], etat: x.etat || "recruter", candidats: [], lieux: [] }, x), x.facture, base));
