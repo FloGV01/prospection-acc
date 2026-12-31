@@ -115,3 +115,7 @@ Corrigé le 31/12/2026, avec 1.13 (`app/decision.js`, `tests/test_decision.py`).
 - L'enregistrement (projets, archives, annuler), l'import de factures et de courbes, les vraies réponses de Claude.
 - Le CSV, et le PDF ou l'Excel d'une boucle.
 - Le texte officiel de l'arrêté de 2019 et du décret 2026-561 : lus par d'autres sources seulement.
+
+## À étudier après le lot 4
+
+- **Ajouter une batterie (BESS)**, demandé par Florent le 31/12/2026. À cadrer avant tout code : où elle est (chez le producteur ou chez un voisin), ce qu'elle rapporte (soleil du midi vendu le soir aux voisins, ou marché), son prix, et ce que les règles de l'ACC permettent. L'optimum l'avait laissée hors périmètre le 30/12/2026.
