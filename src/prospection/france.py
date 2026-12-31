@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import app, config, http
+from . import app, config, http, operations
 from .centrales import Centrale, production_annuelle
 from .localisation import _VERS_L93
 
@@ -201,7 +201,10 @@ def exporter(cfg: dict) -> None:
     voisines, rendement = _voisines(points, f["rayon_km"]), _rendements(lignes, registre, cfg)
 
     contenus = {d: {"communes": {}, "epcis": {}, "lignes": []} for d in DEPARTEMENTS}
+    prises = {o["id"] for o in operations.lire(config.RACINE / "donnees" / "operations.csv") if o["type"] == "centrale"}      # déjà dans une opération : rien à y proposer
     for l in lignes:
+        if l["codeeicresourceobject"] in prises:
+            continue
         d, insee, kw = contenus[l["codedepartement"]], l["codeinseecommune"], float(l["puismaxinstallee"])
         ici = f["anciennes"].get(insee) or _ville(insee)
         nom_commune = re.sub(r" \(commune .*\)$", "", l["commune"])
@@ -217,7 +220,8 @@ def exporter(cfg: dict) -> None:
                      date_service=date.fromisoformat(jour) if jour else None,
                      kwh_injecte=float(kwh) if kwh and float(kwh) <= kw * f["kwh_par_kw_max"] else None)
         kwh_an, origine = production_annuelle(c, rendement[l["codedepartement"]], registre)
-        p = potentiel(kwh_an / 1000, ici, conso, voisines)
+        plafond = cfg["regles"]["puissance_max_kw"]
+        p = potentiel(kwh_an / 1000 * (1 if kw < plafond else (plafond - 1) / kw), ici, conso, voisines)      # au-dessus, une part seulement
         e = etat(l["gestionnaire"], p)
         if l["gestionnaire"] == "Enedis" and not float(kwh or 0) and jour and (registre - date.fromisoformat(jour)).days > 365:
             e = "sans_injection"      # peut-être tout consommé sur place : aucun potentiel affiché

@@ -90,9 +90,16 @@ tarif_juin_2026_max_kw = 100
 s21_max_kw = 500
 
 [regles]
-puissance_max_kw = 5000               # plafond d'une opération ACC, métropole (photovoltaique.info, 12/2026)
+puissance_max_kw = 5000               # il faut strictement moins, en puissance crête (photovoltaique.info, 16/03/2026 ; arrêté du 21/11/2019 modifié le 21/02/2025)
+# Part dédiée : une centrale plus grosse peut dédier moins de 5 MWc, le reste garde son contrat (confirmé par Florent, 31/12/2026).
+# Aucun texte officiel trouvé à cette date qui le dise tel quel : à confirmer par écrit auprès d'Enedis ou du ministère avant de signer.
 surplus_kwh_par_kw = 700              # en dessous, sur un an plein : une partie est sans doute autoconsommée
 rendement_max_kwh_par_kw = 1400       # au-dessus : plus de panneaux que la puissance raccordée (le modèle donne 1331)
+
+[regles.anciens]
+# Contrats d'achat des arrêtés du 10/07/2006, du 12/01/2010 et du 31/08/2010 : résiliés par la loi n° 2026-1330 du 30/12/2026, article 165.
+fins = [[100, "2027-11-01"], [500, "2027-07-01"], [1000000, "2027-02-01"]]      # moins de tant de kWc : date d'arrêt
+service_avant = "2013-01-01"          # choix de Claude : l'app pose la question à une centrale en service avant, elle ne suppose rien
 
 [affichage]
 dependance = 0.3                      # alerte dès qu'un seul voisin porte cette part de l'énergie partagée (26/12/2026)
@@ -200,7 +207,7 @@ marche = [40, 42, 52]
 ajustement = 1.0                      # curseur de l'app
 # La taxe (accise) est évitée si le site de production fait moins de 1 MWc (art. L. 312-87 du CIBS)
 accise_max_kw = 1000
-# Au départ, la taxe est comptée comme payée : la loi de finances 2027, votée, pas encore promulguée, retire cet avantage (choix du 26/12/2026).
+# Au départ, la taxe est comptée comme payée : la loi de finances 2027, promulguée le 30/12/2026, retire cet avantage (choix du 26/12/2026).
 # Mettre false si l'article est censuré.
 accise_due = true
 # Gestion en plus par an pour un voisin qui participe : [moins de x MWh par an, euros]. 5 jusqu'à 36 kVA, 66 jusqu'à 250, 132 en HTA,

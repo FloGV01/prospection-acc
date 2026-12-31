@@ -18,7 +18,7 @@ const France = (() => {
   }
 
   /* Ce qu'il faut savoir avant de créer un projet. Hors Enedis n'est pas inéligible : la loi vise tout réseau public de distribution. */
-  const mention = (l, plafond) => l.etat === "rte" ? "Réseau de transport : inéligible" : l.etat === "hors_enedis" ? "Hors Enedis, non étudiée" : l.kw >= plafond ? "Au-dessus du plafond habituel de 5 MW" : l.etat === "sans_injection" ? "Aucune injection au registre : peut-être tout consommé sur place" : l.etat === "inconnu" ? "Consommation autour inconnue" : "";
+  const mention = (l, plafond) => l.etat === "rte" ? "Réseau de transport : inéligible" : l.etat === "hors_enedis" ? "Hors Enedis, non étudiée" : l.kw >= plafond ? "5 MW ou plus : une part seulement" : l.etat === "sans_injection" ? "Aucune injection au registre : peut-être tout consommé sur place" : l.etat === "inconnu" ? "Consommation autour inconnue" : "";
   /* Un seul geste par centrale. zone : son intercommunalité est prête. connue : la centrale est dans les données de cette zone. projet : il existe déjà. */
   const enedis = l => ["ok", "sans_injection", "inconnu"].includes(l.etat);
   const geste = (l, { zone, connue, projet }) => !enedis(l) ? "" : !EPCI.test(l.epci) ? "isolee" : !zone ? projet ? "attendre" : "creer" : !connue ? "absente" : projet ? "ouvrir" : "creer";

@@ -415,3 +415,12 @@ def test_l_optimum_se_compare_sous_la_meme_hypothese(brut):
     from math import isclose
     assert "supposent que le producteur garde son complément" in t and not isclose(garde, perdu, abs_tol=100)
     vu = int("".join(x for x in t.split("Producteur : ")[1].split(" €")[0] if x.isdigit())); assert abs(vu - abs(garde)) <= 60
+
+
+def test_le_bilan_dit_la_meme_chose_que_la_fiche(brut):
+    """Un contrat que la loi arrête peut-être, avec un bon prix d'avant : « à creuser » dans la fiche, donc aussi dans la zone. Et la crête manquante n'est pas un prix manquant."""
+    l = [CENTRALES[0] | {"vieux": "2027-07-01", "kwh_an": 3_000_000, "plancher": {"prix": None, "origine": "inconnu", "source": "", "complement": False}}, CENTRALES[1] | {"kw": 6000, "crete_inconnue": True}]
+    z, f = monde(brut, "const z = await S.zone(etat, pause); return [z, S.faitsZone(z, etat, refs)];", centrales=l, affinages={"p": {"prix": {"vente": 400}}})
+    p = next(x for x in z["lignes"] if x["id"] == "p")
+    assert p["seule"]["verdict"] == p["verdict"] == "creuser"
+    assert "gain inconnu, puissance crête à demander" in f

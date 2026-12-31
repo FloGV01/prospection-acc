@@ -23,7 +23,7 @@ const Contrat = (F => {
   function heures(M, centrale, v, t, p, recu) {
     if (recu) return F.auSoleil(M, centrale, v, { prix: t.central, creuses: F.NUIT }, p, recu);
     let m = memoires.get(M); if (!m) memoires.set(M, m = new Map());
-    const k = [centrale.production, centrale.kwh_an, v.forme, v.kwh_an, Object.keys(t.central).length].join("|");
+    const k = [centrale.production, centrale.dedie_kwh ?? centrale.kwh_an, v.forme, v.kwh_an, Object.keys(t.central).length].join("|");
     if (!m.has(k)) { if (m.size > 100000) m.clear(); m.set(k, F.auSoleil(M, centrale, v, { prix: t.central, creuses: F.NUIT }, p)); }
     return m.get(k);
   }

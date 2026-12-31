@@ -4,8 +4,10 @@ const Incertitude = ((A, K, D) => {
   const GROS = 3, { de } = K;
   /* e : le calcul de la fiche. Rend [{ quoi, titre, question, a, gain: [bas, haut], poids }], la plus lourde en tête. */
   function peser(M, c, par, faits, affinage, base, engages, e) {
-    if (e.petite || !e.nombre && !e.cas[1]?.nombre) return [];
+    if (e.petite || !e.nombre && !e.cas[1]?.nombre && !e.douteux) return [];
     const ps = e.producteurs, garants = (ps && e.centrale.producteurs || []).filter(p => p.plancher.complement), creux = ps?.find(p => !p.plancher), lui = !ps ? "" : `, ${(creux || ps[0]).nom}`, VENTE = { quoi: "vente", titre: "Son prix de vente actuel" + lui, a: "producteur", question: "À quel prix vendez-vous votre électricité aujourd'hui, en €/MWh ?" };
+    if (c.crete_inconnue) return [{ quoi: "crete", titre: "Sa puissance crête", a: "producteur", question: "Quelle est la puissance crête de votre centrale, en kWc ?", gain: null, poids: Infinity }];
+    if (K.ancienne(e.centrale || c)) return [{ quoi: "ancien", titre: "La date de son contrat", a: "producteur", question: "Votre contrat d'achat date-t-il de 2006 ou de 2010 ?", gain: null, poids: Infinity }];
     if (!e.euros.prod) return [{ ...VENTE, gain: null, poids: Infinity }];      // dans aucun barème : rien à chiffrer sans lui
     const prix = e.prix_donnes, l = [], refaire = (p, f = faits) => A.calculer(M, c, par, f, { ...affinage, prix: { ...prix, ...p } }, base, false, engages).cas[0].euros.prod?.[1];
     const noter = (quoi, x, y, plus) => { if (Number.isFinite(x) && Number.isFinite(y)) l.push({ quoi, ...plus, gain: [Math.min(x, y), Math.max(x, y)], poids: Math.abs(y - x) }); };

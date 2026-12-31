@@ -27,14 +27,14 @@ const Boucle = ((K, P) => {
   function assembler(M, c, b) {
     if (c.producteurs || !(b?.producteurs?.length > 1)) return c;
     const chef = proprietaires(b.producteurs, b.reglages), somme = f => b.producteurs.reduce((s, p) => s + f(p), 0);
-    const producteurs = b.producteurs.map(p => ({ ...p, voisins: undefined, depart: undefined, poids: p.kwh_an, titre: nommer(p, b.producteurs), proprietaire_id: chef[p.id], reglages: b.reglages?.[p.id] || {} }));
-    return { ...c, kw: somme(p => p.kw), kwh_an: somme(p => p.kwh_an), production: M.reunir(b.producteurs), profil: undefined, soleil: undefined, depart: undefined, derogations: {}, voisins: b.voisins, centre: b.centre, rayon: b.rayon, producteurs,
+    const producteurs = b.producteurs.map(p => ({ ...p, voisins: undefined, depart: undefined, poids: p.dedie_kwh ?? p.kwh_an, titre: nommer(p, b.producteurs), proprietaire_id: chef[p.id], reglages: b.reglages?.[p.id] || {} }));
+    return { ...c, kw: somme(p => p.kw), kwh_an: somme(p => p.kwh_an), dedie_kwh: b.producteurs.some(p => p.dedie_kwh) ? somme(p => p.dedie_kwh ?? p.kwh_an) : undefined, dedie_kw: undefined, production: M.reunir(b.producteurs), profil: undefined, soleil: undefined, depart: undefined, derogations: {}, voisins: b.voisins, centre: b.centre, rayon: b.rayon, producteurs,
       plancher: { ...c.plancher, complement: producteurs.some(p => p.plancher.complement) } };
   }
   /* La part de chaque producteur dans l'énergie partagée, avec ces voisins, et les prix donnés pour la centrale du projet. */
   function peser(M, c, voisins, prix) {
     if (!c.producteurs) return c; const r = voisins.length ? M.partageBoucle(c.producteurs, voisins).producteurs : null, total = r && Object.values(r).reduce((s, x) => s + x.total_kwh, 0);
-    return { ...c, producteurs: c.producteurs.map((p, i) => ({ ...p, poids: total ? r[p.id].total_kwh : p.kwh_an, reglages: i ? p.reglages : { vente: prix.vente, complement: prix.complement } })) };
+    return { ...c, producteurs: c.producteurs.map((p, i) => ({ ...p, poids: total ? r[p.id].total_kwh : p.dedie_kwh ?? p.kwh_an, reglages: i ? p.reglages : { vente: prix.vente, complement: prix.complement } })) };
   }
 
   /* Ce que gagne chaque producteur : [normal, normal, optimiste], comme Prix.euros. planchers : un par producteur, [bas, central, haut]. ecos : ce que
@@ -44,7 +44,7 @@ const Boucle = ((K, P) => {
     const producteurs = c.producteurs.map((p, i) => {
       const x = r.producteurs[p.id], part = total ? x.total_kwh / total : entier ? p.poids / entier : 0, bas = planchers[i], eco = ecos[i];
       const [n, o] = !bas || !connus ? [] : P.SCENARIOS.map(([, poids, prix]) => { if (!voisins.length) return 0; const pese = par => voisins.reduce((s, v) => s + poids(v, eco.part) * par[v.cle], 0), tous = pese(r.par); return P.gagner(eco, voisins, poids, prix, x.par) - eco.gestion * (tous ? pese(x.par) / tous : 1 / c.producteurs.length) - eco.reseau; });
-      return { id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, kw: p.kw, kwh_an: p.kwh_an, total_kwh: x.total_kwh, part, plancher: bas, euros: !bas || !connus ? null : [n, n, o] };
+      return { id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, kw: p.kw, pris_kw: p.dedie_kw ?? p.kwc ?? p.kw, kwh_an: p.kwh_an, total_kwh: x.total_kwh, part, plancher: bas, euros: !bas || !connus ? null : [n, n, o] };
     });
     const somme = f => producteurs.every(p => f(p)) ? [0, 1, 2].map(k => producteurs.reduce((s, p) => s + f(p)[k], 0)) : null;
     return { producteurs, prod: somme(p => p.euros), plancher: somme(p => p.plancher && p.plancher.map(v => v * p.part)) };

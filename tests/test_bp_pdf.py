@@ -127,7 +127,7 @@ def test_sans_prix_possible():
 
 def test_ce_qui_reste_a_confirmer():
     t = textes(js("return lire(vue({ avis: { complement: true, taxe: true } }));"))
-    assert "prime des heures négatives" in t.lower() and "pas encore promulguée" in t and "TVA" in t
+    assert "prime des heures négatives" in t.lower() and "promulguée le 30/12/2026" in t and "TVA" in t
 
 
 @pytest.mark.parametrize("n", [1, 12])

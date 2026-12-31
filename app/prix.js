@@ -11,13 +11,14 @@ const Prix = (K => {
     if (!c.producteurs) return c.kw < max ? 1 : 0; const somme = l => l.reduce((s, x) => s + x.poids, 0), l = c.producteurs.filter(x => x.kw < max);
     return l.length === c.producteurs.length ? 1 : l.length ? somme(l) / somme(c.producteurs) : 0;
   }
-  /* L'avantage tombe avec l'article 68 de la loi de finances 2027, votée, pas encore promulguée. Le réglage vaut pour toutes les centrales. */
+  /* L'avantage tombe avec l'article 68 de la loi n° 2026-1330 du 30/12/2026 (finances 2027). Le réglage vaut pour toutes les centrales. */
   const avecTaxe = (p, base, due) => ({ ...p, accise_max_kw: due ? 0 : base.accise_max_kw }), taxeDue = (p, base) => p.accise_max_kw < base.accise_max_kw, concernee = (c, base) => petites(c, base.accise_max_kw) > 0, depart = base => avecTaxe(base, base, !!base.accise_due);
   /* contrat : le contrat probable du voisin (contrat.js). paye : la fourniture lue sur sa vraie facture, qui l'emporte. */
   const plafond = (c, p, contrat, paye) => accise(c, p, contrat).map((t, i) => t + (paye === undefined ? contrat.paye[i] : paye));
 
   /* Complément de rémunération gardé : le producteur ne renonce qu'au prix de marché, en moyenne sur la durée du contrat (eco, voir finance.js). */
-  const seul = (c, p, vente, garde, eco) => garde && c.plancher.complement && (!p.eco || eco?.marche != null) ? eco?.marche != null ? trois(eco.marche) : p.marche : vente !== undefined ? trois(vente) : c.plancher.prix;
+  /* Un contrat que la loi arrête : l'opération commence après, le producteur ne renonce qu'au marché. Crête inconnue : rien à annoncer. */
+  const seul = (c, p, vente, garde, eco) => c.crete_inconnue ? null : c.fin_loi ? eco?.marche != null ? trois(eco.marche) : p.marche : garde && c.plancher.complement && (!p.eco || eco?.marche != null) ? eco?.marche != null ? trois(eco.marche) : p.marche : vente !== undefined ? trois(vente) : c.plancher.prix;
   /* Dans une boucle, chaque producteur a le sien ; ce qu'il a confirmé l'emporte sur le cas étudié. Celui de la boucle est leur moyenne, au poids de l'énergie partagée. */
   const planchers = (c, p, garde, ecos = []) => c.producteurs.map((x, i) => seul(x, p, x.reglages.vente, x.reglages.complement === undefined ? garde : x.reglages.complement === 1, ecos[i]));
   function plancher(c, p, vente, garde, ecos = []) {

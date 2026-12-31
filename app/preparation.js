@@ -23,7 +23,7 @@ const Preparation = ((K, A, An, P, S) => {
       `- Part de ses besoins que la centrale couvrirait : environ ${K.nb(v.couverture * 100)} %`,
       `- Prix proposé, estimé, fourniture seule, hors TVA : ${v.prix === null ? "pas encore fixé" : eur(v.prix)}`,
       v.paye ? `- Prix qu'il paie aujourd'hui, fourniture seule : ${eur(v.paye)}, lu sur sa facture` : `- Prix qu'il paie aujourd'hui, fourniture seule, supposé d'après son contrat probable (${k.nom}) : ${eur(k.paye[1])}, de ${eur(k.paye[0])} à ${eur(k.paye[2])} selon la date de signature`,
-      ...(v.accise ? [`- Taxe évitée en plus sur l'électricité partagée : ${K.nb(v.accise, v.accise < 10 ? 1 : 0)} €/MWh. La loi de finances 2027, votée et pas encore promulguée, y met fin`] : []),
+      ...(v.accise ? [`- Taxe évitée en plus sur l'électricité partagée : ${K.nb(v.accise, v.accise < 10 ? 1 : 0)} €/MWh. La loi de finances 2027, promulguée le 30/12/2026, y met fin`] : []),
       ...(v.economie ? [`- Pour lui, estimé : ${montant(v.economie[1])} par an, ${K.nb(v.gestion || 0)} € par an de gestion déduits ; de ${montant(v.economie[0])} à ${montant(v.economie[2])} selon son vrai prix`] : []),
       ...(sans !== null && v.economie ? [`- Si la taxe redevient due, estimé : ${montant(sans)} par an pour lui${sans < 50 ? ". Il ne faut donc pas mettre l'économie en avant" : ""}`] : []),
       ...(x.signature ? [`- Contrat signé le ${jma(x.signature)}`] : []), ...(x.fin ? [`- Son contrat finit le ${jma(x.fin)}`] : ["- Fin de son contrat : inconnue, à demander"]),

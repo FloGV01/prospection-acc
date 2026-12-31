@@ -46,7 +46,7 @@ def test_production_invraisemblable():
 
 
 def test_plus_de_5_mw_suit_la_puissance():
-    assert any("5 MW" in a for a in corriger({"kw": 6000})["alertes"])
+    assert corriger({"kw": 6000})["crete_inconnue"] is True and corriger({"kw": 5000})["crete_inconnue"] is True, "5 000 kW pile : il faut strictement moins"
     assert corriger({"kw": 4000}, alertes=["dépasse le plafond de 5 MW"], kw=8750, kwh_an=4_400_000)["alertes"] == []
 
 
@@ -172,6 +172,7 @@ def test_vraies_centrales_confirmees_a_l_identique():
     x = X | {"baremes": json.loads((DONNEES / "baremes.json").read_text()), "origine": json.loads((DONNEES / "reglages.json").read_text())["origine"]}
     r = js("return v.c.map(c => I.appliquer(c, { kw: c.kw, ...(c.date_service ? { date_service: c.date_service } : {}) }, v.x));", c=centrales, x=x)
     for c, n in zip(centrales, r):
+        c["alertes"] = [a for a in c["alertes"] if "plafond" not in a]      # dit autrement dans la page : la part dédiée
         assert {k: n[k] for k in ("plancher", "contrat", "acc", "interet", "alertes", "kwh_an")} == {k: c[k] for k in ("plancher", "contrat", "acc", "interet", "alertes", "kwh_an")}, c["id"]
 
 

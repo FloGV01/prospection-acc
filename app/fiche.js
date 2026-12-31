@@ -29,17 +29,17 @@ function taxe() {
   if (!Prix.concernee(tous(), app.tarifs)) return ""; const due = Prix.taxeDue(app.prix, app.tarifs), autre = A.calculer(app.moteur, c, app.par, app.faits, app.affinage(c), Prix.avecTaxe(app.prix, app.tarifs, !due), false, app.engages);
   const cas = (t, x) => { const g = x.euros.prod; return `<div><h4>${t}</h4><p><span class="pt ${VERDICT[x.verdict]}"></span> ${court[x.verdict]}</p><p class="cap">${!x.nombre ? "Aucun voisin n'y gagnerait assez" : `${g ? `${seule() ? "Producteur" : "Producteurs"} : <b class="nb ${couleur(g[1])}">${euro(g[1])}</b>, avec ` : ""}${pluriel(x.nombre, "voisin", "voisins")}`}</p></div>`; };
   return `<div id="taxe"><div class="ligne-choix"><span class="cap" id="t-taxe">Taxe sur l'électricité partagée, pour toutes les centrales</span><div class="seg fixe" role="radiogroup" aria-labelledby="t-taxe">${[["evitee", "Évitée"], ["due", "Payée"]].map(([m, t]) => { const o = (m === "due") === due; return `<button role="radio" aria-checked="${o}" tabindex="${o ? 0 : -1}" data-taxe="${m}" data-f="taxe-${m}">${t}</button>`; }).join("")}</div></div>
-<div class="deux colle">${cas("Évitée, comme aujourd'hui", due ? autre : e)}${cas("Payée, loi de finances 2027", due ? e : autre)}</div><p class="cap">Loi votée, pas encore promulguée.</p></div>`;
+<div class="deux colle">${cas("Évitée, comme aujourd'hui", due ? autre : e)}${cas("Payée, loi de finances 2027", due ? e : autre)}</div><p class="cap">Loi promulguée le 30/12/2026, article 68.</p></div>`;
 }
 /* Ce qui ne se recalcule que si un chiffre a changé : l'information qui pèse le plus, les prix de vente limites, le gain au mieux. */
 let manque = {}, limites = {};
-const clef = () => JSON.stringify([c.id, c.kw, c.kwh_an, c.x, c.y, c.perimetre, app.dialogue.version(), tous().production, tous().kwh_an]);
+const clef = () => JSON.stringify([c.id, c.kw, c.kwh_an, c.dedie_kwh, c.vieux, c.fin_loi, c.x, c.y, c.perimetre, app.dialogue.version(), tous().production, tous().kwh_an]);
 const donnees = () => [app.moteur, c, app.par, app.faits, app.affinage(c), app.prix, app.engages];
 function limite() {
   const cle = clef(); if (limites.cle !== cle) { const seuils = A.seuils(...donnees()); limites = { cle, seuils, mieux: e.verdict === "non" && (e.petite || !seuils.possible) ? A.mieux(...donnees()) : null }; }
   return limites;
 }
-const decision = () => Decision.lire(tous(), e, { ...(seule() && (e.verdict === "non" || !e.euros.prod) ? limite() : {}), phrase: A.phrase(e), oui: e.verdict === "creuser" && e.nombre ? A.suffisent(app.moteur, c, e) : null });
+const decision = () => Decision.lire(tous(), e, { ...(seule() && (e.verdict === "non" || !e.euros.prod) ? limite() : {}), phrase: A.phrase(e), oui: e.verdict === "creuser" && e.nombre ? A.suffisent(app.moteur, c, e) : null, debut: String(Bp.debuter(tous(), Bp.jour(app.plan(c)[c.id]?.debut), Bp.demarrage(jourAuj()))) });
 function resserrer() {
   const cle = clef(); if (manque.cle !== cle) manque = { cle, l: Incertitude.peser(...donnees(), e) };
   const [x] = manque.l; if (!x) return "";
@@ -51,12 +51,12 @@ function verdict() {
   const ailleurs = dehors.filter(v => v.etat === "ailleurs").length, sortis = dehors.length - ailleurs;
   const change = Object.keys(c.origines || {}).map(k => CHAMPS[k]).join(", ");
   const faits = [change && `centrale corrigée (${change})`, e.confirmes && pluriel(e.confirmes, "voisin corrigé ou ajouté", "voisins corrigés ou ajoutés"), e.accords && pluriel(e.accords, "voisin d'accord", "voisins d'accord"), sortis && pluriel(sortis, "voisin refuse ou est retiré", "voisins refusent ou sont retirés"), ailleurs && pluriel(ailleurs, "voisin d'accord avec une autre centrale", "voisins d'accord avec une autre centrale"), Object.keys(e.prix_donnes).some(k => !A.SEUILS.includes(k)) && "prix changés", e.cercle && "cercle déplacé", e.optimum && "optimum pris", Object.keys(A.lireAffinage(app.affinage(c)).convenus).length && "prix convenus"].filter(Boolean).join(", ");
-  const x = decision(), champ = versGarde().champ, question = x.demande || e.verdict === "non" ? "" : resserrer(), connu = c.nom || c.proprietaire;
-  return `${Decision.html(x, x.cas === "vente" ? "p-vente" : champ)}
-${x.lignes.length ? `<p class="cap">${["contrat", "vente"].includes(x.cas) ? "Estimé" : "Euros par an, estimés"}, hors TVA.${c.perimetre ? ` À ${c.perimetre} km, il faut une dérogation du ministère. Gain sans doute surestimé : les frais de gestion ne montent pas avec le nombre de voisins.` : ""}</p>` : ""}
+  const x = decision(), champ = versGarde().champ, posee = x.demande || x.cas === "vieux", question = posee || e.verdict === "non" ? "" : resserrer(), connu = c.nom || c.proprietaire;
+  return `${Decision.html(x, x.cas === "vente" ? "p-vente" : x.cas === "crete" ? "g-kwc" : champ)}
+${x.lignes.length && !["crete", "vieux"].includes(x.cas) ? `<p class="cap">${["contrat", "vente"].includes(x.cas) ? "Estimé" : "Euros par an, estimés"}, hors TVA.${c.perimetre ? ` À ${c.perimetre} km, il faut une dérogation du ministère. Gain sans doute surestimé : les frais de gestion ne montent pas avec le nombre de voisins.` : ""}</p>` : ""}
 ${question}
 ${e.corrige ? `<p class="depart"><span>Estimation de départ : <b class="nb">${nb(d.total_kwh / 1000)} MWh${d.euros.prod ? ", " + euro(d.euros.prod[1]) : ""}</b>. ${faits[0].toUpperCase() + faits.slice(1)}.</span>${app.leProjet(c) ? aLui(app.leProjet(c)) ? '<button class="lien" data-fiche="depart" data-f="depart">Effacer les choix du projet</button>' : "" : e.a_effacer ? '<button class="lien" data-fiche="depart" data-f="depart">Revenir au départ</button>' : ""}</p>` : ""}
-${e.verdict === "non" || connu && (x.demande || question && e.verdict !== "interessant") ? "" : `<p class="action"><b>À faire</b>${esc(prochaineAction(c, e))}</p>`}`;
+${e.verdict === "non" || connu && (posee || question && e.verdict !== "interessant") ? "" : `<p class="action"><b>À faire</b>${esc(prochaineAction(c, e))}</p>`}`;
 }
 
 /* ---------- Qui recruter ---------- */
@@ -364,22 +364,30 @@ ${ajout ? `<form id="ajout" class="edit"><h4>Ajouter un voisin</h4><div class="c
 }
 
 /* ---------- La centrale elle-même : ce que Florent en sait ---------- */
-const CHAMPS = { position: "position", kw: "puissance", kwh_an: "production", date_service: "date", contrat: "contrat", perimetre: "périmètre", courbe: "courbe" };
+const CHAMPS = { position: "position", kw: "puissance", kwc: "puissance crête", dedie: "part dédiée", kwh_an: "production", date_service: "date", contrat: "contrat", ancien: "date du contrat", perimetre: "périmètre", courbe: "courbe" };
 const datee = d => d ? d.split("-").reverse().join("/") : "inconnue";
 function corriger() {
   const d = c.depart || c, su = k => c.origines?.[k] ? c[k] : undefined, contrat = app.implantations[c.id]?.contrat, simple = v => nb(v, decimales(v));
   const champ = (k, t, u, v, vide) => `<label>${t}<span class="saisie"><input inputmode="decimal" autocomplete="off" data-centrale="${k}" data-f="g-${k}" value="${v === undefined ? "" : simple(v)}" placeholder="${vide}"><i>${u}</i></span></label>`;
-  return `<summary>Corriger la centrale</summary><div class="champs">${champ("kw", "Puissance", "kW", su("kw"), simple(d.kw))}${c.courbe ? "" : champ("kwh_an", "Production par an", "MWh", su("kwh_an") && su("kwh_an") / 1000, nb((c.origines?.kwh_an ? d : c).kwh_an / 1000))}
+  return `<summary>Corriger la centrale</summary><div class="champs">${champ("kw", "Raccordement", "kW", su("kw"), simple(d.kw))}${c.courbe ? "" : champ("kwh_an", "Production par an", "MWh", su("kwh_an") && su("kwh_an") / 1000, nb((c.origines?.kwh_an ? d : c).kwh_an / 1000))}
 <label>Mise en service<span class="saisie"><input type="date" min="1990-01-01" max="2035-12-31" data-centrale="date_service" data-f="g-date" value="${su("date_service") || ""}"></span></label>
 <label>Contrat de vente<span class="saisie"><select data-centrale="contrat" data-f="g-contrat"><option value="">Supposé</option>${Object.entries(Implantation.CONTRATS).map(([k, t]) => `<option value="${k}"${c.origines?.contrat && contrat === k ? " selected" : ""}>${t}</option>`).join("")}</select></span></label></div>
 <p class="err" role="alert"></p><p class="cap">Vide un champ pour revenir au départ.</p><div id="mesure"></div>`;
 }
+/* Ce que la centrale donne à l'opération. Son plafond se compte en puissance crête : le registre ne donne que le raccordement. x : la centrale réglée, une autre que c dans une boucle. */
+function saPart(x) {
+  const r = app.contexte().regles, su = k => x.origines?.[k] ? nb(x[k], decimales(x[k])) : "", max = r.puissance_max_kw, crete = x.kwc ?? x.kw, de = x.id === c.id ? "" : ` data-de="${esc(x.id)}"`, v = x.ancien === undefined ? "" : String(x.ancien);
+  const champ = (k, t, vide) => `<label>${t}<span class="saisie"><input inputmode="decimal" autocomplete="off" data-centrale="${k}"${de} data-f="g-${k}" value="${su(k)}" placeholder="${vide}"><i>kWc</i></span></label>`, depart = x.depart || x;
+  return `<div class="champs">${champ("kwc", "Puissance crête", x.crete_inconnue || x.origines?.kw && depart.kw >= max ? "à demander" : depart.kwc ? nb(depart.kwc) : `${nb(x.kw)}, supposée`)}${champ("dedie", "Part dédiée", x.crete_inconnue ? `moins de ${nb(max)}` : crete < max ? "toute la centrale" : nb(max - 1))}</div><p class="err" role="alert"></p>
+${x.vieux || x.ancien !== undefined ? `<div class="ligne-choix"><span class="cap" id="t-ancien">Contrat de 2006 ou 2010</span><div class="seg fixe" role="radiogroup" aria-labelledby="t-ancien">${[["", "Pas confirmé"], ["1", "Oui"], ["0", "Non"]].map(([m, t]) => `<button type="button" role="radio" aria-checked="${m === v}" tabindex="${m === v ? 0 : -1}" data-fiche="ancien"${de} data-v="${m}" data-f="vieux-${m}">${t}</button>`).join("")}</div></div>` : ""}`;
+}
 function saisirCentrale(z) {
-  const k = z.dataset.centrale, t = z.value.trim(), r = app.contexte().regles; let v = null;
+  const k = z.dataset.centrale, t = z.value.trim(), r = app.contexte().regles, x = z.dataset.de ? app.centrales.find(x => x.id === z.dataset.de) : c; let v = null; if (!x) return;
   if (z.validity?.badInput) return dire(z, "Complète la date, par exemple 15/06/2024.");
   if (t && (k === "kw" || k === "kwh_an")) { const l = k === "kw" ? Implantation.lirePuissance(t, r) : Implantation.lireProduction(t, c.kw, r); if (l.erreur) return dire(z, l.erreur); v = l[k]; }
+  else if (t && (k === "kwc" || k === "dedie")) { const l = k === "kwc" ? Implantation.lireCrete(t) : Implantation.lireDedie(t, x.kwc ?? x.kw, r); if (l.erreur) return dire(z, l.erreur); v = l[k]; }
   else if (t) { if (!Implantation.valable(k, t, r)) return dire(z, "Écris une date entre 1990 et 2035."); v = t; }
-  const id = A.ligne.implantation(c.id, k); if ((app.corrections.tout()[id]?.valeur ?? null) === v) return dire(z, "");
+  const id = A.ligne.implantation(x.id, k); if ((app.corrections.tout()[id]?.valeur ?? null) === v) return dire(z, "");
   pris(z, { [id]: { valeur: v } });
 }
 
@@ -391,7 +399,7 @@ const bpNeuf = () => ({ ouverts: [], exemple: false, portee: "", essai: { prix: 
 function planifier() {
   const bp = app.plan(c), { manque, dossier } = Bp.dossier(app.moteur, c, e, bp, Bp.demarrage(jourAuj()), A.partager, A.repartir), exemple = bpv.exemple && !dossier, corrections = exemple ? { tous: bp.tous } : bp, hyp = Bp.lire(app.hypotheses, corrections, c.id), d = exemple ? Bp.exemple() : dossier;
   const cle = JSON.stringify([d, hyp, d?.partage(d.voisins.map(v => v.cle))]); if (memo.cle !== cle) memo = { cle, etude: d && Bp.etudier(d, hyp, app.hypotheses) };
-  return { manque, projet: !!app.leProjet(c), pdf: !!app.fichiers && seule(), etude: memo.etude, essai: bpv.essai, essaye: d && Bp.essayer(d, hyp, bpv.essai), liste: app.hypotheses, hyp, corrections, id: c.id, portee: exemple || bpv.portee === "tous" ? "tous" : c.id, ouverts: bpv.ouverts, exemple, entrees: dossier && { ...dossier, production_kwh: tous().kwh_an }, alertes: dossier ? Bp.verifier(dossier, jourAuj()) : [], demarrage: Bp.demarrage(jourAuj()), su: { ...bp[c.id], prevue: K_FIN(c) }, avis: { complement: !exemple && c.plancher.complement, taxe: !exemple && d?.voisins.some(v => v.accise > 0) } };
+  return { manque, projet: !!app.leProjet(c), pdf: !!app.fichiers && seule(), etude: memo.etude, essai: bpv.essai, essaye: d && Bp.essayer(d, hyp, bpv.essai), liste: app.hypotheses, hyp, corrections, id: c.id, portee: exemple || bpv.portee === "tous" ? "tous" : c.id, ouverts: bpv.ouverts, exemple, entrees: dossier && { ...dossier, production_kwh: tous().kwh_an }, alertes: dossier ? Bp.verifier(dossier, jourAuj()) : [], demarrage: Bp.debuter(tous(), Bp.jour(bp[c.id]?.debut), Bp.demarrage(jourAuj())), su: { ...bp[c.id], prevue: K_FIN(c) }, avis: { complement: !exemple && c.plancher.complement, taxe: !exemple && d?.voisins.some(v => v.accise > 0) } };
 }
 /* Le plan complet : finance.js calcule, plan-complet.js dessine, bp-excel.js écrit le tableur. Il se calcule avec des estimations, et le dit. */
 let memoc = {};
@@ -423,10 +431,10 @@ function completerSeule() {
 const direComplet = () => { const z = $("#bpc"); if (!z || !e || !app.finances || onglet !== "prix") return; remplacer(z, PlanComplet.html(completer())); z.hidden = false; };
 /* La centrale qu'on règle. Dans une boucle, on choisit laquelle ; ce qu'on sait d'un producteur ajouté est rangé dans le projet, ses faits sur sa centrale. */
 function laCentrale(v, r) {
-  const type = v ? PlanComplet.centrale(r) : "", p = r?.regler === undefined && !seule() && e.producteurs.find(p => p.id === r?.id); if (seule() || !r?.titre) return `<h3>La centrale</h3>${type}${Plan.dates(planifier())}<div class="gestes">${Plan.versOnglet("centrale", "Puissance, production, mise en service", "g-kw")}</div>`;
-  const choix = BoucleVue.choisir("producteur", "Centrale à régler", e.producteurs.map(p => [p.id, p.nom]), p.id); if (p.id === c.id) return `<h3>Les centrales</h3>${choix}${type}${Plan.dates(planifier())}<div class="gestes">${Plan.versOnglet("centrale", "Puissance, production, mise en service", "g-kw")}</div>`;
+  const type = v ? PlanComplet.centrale(r) : "", p = r?.regler === undefined && !seule() && e.producteurs.find(p => p.id === r?.id); if (seule() || !r?.titre) return `<h3>La centrale</h3>${saPart(c)}${type}${Plan.dates(planifier())}<div class="gestes">${Plan.versOnglet("centrale", "Puissance, production, mise en service", "g-kw")}</div>`;
+  const choix = BoucleVue.choisir("producteur", "Centrale à régler", e.producteurs.map(p => [p.id, p.nom]), p.id); if (p.id === c.id) return `<h3>Les centrales</h3>${choix}${saPart(c)}${type}${Plan.dates(planifier())}<div class="gestes">${Plan.versOnglet("centrale", "Puissance, production, mise en service", "g-kw")}</div>`;
   const x = tous().producteurs.find(x => x.id === p.id), su = app.plan(c)[p.id] || {}, dit = app.leProjet(c).producteurs[p.id] || {}, prix = x.plancher.prix;
-  return `<h3>Les centrales</h3>${choix}${type}${BoucleVue.reglages(p, e.producteurs, { vente: dit.vente, complement: dit.complement, voulu: dit.proprietaire, concerne: !!x.plancher.complement, indice: prix ? prix[0] === prix[2] ? nb(prix[0]) : `de ${nb(prix[0])} à ${nb(prix[2])}` : "" })}${Plan.dates({ de: p.id, su: { ...su, prevue: K_FIN(x) } })}<div class="gestes"><button class="lien" type="button" data-id="${esc(p.id)}">Ouvrir sa fiche : puissance, production, courbe</button></div>`;
+  return `<h3>Les centrales</h3>${choix}${saPart(x)}${type}${BoucleVue.reglages(p, e.producteurs, { vente: dit.vente, complement: dit.complement, voulu: dit.proprietaire, concerne: !!x.plancher.complement, indice: prix ? prix[0] === prix[2] ? nb(prix[0]) : `de ${nb(prix[0])} à ${nb(prix[2])}` : "" })}${Plan.dates({ de: p.id, su: { ...su, prevue: K_FIN(x) } })}<div class="gestes"><button class="lien" type="button" data-id="${esc(p.id)}">Ouvrir sa fiche : puissance, production, courbe</button></div>`;
 }
 /* Écrit ce qu'on apprend d'un producteur ajouté, sans perdre le reste de sa ligne. */
 const ecrireProducteur = (id, plus) => { const p = app.leProjet(c); if (p) ecrire(Projets.producteur(app.projet, id, sansVide({ ...p.producteurs[id], ...plus }))); };
@@ -453,7 +461,7 @@ function saisirPlan(z) {
   pris(z, { [A.ligne.bp(portee, k)]: { valeur: n } });
 }
 
-const vides = () => { const fourchette = ([a, , b]) => a === b ? nb(a) : `de ${nb(a)} à ${nb(b)}`; return { vente: c.plancher.prix ? fourchette(c.plancher.prix) : "à demander", acc: "un prix par voisin", frais_an: fourchette(app.prix.frais_an), min_voisin: nb(app.seuils?.min_voisin ?? 0), min_prod: nb(app.seuils?.min_prod ?? 0) }; };
+const vides = () => { const fourchette = ([a, , b]) => a === b ? nb(a) : `de ${nb(a)} à ${nb(b)}`; return { vente: c.fin_loi ? "prix du marché" : c.plancher.prix ? fourchette(c.plancher.prix) : "à demander", acc: "un prix par voisin", frais_an: fourchette(app.prix.frais_an), min_voisin: nb(app.seuils?.min_voisin ?? 0), min_prod: nb(app.seuils?.min_prod ?? 0) }; };
 /* Les choix de l'opération : combien de temps, à quels frais, et le complément. Le BP et le verdict les lisent. */
 function lOperation() {
   const h = Bp.lire(app.hypotheses, app.plan(c), c.id), regle = app.hypotheses.find(r => r.cle === "duree_ferme"), n = h.duree_ferme[1], su = app.plan(c)[c.id]?.commission, frais = e.prix_donnes.frais_an, connu = regle.choix.includes(n);
@@ -583,6 +591,8 @@ const FICHE = {
   deplier: b => { const id = b.dataset.v; deplies.has(id) ? deplies.delete(id) : deplies.add(id); rafraichir(); },
   /* Seule la courbe se redessine : rien à recalculer. */
   face: b => { face[b.dataset.quoi] = +b.dataset.v; const v = voisin(ouvert), z = $("#face"); if (!v || !z) return; enPlace(z, () => z.innerHTML = saFace(v)); $("#recruter").dernier = null; },
+  /* Oui ou non à « Son contrat date-t-il de 2006 ou 2010 ? ». Vide : pas confirmé. */
+  ancien: b => ecrire({ [A.ligne.implantation(b.dataset.de || c.id, "ancien")]: { valeur: b.dataset.v === "" ? null : +b.dataset.v } }),
   bpDuree: b => ecrire({ [A.ligne.bp(ecrireSur(c.id), "duree_ferme")]: { valeur: +b.dataset.v } }),
   prixFixer: b => { const v = voisin(b.dataset.cle); ecrire(A.accorder(c.id, v, "accord", convenuDe(v), prixDe(v))); },
   prixPropose: b => { const cle = b.dataset.cle; effacer([A.ligne.convenu(c.id, cle)], app.corrections.tout(), "Retour au prix proposé."); ouvert = cle; rafraichir(); },
@@ -707,7 +717,7 @@ const nomOptimum = cle => { const v = voisin(cle); return v ? sur(v) : "Voisin s
 function direOptimum() {
   const z = $("#optimum"); if (!z) return; z.hidden = !app.seuils || !e; if (z.hidden) return;
   const x = Optimum.lireSeuils(app.seuils, e.prix_donnes), ici = opt?.cle === reperesBoucle() ? opt : null, p = e.optimum;
-  remplacer(z, OptimumVue.html(ici ? { ...ici, seuils: x, plusieurs: !seule(), manquant: sansPrix(), deja: !!p, claude: !!app.sample && !!app.limites?.tools } : p ? { etat: "pris", plusieurs: !seule(), pris: { nombre: e.nombre, commun: e.prix_donnes.acc !== undefined, alerte: Optimum.tenir(e, x) } } : { etat: "propose" }, nomOptimum));
+  remplacer(z, OptimumVue.html(ici ? { ...ici, seuils: x, plusieurs: !seule(), manquant: sansPrix(), crete: !!c.crete_inconnue, deja: !!p, claude: !!app.sample && !!app.limites?.tools } : p ? { etat: "pris", plusieurs: !seule(), pris: { nombre: e.nombre, commun: e.prix_donnes.acc !== undefined, alerte: Optimum.tenir(e, x) } } : { etat: "propose" }, nomOptimum));
 }
 function chercherOptimum() {
   const cle = reperesBoucle(), centrale = c; opt = { cle, etat: "attente" }; rafraichir();
@@ -780,7 +790,7 @@ centrale: `<div class="pan" id="verdict"></div>${avis.length ? `<div class="avis
 <div class="pan" id="avis" aria-live="polite" hidden></div>
 <div class="pan" id="producteur" hidden></div>
 <details class="pan" id="contacts" hidden><summary>Contacts du producteur</summary><div></div></details>
-<div class="pan"><h3>La centrale</h3><dl class="faits">${T("Production", `${nb(c.kwh_an / 1000)} MWh par an, ${production(c)}`)}${c.exploitant && !c.nom && !c.proprietaire ? T("Exploitant probable", `${esc(c.exploitant.nom)}${c.exploitant.mere ? `, société de ${esc(c.exploitant.mere)}` : ""}. ${esc(c.exploitant.preuve)}. À vérifier`) : ""}${T("Position", c.deplacee ? "Confirmée par toi" : Calculs.probablePlace(c) ? `Probable : ${esc(c.preuve)}. À confirmer` : c.localisation[0].toUpperCase() + c.localisation.slice(1))}${T("Confiance du départ", c.partage_kwh === null ? "Calcul en cours" : `${c.confiance}, ${MOTS[c.confiance]}`)}${T(c.origines?.contrat ? "Contrat, confirmé par toi" : "Contrat supposé", esc(c.contrat))}${T("ACC avec ce contrat", esc(c.acc[0].toUpperCase() + c.acc.slice(1)))}${T("Mise en service", c.date_service ? datee(c.date_service) + (c.origines?.date_service ? ", confirmée par toi" : "") : "Inconnue")}${Calculs.finContrat(c) ? T("Fin du contrat, estimée", `Vers ${Calculs.finContrat(c)}`) : ""}${der ? T("Avec dérogation", `${der}, contre ${nb(c.partage_kwh / 1000)} à 2 km. Sans tenir compte des prix`) : c.perimetre ? T("Périmètre", `${c.perimetre} km, sur dérogation du ministère`) : c.a_recalculer ? T("Avec dérogation, 10 ou 20 km", "À essayer sur la carte") : ""}</dl>${placee(c) ? `<p class="liens"><button class="lien" data-act="placer" data-centrale="${c.id}">${Calculs.probablePlace(c) ? "Vérifier sa position" : "Corriger sa position"}</button>${c.ajoutee ? `<button class="lien" data-act="supprimer" data-centrale="${c.id}">Supprimer cette centrale</button>` : ""}${c.deplacee ? `<button class="lien" data-act="placer-depart" data-centrale="${c.id}">Revenir à la position de départ</button>` : ""}<a class="lien" target="_blank" rel="noopener" href="https://cartes.gouv.fr/explorer-les-cartes/?c=${c.lon},${c.lat}&l=ORTHOIMAGERY.ORTHOPHOTOS$GEOPORTAIL:OGC:WMTS(1;1;1;0)&permalink=yes&z=18">Voir la photo aérienne IGN</a><a class="lien" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lon}">Ouvrir dans Google Maps</a></p>` : ""}</div>
+<div class="pan"><h3>La centrale</h3><dl class="faits">${T("Production", `${nb(c.kwh_an / 1000)} MWh par an, ${production(c)}`)}${c.kwc ? T("Puissance crête", `${nb(c.kwc)} kWc${c.origines?.kwc ? ", confirmée par toi" : ", d'après son appel d'offres"}`) : ""}${c.dedie_kw && !c.crete_inconnue ? T("Part dédiée", `${nb(c.dedie_kw)} kWc, ${nb(c.dedie_kwh / 1000)} MWh par an. ${c.fin_loi ? "Le reste se vend au marché" : "Le reste garde son contrat"}`) : ""}${c.exploitant && !c.nom && !c.proprietaire ? T("Exploitant probable", `${esc(c.exploitant.nom)}${c.exploitant.mere ? `, société de ${esc(c.exploitant.mere)}` : ""}. ${esc(c.exploitant.preuve)}. À vérifier`) : ""}${T("Position", c.deplacee ? "Confirmée par toi" : Calculs.probablePlace(c) ? `Probable : ${esc(c.preuve)}. À confirmer` : c.localisation[0].toUpperCase() + c.localisation.slice(1))}${T("Confiance du départ", c.partage_kwh === null ? "Calcul en cours" : `${c.confiance}, ${MOTS[c.confiance]}`)}${T(c.origines?.contrat || c.fin_loi ? "Contrat, confirmé par toi" : "Contrat supposé", esc(c.contrat))}${T("ACC avec ce contrat", esc(c.acc[0].toUpperCase() + c.acc.slice(1)))}${T("Mise en service", c.date_service ? datee(c.date_service) + (c.origines?.date_service ? ", confirmée par toi" : "") : "Inconnue")}${Calculs.finContrat(c) ? c.fin_loi ? T("Fin du contrat", `${datee(c.fin_loi)}, loi de finances 2027`) : T("Fin du contrat, estimée", `Vers ${Calculs.finContrat(c)}`) : ""}${der ? T("Avec dérogation", `${der}, contre ${nb(c.partage_kwh / 1000)} à 2 km. Sans tenir compte des prix`) : c.perimetre ? T("Périmètre", `${c.perimetre} km, sur dérogation du ministère`) : c.a_recalculer ? T("Avec dérogation, 10 ou 20 km", "À essayer sur la carte") : ""}</dl>${placee(c) ? `<p class="liens"><button class="lien" data-act="placer" data-centrale="${c.id}">${Calculs.probablePlace(c) ? "Vérifier sa position" : "Corriger sa position"}</button>${c.ajoutee ? `<button class="lien" data-act="supprimer" data-centrale="${c.id}">Supprimer cette centrale</button>` : ""}${c.deplacee ? `<button class="lien" data-act="placer-depart" data-centrale="${c.id}">Revenir à la position de départ</button>` : ""}<a class="lien" target="_blank" rel="noopener" href="https://cartes.gouv.fr/explorer-les-cartes/?c=${c.lon},${c.lat}&l=ORTHOIMAGERY.ORTHOPHOTOS$GEOPORTAIL:OGC:WMTS(1;1;1;0)&permalink=yes&z=18">Voir la photo aérienne IGN</a><a class="lien" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lon}">Ouvrir dans Google Maps</a></p>` : ""}</div>
 <details class="pan" id="corriger">${corriger()}</details>
 <div class="pan" id="jour-type" hidden><h3>Une journée type</h3><div class="choix"><div class="seg" id="saison" role="radiogroup" aria-label="Saison"></div><div class="seg" id="jour" role="radiogroup" aria-label="Jour"></div></div><svg id="graphe" role="img" aria-label="Production de la centrale et consommation des voisins gardés sur une journée"></svg><div class="leg" id="leg"></div><p class="cap" style="margin-top:8px">Calcul sur <span id="courbes">des courbes types</span>.</p></div>`,
 recruter: `<div class="pan" id="recruter" hidden></div>` }, onglet);
@@ -876,7 +886,7 @@ function rendreCourbe() {
   const i = curseur, k = i === null ? "" : `<line x1="${x(i)}" x2="${x(i)}" y1="10" y2="${bas}" stroke="var(--gris)"/><circle cx="${x(i)}" cy="${y(d.p[i])}" r="4.5" fill="var(--g1)" stroke="var(--carte)" stroke-width="2"/><circle cx="${x(i)}" cy="${y(d.s[i])}" r="4.5" fill="var(--g2)" stroke="var(--carte)" stroke-width="2"/>`;
   g.setAttribute("viewBox", `0 0 ${L} ${H}`); g.innerHTML = `<defs><linearGradient id="deg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--g1)" stop-opacity=".2"/><stop offset="1" stop-color="var(--g1)" stop-opacity=".03"/></linearGradient><clipPath id="cadre"><rect x="0" y="6" width="${L}" height="${bas - 4}"/></clipPath></defs>${t}<g clip-path="url(#cadre)"><path d="${aire(d.p)}" fill="url(#deg)"/><path d="${aire(min)}" fill="var(--g1)" opacity=".28"/><path d="${l(d.p)}" fill="none" stroke="var(--g1)" stroke-width="2"/><path d="${l(d.s)}" fill="none" stroke="var(--g2)" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>${k}</g>`;
   const som = a => a.reduce((s, v) => s + v, 0) / 4000, hh = i === null ? "" : `${String(i >> 2).padStart(2, "0")} h ${String(i % 4 * 15).padStart(2, "0")}`, val = a => i === null ? nb(som(a), 1) + " MWh" : nb(a[i]) + " kW";
-  $("#leg").innerHTML = `<span><i class="pt bleu"></i>Production <b class="nb">${val(d.p)}</b></span><span><i class="pt" style="background:var(--g2)"></i>${e.rangs.length > 1 ? `Les ${e.rangs.length} voisins` : e.rangs.length ? "Le voisin" : "Aucun voisin"} <b class="nb">${val(d.s)}</b></span><span class="nb" style="margin-left:auto;color:var(--gris)">${hh || (d.deborde && Math.max(...d.s) > d.m ? "kW, les voisins sortent du cadre" : "kW, par quart d'heure")}</span>`;
+  $("#leg").innerHTML = `<span><i class="pt bleu"></i>${tous().dedie_kwh ? "Part dédiée" : "Production"} <b class="nb">${val(d.p)}</b></span><span><i class="pt" style="background:var(--g2)"></i>${e.rangs.length > 1 ? `Les ${e.rangs.length} voisins` : e.rangs.length ? "Le voisin" : "Aucun voisin"} <b class="nb">${val(d.s)}</b></span><span class="nb" style="margin-left:auto;color:var(--gris)">${hh || (d.deborde && Math.max(...d.s) > d.m ? "kW, les voisins sortent du cadre" : "kW, par quart d'heure")}</span>`;
 }
 /* Le doigt ou la souris sur la courbe d'un voisin : l'heure et les deux puissances. */
 let lue = null;

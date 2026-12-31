@@ -78,6 +78,12 @@ def estimer(ident: str, kw: float, service: date | None, t: dict) -> dict:
     return _resultat(None, "inconnu", DEMANDER, kw)
 
 
+def crete(ident: str, t: dict) -> int | None:
+    """La puissance des panneaux en kWc, publiée pour les lauréats seulement. Le registre ne donne que le raccordement."""
+    l = t["laureats"].get(ident)
+    return round(l["mwc"] * 1000) if l and l.get("mwc") else None
+
+
 TRANCHES = {"100": 100, "500": 500, "plus": 501}      # un kW de chaque tranche : à l'intérieur, tout est identique
 
 

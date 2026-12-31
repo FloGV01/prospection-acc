@@ -102,10 +102,17 @@ def test_un_fichier_par_departement_sans_l_outre_mer(cfg):
     assert index["registre"] == "2026-12-20" and index["annee"] == 2025 and index["plafond_kw"] == 5000
 
 
+def test_une_centrale_deja_dans_une_operation_n_est_plus_proposee(cfg, monkeypatch):
+    monkeypatch.setattr(france.operations, "lire", lambda chemin: [{"type": "centrale", "id": "17W2"}, {"type": "siret", "id": "17W3"}])
+    index, deps = ecrit(cfg)
+    assert "17W2" not in {x[0] for x in deps["01"]["lignes"]} and "17W3" in {x[0] for x in deps["01"]["lignes"]}
+    assert index["departements"][0]["centrales"] == 4
+
+
 def test_une_ligne_par_centrale(cfg):
     _, deps = ecrit(cfg)
     l = {x[0]: x for x in deps["01"]["lignes"]}
-    assert l["17W1"] == ["17W1", "CENTRALE SOLAIRE DES ESSAIS", "01047", 9000, 2020, 9500, "registre", 9500, "ok"]
+    assert l["17W1"] == ["17W1", "CENTRALE SOLAIRE DES ESSAIS", "01047", 9000, 2020, 9500, "registre", 5277, "ok"], "au-dessus de 5 MW, seule sa part compte"
     assert l["17W3"][7:] == [None, "inconnu"] and l["17W6"][7:] == [None, "hors_enedis"] and l["17W7"][7:] == [None, "rte"]
     assert l["17W2"][1] is None and l["17W2"][6] == "estimé" and l["17W2"][5] > 0
     assert l["17W7"][4] is None      # date inconnue

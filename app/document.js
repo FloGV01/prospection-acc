@@ -59,9 +59,9 @@ const Fiches = ((K, A, P, L, Px) => {
     y += 18; const demi = LARGE / 2 - 14;
     const mesures = e.rangs.filter(r => r.confiance === "A" || /mesuré|confirmé/.test(r.source)).length, estimes = e.rangs.length - mesures, vente = e.prix_donnes.vente, prix = e.scenarios?.[0].prix, commission = e.cas[0].ecos[0].commission;
     const bas = points(MARGE, y, "Sur quoi repose ce calcul", [
-      `${estimee ? "Production estimée" : "Production connue"} : ${mwh(c.kwh_an)} par an`,
+      `${estimee ? "Production estimée" : "Production connue"} : ${mwh(c.kwh_an)} par an`, ...(c.dedie_kw && !c.crete_inconnue ? [`Part dédiée : ${nb(c.dedie_kw)} kWc sur ${nb(c.kwc ?? c.kw)}, ${c.fin_loi ? "le reste se vend au marché" : "le reste garde votre contrat"}`] : []),
       `Consommations : ${nb(mesures)} mesurée${mesures > 1 ? "s" : ""}, ${nb(estimes)} estimée${estimes > 1 ? "s" : ""}`,
-      vente !== undefined ? `Votre prix de vente : ${nb(vente)} €/MWh` : c.plancher?.prix ? `Votre prix de vente, supposé : ${eur(c.plancher.prix)}` : "Votre prix de vente : inconnu",
+      c.fin_loi ? `Votre contrat s'arrête le ${c.fin_loi.split("-").reverse().join("/")} : ensuite, le prix du marché` : vente !== undefined ? `Votre prix de vente : ${nb(vente)} €/MWh` : c.plancher?.prix ? `Votre prix de vente, supposé : ${eur(c.plancher.prix)}` : "Votre prix de vente : inconnu",
       ...(prix && (prix[0] ?? prix[1]) !== null ? [`Prix aux voisins : ${prix[0] === null ? "" : `${nb(prix[0])} €/MWh l'hiver`}${prix[0] === null || prix[1] === null ? "" : ", "}${prix[1] === null ? "" : `${nb(prix[1])}${prix[0] === null ? " €/MWh" : ""} l'été`}`] : []), ...(e.frais ? [`Frais déduits : ${nb(e.frais[1])} € par an${commission ? `, et ${nb(commission)} €/MWh vendu aux voisins` : ""}`] : []), "Prix hors TVA"], demi);
     const bas2 = points(MARGE + LARGE / 2 + 14, y, "Pour confirmer, il nous faut", ["Votre contrat de vente : prix, indexation, date de fin", ...(c.plancher?.complement ? ["L'écrit de votre acheteur sur le complément de rémunération"] : c.acc === "oui" ? [] : ["L'accord écrit de votre acheteur pour vendre une partie à vos voisins"]), "Votre courbe de production sur 12 mois", "Les factures des voisins intéressés"], demi);
     y = Math.max(bas, bas2);
@@ -94,7 +94,7 @@ const Fiches = ((K, A, P, L, Px) => {
     y = points(MARGE, y, "Comment ça marche", [c?.producteurs ? `Plusieurs centrales solaires, la plus proche ${loin}, vendent une partie de leur production à leurs voisins.` : `Une centrale solaire ${loin} vend une partie de sa production à ses voisins.`, "Vous gardez votre fournisseur pour le reste de votre électricité.", "Rien à installer et rien à investir : votre compteur communicant fait le partage.", "Vous payez toujours l'acheminement et l'abonnement à votre fournisseur.", "Un site ne peut participer qu'à une seule opération de ce type à la fois."], LARGE) + 18;
     const mesuree = v.confiance === "A" || /mesuré|confirmé/.test(v.source);
     points(MARGE, y, "Sur quoi repose ce calcul", [`Votre consommation, ${mesuree ? "mesurée" : "estimée"} : ${mwh(v.kwh_an)} par an`, v.paye ? `Prix payé, d'après vous : ${nb(v.paye)} €/MWh` : `Prix payé aujourd'hui, supposé : environ ${nb(paye)} €/MWh`,
-      ...(v.accise ? [`Une taxe évitée (accise), ${nb(v.accise)} €/MWh. La loi de finances 2027, pas encore promulguée, la remettrait : votre économie serait alors d'environ ${euro(Px.sansTaxe(v)).replace("+", "")} par an`] : []), "Prix hors TVA"], demi);
+      ...(v.accise ? [`Une taxe évitée (accise), ${nb(v.accise)} €/MWh. La loi de finances 2027, promulguée le 30/12/2026, la remet : votre économie serait alors d'environ ${euro(Px.sansTaxe(v)).replace("+", "")} par an`] : []), "Prix hors TVA"], demi);
     points(MARGE + LARGE / 2 + 14, y, "Pour confirmer, il nous faut", ["Une facture d'électricité récente", "La date de fin de votre contrat, et s'il impose un volume minimum", "Votre accord écrit pour lire votre courbe de consommation"], demi);
     pied("Enedis, INSEE, CRE");
     return d.fin();

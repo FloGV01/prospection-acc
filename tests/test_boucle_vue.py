@@ -152,3 +152,10 @@ def test_l_appel_prepare_parle_de_toute_la_boucle():
     v = {"naf2": "10", "kwh_an": 1000, "source": "mesuré", "confiance": "A", "contrat": {"nom": "x", "paye": [80, 90, 100]}, "couverture": .3, "prix": 70, "distance_m": 400}
     un, deux = js("return ['', [1, 2]].map(p => R('preparation').faits({ kw: 1500, ...(p ? { producteurs: p } : {}) }, v.v, null)).join('|||');", v=v).split("|||")
     assert "- Centrale solaire voisine : 1 500 kW" in un and "- 2 centrales solaires voisines : 1 500 kW en tout" in deux
+
+
+def test_une_centrale_refusee_a_cause_des_5_mw_dit_comment_la_faire_entrer():
+    x = {"id": "C", "nom": "Hangar Trois", "commune": "Blyes", "kw": 3168, "km": .1}
+    dit = "Pour rester sous 5 MW, baisse une part dédiée dans Paramètres."
+    assert dit in texte(html(ouvert=True, limite_kw=5000, choix=[x | {"raison": "La boucle atteindrait 5 MW"}]))
+    assert dit not in texte(html(ouvert=True, limite_kw=5000, choix=[x | {"raison": "Trop loin : 2,4 km"}]))

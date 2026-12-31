@@ -151,3 +151,12 @@ def test_ajouter_previent_si_la_commune_a_des_centrales_a_placer():
     la = [C | {"id": f"C{i}", "nom": f"PERDUE {i}", "kw": 100 * i} for i in range(1, 6)] + [C | {"nom": "AILLEURS", "commune": "Lagnieu"}, C | {"nom": "SUE", "localisation": "toit", "x": 5, "y": 5}]
     r = js(AJOUT + "a.poser(0.2, 0.1); return a.avis();", x2=X2, la=la)
     assert r["bloque"] is False and "5 centrales" in r["texte"] and "Perdue 5, Perdue 4, Perdue 3" in r["texte"] and "PERDUE 1" not in r["texte"] and "AILLEURS" not in r["texte"] and "SUE" not in r["texte"]
+
+
+def test_le_curseur_de_prix_n_ecrase_pas_la_liste_des_pistes():
+    """Bug du 31/12/2026 : le curseur du lot 1 portait le même nom de style, et le texte des pistes n'avait plus que 44 px."""
+    from pathlib import Path
+    app = Path(__file__).parent.parent / "app"
+    page, vue = (app / "index.html").read_text(), (app / "prix-vue.js").read_text()
+    assert ".piste{position:relative" not in page and ".piste input" not in page
+    assert 'class="glisse"' in vue and ".glisse{position:relative;height:44px}" in page

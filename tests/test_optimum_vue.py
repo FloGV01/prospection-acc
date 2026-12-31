@@ -79,3 +79,8 @@ def test_accord_retour_et_voisins_trop_petits():
     assert "déjà d'accord, garde son prix" in texte(html(etat="trouve", r=R | {"groupe": [R["groupe"][0] | {"etat": "accord"}]}))
     assert "optQuitter" in html(etat="pareil", r=R, deja=True) and "optQuitter" not in html(etat="pareil", r=R)
     assert "Aucun voisin n'y gagnerait 300 € par an" in texte(html(etat="rien", r={"raison": "voisin"})) and "complément de rémunération gardé" in texte(html(etat="trouve", r=R | {"cas": "garde"}))
+
+
+def test_sans_la_crete_on_ne_demande_pas_le_prix():
+    h = html(etat="inconnu", crete=True)
+    assert "puissance crête" in h and 'data-z="g-kwc"' in h and "prix de vente" not in h

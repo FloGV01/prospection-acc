@@ -66,6 +66,17 @@ Corrigé le 31/12/2026, avec 1.13 (`app/decision.js`, `tests/test_decision.py`).
 | 3.5 | Exactement 5 000 kW : refusé sur la carte, accepté dans la fiche | 14 centrales en France, 0 ici | Lu |
 | 3.6 | Les deux tranches d'une opération existante restent « étudiables » sur la carte de France | 2 centrales | Lu |
 
+**Corrigé le 31/12/2026** (tests : `tests/test_regles_acc.py`).
+
+- 3.1 et 3.2 : une centrale de 5 MWc ou plus ne donne qu'une part, 4 999 kWc au départ, réglable dans Paramètres. La crête vient des lauréats ; inconnue à partir de 5 000 kW raccordés, l'app la demande et n'annonce aucun gain. TQ 1 : 50 %, +22 100 €/an au lieu de +47 400 €.
+- 3.3 : une centrale en service avant 2013 fait poser la question « Son contrat date-t-il de 2006 ou 2010 ? ».
+- 3.4 : dit dans les limites. Le total partagé suit déjà cette règle.
+- 3.5 : 5 000 kW pile compte partout comme 5 MW. 3.6 : les deux tranches ne sortent plus sur la carte de France.
+- Relu par un agent neuf : 10 défauts, 9 corrigés avec un test ou à l'écran, le dixième noté en 5.11. Le plus grave : après « Oui », le BP strict comptait 0 €/MWh au lieu du marché.
+- Trouvé en route : le curseur de prix du lot 1 écrasait la liste des pistes (même nom de style). Corrigé.
+
+**La part dédiée est confirmée par Florent, aucun texte officiel ne le dit tel quel.** Ce qui a été lu : photovoltaique.info (16/03/2026) compte la puissance cumulée des installations participantes, sans parler d'une fraction. La question 809 de l'appel d'offres Sol, 9e période (20/07/2026) décrit ce cas : le ministère ne confirme ni ne dément le plafond, et parle de deux installations sous-comptées, sans contrat unique pour les deux. À faire écrire par Enedis ou le ministère avant de signer.
+
 ## Lot 4. Calculs faux dans des cas particuliers
 
 | | Défaut | Ampleur | Preuve |
@@ -91,6 +102,7 @@ Corrigé le 31/12/2026, avec 1.13 (`app/decision.js`, `tests/test_decision.py`).
 | 5.8 | Contrat public : « 4 ans au plus » dans les réglages, 10 à 15 ans dans la recherche | | Lu |
 | 5.9 | Hausse haute du tarif réseau : 5,25 % dans les réglages, 4,45 % dans la documentation | | Lu |
 | 5.10 | Trois documents périmés : `operations.py:4`, spec optimum ligne 56, `prix-2026-12.md:11` | | Lu |
+| 5.11 | La taxe évitée « sous 1 MW » se lit sur le raccordement, pas sur la crête (`prix.js`, `petites`). Règle exacte à chercher | Aucun effet au départ : la taxe est comptée payée | Reproduit |
 
 ## Vérifié juste
 

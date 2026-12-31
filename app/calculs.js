@@ -56,10 +56,14 @@ const Calculs = (() => {
   /* Le producteur a-t-il son minimum ? À 50 centimes près : un prix arrondi ne change pas un verdict. Sans minimum, il lui faut un gain. */
   const assez = (gain, minimum = 0) => minimum ? gain >= minimum - .5 : gain > 0;
   /* e : le calcul de la fiche (affinage.js), dont on lit le verdict, le nombre de voisins et les cas de prix. */
-  function prochaineAction(c, { verdict, nombre, cas = [], euros, hors = [], producteurs, proprietaires, minimums = {}, prix_donnes = {}, petite }) {
+  function prochaineAction(c, { verdict, nombre, cas = [], euros, hors = [], producteurs, proprietaires, minimums = {}, prix_donnes = {}, petite, centrale }) {
     const mini = minimums.prod || 0;
     if (!placee(c)) return "Placer la centrale sur la photo : le calcul se refait tout seul.";
     if (petite && nombre) return "Ne pas appeler le producteur : aucun prix de vente ne rendrait cette centrale intéressante.";
+    const joint = c.nom || c.proprietaire;
+    if (c.crete_inconnue && joint) return "Demander au producteur sa puissance crête, en kWc.";
+    const vieille = ancienne(producteurs ? centrale : c);
+    if (vieille && (joint || producteurs) && verdict !== "non") return `Demander ${producteurs ? "à " + vieille.titre : "au producteur"} si son contrat date de 2006 ou de 2010.`;
     const muet = producteurs?.find(p => !p.plancher), perd = nombre && euros?.prod?.[1] > 0 && proprietaires?.find(p => p.euros && !assez(p.euros[1], mini));
     if (muet) return `Demander son prix de vente actuel à ${muet.nom} : il n'est dans aucun barème connu.`;
     if (perd) return `Vérifier le prix de vente ${de(perd.nom)} : c'est lui qui bloque la boucle.`;
@@ -84,7 +88,9 @@ const Calculs = (() => {
   const periode = t => t.de === t.a ? t.de : `${t.de} à ${t.a}`;
 
   /* Obligation d'achat, complément de rémunération : 20 ans dans les deux cas. Toujours une estimation, la vraie date est dans le contrat. */
-  const finContrat = c => { const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(c.date_service || ""); return m && c.contrat !== "Vente libre" ? `${m[2]}/${+m[1] + 20}` : null; };
+  /* La centrale dont il faut demander la date du contrat : elle-même, ou un producteur de la boucle. */
+  const ancienne = c => c?.producteurs ? c.producteurs.find(p => p.vieux) : c?.vieux ? c : null;
+  const finContrat = c => { if (c.fin_loi) return `${c.fin_loi.slice(5, 7)}/${c.fin_loi.slice(0, 4)}`; const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(c.date_service || ""); return m && c.contrat !== "Vente libre" ? `${m[2]}/${+m[1] + 20}` : null; };
 
   /* Distance maximale entre deux participants : 2 km, ou 10 ou 20 km quand Florent l'a choisi, sur dérogation. */
   const km = c => c.perimetre || 2;
@@ -112,6 +118,6 @@ const Calculs = (() => {
   const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
 
   const de = nom => (/^[aeiouyàâéèêîôû]/i.test(nom) ? "d'" : "de ") + nom;
-  return { assez, de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, suppose, production, nom, titre, lieu, minus, casse, MOTS };
+  return { assez, de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, ancienne, placee, probablePlace, estimee, suppose, production, nom, titre, lieu, minus, casse, MOTS };
 })();
 if (typeof module !== "undefined") module.exports = Calculs;

@@ -46,7 +46,7 @@ def test_date_absente_ou_abimee(jour):
 
 
 def test_plus_de_5_mw_avertit():
-    assert any("5 MW" in a for a in neuve(kw=6000)["alertes"]) and neuve()["alertes"] == []
+    assert neuve(kw=6000)["crete_inconnue"] is True and "crete_inconnue" not in neuve() and neuve()["alertes"] == []
 
 
 def test_tout_est_marque_estime():

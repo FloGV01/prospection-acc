@@ -54,9 +54,9 @@ def test_production_nulle(injecte):
     assert centrales.production_annuelle(c, 1200, REGISTRE) == (240_000, "estimé")
 
 
-def test_alerte_plafond():
-    assert "dépasse le plafond de 5 MW" in centrales.alertes(centrale(kw=5001), REGISTRE, CFG)
-    assert "dépasse le plafond de 5 MW" not in centrales.alertes(centrale(kw=5000), REGISTRE, CFG)
+def test_alerte_plafond():      # la règle dit « moins de 5 MW » : 5 000 kW pile dépasse déjà
+    assert "dépasse le plafond de 5 MW" in centrales.alertes(centrale(kw=5000), REGISTRE, CFG)
+    assert "dépasse le plafond de 5 MW" not in centrales.alertes(centrale(kw=4999), REGISTRE, CFG)
 
 
 def test_alerte_rendement_trop_eleve():

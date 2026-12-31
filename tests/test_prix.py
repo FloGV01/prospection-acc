@@ -125,7 +125,7 @@ def test_gestion_retiree_au_voisin_seulement():
     assert avec["prod"] == sans["prod"] and avec["conso"] == pytest.approx([x - 137 for x in sans["conso"]])
 
 
-# L'avantage de taxe sous 1 MW : évité aujourd'hui, remis par l'article 68 de la loi de finances 2027 quand elle sera promulguée
+# L'avantage de taxe sous 1 MW : évité aujourd'hui, remis par l'article 68 de la loi de finances 2027 promulguée le 30/12/2026
 
 def test_le_reglage_de_taxe_se_pose_et_se_retire():
     due = js("P.avecTaxe(v.p, v.p, true)", p=PRIX)

@@ -141,7 +141,7 @@ const Finance = (B => {
   const support = c => { const s = c.plancher?.source || ""; return /parking|ombri/i.test(s) ? 1 : /\bsol\b/i.test(s) ? 2 : 0; }, plus = (date, ans) => `${+date.slice(0, 4) + ans}${date.slice(4)}`;
   /* partage : Affinage.partager. repartir : Affinage.repartir. Une boucle rend en plus « boucle » : un dossier par producteur, le sien d'abord ; s'il en manque un, qui le dit. */
   function dossier(M, c, e, su, debut, partage, frais, cfg, repartir) {
-    const x = e.centrale || c, ps = x.producteurs, voulu = B.jour(su[c.id]?.debut), depart = voulu ? voulu.slice(0, 7) : debut; if (!ps) return seul(M, c, e, e.prix_donnes, x, su, depart, !!voulu, partage, frais, cfg);
+    const x = e.centrale || c, ps = x.producteurs, voulu = B.jour(su[c.id]?.debut), depart = B.debuter(x, voulu, debut); if (!ps) return seul(M, c, e, e.prix_donnes, x, su, depart, !!voulu, partage, frais, cfg);
     const l = ps.map(p => ({ p, ...seul(M, p, e, { ...p.reglages, frais_an: e.prix_donnes.frais_an }, x, su, depart, !!voulu, partage, frais, cfg) })), creux = l.find(y => !y.dossier), lu = { neuve: l[0].neuve, support: l[0].support };
     if (creux) return { ...lu, manque: creux.manque, qui: creux.p.titre, id: creux.p.id, dossier: null };
     const producteurs = l.map(({ p, dossier: d }) => ({ id: p.id, vente: d.vente, fin: d.fin, garde: d.garde })), fractions = B.fractionner(e.rangs, v => repartir(M, x, v)), boucle = l.map(({ p, dossier: d }) => ({ ...d, id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, producteurs, fractions }));
@@ -150,11 +150,12 @@ const Finance = (B => {
   /* Comment cette centrale vend aujourd'hui : neuve ou non, son prix, la fin de son contrat, son complément. Le verdict et le plan lisent la même chose.
      manque : ce qui empêche le plan. Le verdict se calcule quand même, une centrale sans date étant comptée comme neuve. */
   function conditions(c, { vente, complement }, su, depart, cfg) {
-    const s = su?.[c.id] || {}, service = B.jour(c.date_service), future = !service || service.slice(0, 7) > depart, neuve = s.neuve === undefined ? future : !!s.neuve, libre = /^vente libre/i.test(c.contrat || ""), [an, m] = B.depart(depart);
+    const s = su?.[c.id] || {}, service = B.jour(c.date_service), future = !service || service.slice(0, 7) > depart, neuve = s.neuve === undefined ? future : !!s.neuve, arrete = !!c.fin_loi, libre = arrete || /^vente libre/i.test(c.contrat || ""), [an, m] = B.depart(depart);
+    if (arrete) vente = undefined;      // son ancien prix ne vaut plus
     const lu = { neuve, support: [0, 1, 2].includes(s.support) ? s.support : support(c) }, estimes = [], sinon = (cle, v, defaut) => v === undefined || v === null ? (estimes.push(cle), defaut) : v;
     const prix = neuve ? (future ? vente ?? null : null) : libre && vente === undefined ? (estimes.push("vente"), 0) : sinon("vente", vente, c.plancher?.prix?.[1] ?? null);
     const fin = neuve ? plus(depart, cfg.contrat_ans) + "-01" : libre ? vente === undefined ? depart + "-01" : null : sinon("fin", B.jour(s.fin), service ? plus(service, cfg.contrat_ans) : depart + "-01");
-    return { ...lu, estimes, manque: !neuve && !service ? ["date"] : !neuve && prix === null ? ["vente"] : [], kw: c.kw, kwh_an: c.kwh_an, debut: depart, age: neuve || !service ? 0 : Math.max(0, Math.floor(((an * 12 + m) - (+service.slice(0, 4) * 12 + +service.slice(5, 7) - 1)) / 12)), recente: neuve || service > "2021-01-01", vente: prix, fin,
+    return { ...lu, estimes, manque: c.crete_inconnue ? ["crete"] : !neuve && !service ? ["date"] : !neuve && prix === null ? ["vente"] : [], kw: c.kw, kwh_an: c.kwh_an, debut: depart, age: neuve || !service ? 0 : Math.max(0, Math.floor(((an * 12 + m) - (+service.slice(0, 4) * 12 + +service.slice(5, 7) - 1)) / 12)), recente: neuve || service > "2021-01-01", vente: prix, fin,
       garde: !neuve && !!c.plancher?.complement && complement === 1, complement: neuve ? c.kw > cfg.oa_max_kw : !!c.plancher?.complement };
   }
   /* Ce que rapporte et coûte l'opération, en moyenne par an sur la durée du contrat. Le gain d'une centrale est
@@ -164,14 +165,14 @@ const Finance = (B => {
   /* Une par producteur. Dans une boucle, le démarrage et les réglages communs viennent de la première centrale, comme dans hypotheses(). */
   function economies(c, donnes, base, su, garde) {
     const E = base.eco, dit = x => garde && !!x.plancher.complement; if (!c.producteurs) return [economie(c, donnes, base, su, dit(c))];
-    const s = su || E?.corrections || {}, un = c.producteurs[0], voulu = E && B.jour(s[un.id]?.debut), l = E && [...E.reglages, ...E.finance.reglages], communs = E ? { debut: voulu ? voulu.slice(0, 7) : E.debut, h: Object.fromEntries(Object.entries(B.cote(B.lire(l, s, un.id), l, 1)).filter(([k]) => !PROPRES.includes(k))) } : null;
+    const s = su || E?.corrections || {}, un = c.producteurs[0], voulu = E && B.jour(s[un.id]?.debut), l = E && [...E.reglages, ...E.finance.reglages], communs = E ? { debut: B.debuter(c, voulu, E.debut), h: Object.fromEntries(Object.entries(B.cote(B.lire(l, s, un.id), l, 1)).filter(([k]) => !PROPRES.includes(k))) } : null;
     return c.producteurs.map(p => economie(p, { ...p.reglages, frais_an: donnes.frais_an }, base, su, p.reglages.complement === undefined ? dit(p) : p.reglages.complement === 1 && !!p.plancher.complement, communs));
   }
   function economie(c, donnes, base, su, garde, communs = null) {
-    const E = base.eco, frais = donnes.frais_an ?? base.frais_an[1]; if (!E) { const p = c.plancher; return { duree: 1, part: 1, marche: null, commission: 0, prix: 1, energie: 1, renonce: garde && p.complement ? base.marche[1] : donnes.vente ?? p.prix?.[1] ?? 0, gestion: frais, reseau: 0 }; }
-    const s = su || E.corrections || {}, voulu = B.jour(s[c.id]?.debut), depart = communs?.debut || (voulu ? voulu.slice(0, 7) : E.debut), x = conditions(c, { vente: donnes.vente, complement: garde ? 1 : 0 }, s, depart, E.finance), l = [...E.reglages, ...liste(E.finance, x)], h = { ...B.cote(B.lire(l, s, c.id), l, 1), ...communs?.h };
+    const E = base.eco, frais = donnes.frais_an ?? base.frais_an[1]; if (!E) { const p = c.plancher; return { duree: 1, part: 1, marche: null, commission: 0, prix: 1, energie: 1, renonce: garde && p.complement || c.fin_loi ? base.marche[1] : donnes.vente ?? p.prix?.[1] ?? 0, gestion: frais, reseau: 0 }; }
+    const s = su || E.corrections || {}, voulu = B.jour(s[c.id]?.debut), depart = communs?.debut || B.debuter(c, voulu, E.debut), x = conditions(c, { vente: donnes.vente, complement: garde ? 1 : 0 }, s, depart, E.finance), l = [...E.reglages, ...liste(E.finance, x)], h = { ...B.cote(B.lire(l, s, c.id), l, 1), ...communs?.h };
     const d = x.neuve ? { ...x, vente: h.tarif_neuf } : { ...x, vente: x.vente ?? 0 }, [an0, m] = B.depart(depart), n = Math.min(h.duree_ferme, h.duree), ans = Array.from({ length: n }, (_, t) => B.annee(d, h, t, an0 + t, m)), u = y => y.usure * h.production / 100;
-    return { duree: n, part: h.part / 100, marche: d.garde ? moyenne(ans, y => y.capte) : null, commission: h.commission, energie: moyenne(ans, u), prix: moyenne(ans, y => u(y) * y.indice_acc) * (1 - h.impayes / 100), renonce: moyenne(ans, y => u(y) * (y.renonce + h.commission)), gestion: moyenne(ans, y => frais * y.indice_frais), reseau: moyenne(ans, y => h.gestion_centrale * y.reseau) };
+    return { duree: n, part: h.part / 100, marche: d.garde || c.fin_loi ? moyenne(ans, y => y.capte) : null, commission: h.commission, energie: moyenne(ans, u), prix: moyenne(ans, y => u(y) * y.indice_acc) * (1 - h.impayes / 100), renonce: moyenne(ans, y => u(y) * (y.renonce + h.commission)), gestion: moyenne(ans, y => frais * y.indice_frais), reseau: moyenne(ans, y => h.gestion_centrale * y.reseau) };
   }
 
   function seul(M, c, e, prix_donnes, x, su, depart, voulu, partage, frais, cfg) {

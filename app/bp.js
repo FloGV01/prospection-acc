@@ -48,6 +48,9 @@ const Bp = (() => {
     return { annees, cumul, van: valeur };
   }
 
+  /* Le mois où l'opération commence : celui de Florent, sinon celui par défaut, mais jamais avant l'arrêt d'un contrat que la loi résilie. */
+  const debuter = (c, voulu, debut) => { const d = voulu ? voulu.slice(0, 7) : debut, l = (c.producteurs || [c]).map(p => p.fin_loi?.slice(0, 7)).filter(Boolean); return l.length ? [String(d), ...l].sort().at(-1) : d; };
+
   /* Les trois valeurs d'un réglage. Celle de Florent les remplace toutes : pour cette centrale d'abord, sinon pour toutes. */
   const valable = (v, r) => typeof v === "number" && Number.isFinite(v) && v >= (r.min ?? 0) && (!r.entier || Number.isInteger(v)) && (!r.choix || r.choix.includes(v)) && v <= (r.max ?? (r.unite.startsWith("%") ? 100 : 1e6));
   const lire = (liste, corrections, id) => Object.fromEntries(liste.map(r => { const v = [corrections[id]?.[r.cle], corrections.tous?.[r.cle]].find(x => valable(x, r)); return [r.cle, v === undefined ? [r.bas, r.central, r.haut] : [v, v, v]]; }));
@@ -90,6 +93,7 @@ const Bp = (() => {
     const l = [], dit = (texte, v) => l.push({ texte, ...(v ? { voisin: v.cle } : {}) }), debut = typeof d.debut === "number" ? d.debut + "-01" : d.debut, jma = x => x.split("-").reverse().join("/"), mois = x => { if (!x) return null; const [a, m] = depart(x), [b, n] = depart(aujourdhui); return (b - a) * 12 + n - m; };
     if (debut < aujourdhui.slice(0, 7)) dit("La date de démarrage est passée");
     for (const p of d.producteurs || [{ ...d, nom: "" }]) {
+      if (p.arrete) continue;      // son contrat s'arrête par la loi : le marché, c'est voulu
       if (!p.garde && (p.vente < 30 || p.vente > 650)) dit(`${p.nom || "Le producteur"} vend à ${p.vente} €/MWh : c'est rare, vérifie l'unité`);
       if (p.fin && p.fin.slice(0, 7) < debut) dit(p.nom ? `${p.nom} : son contrat finit avant le démarrage, il est compté au prix du marché` : "Le contrat du producteur finit avant le démarrage : il est compté au prix du marché");
     }
@@ -116,7 +120,7 @@ const Bp = (() => {
 
   /* Ce qu'il faut encore demander. Un business plan n'est fait qu'avec de vraies valeurs. c et l : ce qu'on sait déjà. Dans une boucle, c est la liste des producteurs. */
   function manque(c, l) {
-    const boucle = Array.isArray(c), lui = c => ({ courbe: "Sa courbe de production, 12 mois", ...(c.complement && c.dit === 1 ? {} : { vente: "Son prix de vente actuel" }), ...(c.libre ? {} : { fin: "La fin de son contrat" }), ecrit: "L'accord écrit de son acheteur d'électricité", ...(c.complement ? { dit: "Complément de rémunération, gardé ou perdu" } : {}) });
+    const boucle = Array.isArray(c), lui = c => ({ courbe: "Sa courbe de production, 12 mois", ...(c.arrete || c.complement && c.dit === 1 ? {} : { vente: "Son prix de vente actuel" }), ...(c.libre ? {} : { fin: "La fin de son contrat" }), ecrit: "L'accord écrit de son acheteur d'électricité", ...(c.complement ? { dit: "Complément de rémunération, gardé ou perdu" } : {}) });
     const VOISIN = { facture: "Sa facture", courbe: "Sa courbe de consommation, 12 mois", fin: "La fin de son contrat", minimum: "Volume minimum à acheter, oui ou non" }, vide = v => v === undefined || v === null || v === "";
     const lister = (qui, o, quoi, plus = {}) => Object.entries(quoi).filter(([k]) => vide(o[k])).map(([cle, texte]) => ({ qui, cle, texte, ...plus }));
     return [...(boucle ? c.flatMap(x => lister(x.qui, x, lui(x), x.id ? { centrale: x.id } : {})) : lister("Le producteur", c, lui(c))), ...lister("L'opération", boucle ? c[0] : c, { frais_an: "Le devis des frais de gestion, par an" }), ...(l.length ? l.flatMap(v => lister(v.nom, v, VOISIN, v.cle ? { voisin: v.cle } : {})) : [{ qui: "Les voisins", cle: "accord", texte: "Au moins un voisin d'accord" }])];
@@ -132,18 +136,18 @@ const Bp = (() => {
   }
   function dossier(M, c, e, su, debut, repartage, repartir) {
     const ps = e.centrale?.producteurs, x = e.centrale || c, oui = e.rangs.filter(v => v.etat === "accord"), { frais_an } = e.prix_donnes;
-    const lire = (c, { vente, complement }) => { const fin = jour(su[c.id]?.fin), libre = /^vente libre/i.test(c.contrat || ""); return { courbe: c.courbe, vente, fin, ecrit: jour(su[c.id]?.ecrit), libre, complement: !!c.plancher.complement, dit: complement, frais_an, garde: !!c.plancher.complement && complement === 1 }; };
-    const sait = ps ? ps.map((p, i) => ({ ...lire(p, p.reglages), qui: p.titre, ...(i ? { id: p.id } : {}) })) : lire(c, e.prix_donnes), un = ps ? sait[0] : sait, producteurs = ps?.map((p, i) => ({ id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, kwh_an: p.kwh_an, vente: sait[i].vente ?? 0, fin: sait[i].libre ? null : sait[i].fin, garde: sait[i].garde, complement: sait[i].complement })), nom = v => v.mention_nom === "inconnue" ? v.adresse || "Voisin sans nom" : v.nom;
+    const lire = (c, { vente, complement }) => { const fin = c.fin_loi || jour(su[c.id]?.fin), libre = !c.fin_loi && /^vente libre/i.test(c.contrat || ""); return { courbe: c.courbe, vente: c.fin_loi ? undefined : vente, arrete: !!c.fin_loi, fin, ecrit: jour(su[c.id]?.ecrit), libre, complement: !!c.plancher.complement, dit: complement, frais_an, garde: !!c.plancher.complement && complement === 1 }; };
+    const sait = ps ? ps.map((p, i) => ({ ...lire(p, p.reglages), qui: p.titre, ...(i ? { id: p.id } : {}) })) : lire(c, e.prix_donnes), un = ps ? sait[0] : sait, producteurs = ps?.map((p, i) => ({ id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, kwh_an: p.kwh_an, vente: sait[i].vente ?? 0, fin: sait[i].libre ? null : sait[i].fin, arrete: sait[i].arrete, garde: sait[i].garde, complement: sait[i].complement })), nom = v => v.mention_nom === "inconnue" ? v.adresse || "Voisin sans nom" : v.nom;
     const trous = manque(sait, oui.map(v => ({ cle: v.cle, nom: nom(v), facture: v.facture, courbe: v.courbe, fin: v.signe?.fin, minimum: v.signe?.minimum }))); if (trous.length) return { manque: trous, dossier: null };
     const memoire = new Map(), voulu = jour(su[c.id]?.debut);
     return { manque: [], dossier: {
-      debut: voulu ? voulu.slice(0, 7) : debut, vente: ps ? somme(ps, (p, i) => producteurs[ps.indexOf(p)].vente * p.poids) / somme(ps, p => p.poids) : un.vente ?? 0, fin: un.libre ? null : un.fin, garde: un.garde, complement: un.complement, frais_an, ...(ps ? { producteurs, fractions: fractionner(oui, l => repartir(M, x, l)) } : {}), voisins: oui.map(v => ({ cle: v.cle, nom: nom(v), prix: v.prix, paye: v.haut[1] - (v.accise || 0), accise: v.accise || 0, gestion: v.gestion || 0, fin: v.signe.fin, minimum: v.signe.minimum, raccord: v.signe.raccord || null, facture_le: v.facture.date || null, courbe_fin: v.courbe.fin || null })),
+      debut: debuter(x, voulu, debut), vente: ps ? somme(ps, (p, i) => producteurs[ps.indexOf(p)].vente * p.poids) / somme(ps, p => p.poids) : un.vente ?? 0, fin: un.libre ? null : un.fin, arrete: un.arrete, garde: un.garde, complement: un.complement, frais_an, ...(ps ? { producteurs, fractions: fractionner(oui, l => repartir(M, x, l)) } : {}), voisins: oui.map(v => ({ cle: v.cle, nom: nom(v), prix: v.prix, paye: v.haut[1] - (v.accise || 0), accise: v.accise || 0, gestion: v.gestion || 0, fin: v.signe.fin, minimum: v.signe.minimum, raccord: v.signe.raccord || null, facture_le: v.facture.date || null, courbe_fin: v.courbe.fin || null })),
       partage(cles) { const k = cles.join(); if (!memoire.has(k)) memoire.set(k, cles.length ? repartage(M, x, oui.filter(v => cles.includes(v.cle))).par : {}); return memoire.get(k); },
     } };
   }
 
   /* Des chiffres inventés, pour montrer l'écran avant d'avoir un vrai dossier. */
   const exemple = () => { const voisins = Array.from({ length: 12 }, (_, i) => ({ cle: "e" + i, nom: "Voisin " + (i + 1), prix: 85, paye: 118 + i * 2, accise: 0, gestion: 66, fin: `${2028 + i % 4}-12-31` })); return { debut: 2027, vente: 55, fin: "2034-06-30", garde: false, complement: false, frais_an: 3000, voisins, partage: cles => Object.fromEntries(cles.map(k => [k, 50000])) }; };
-  return { depart, avant, marche, capte, hausse, cote, annee, simuler, essayer, lire, valable, etudier, verifier, demarrage, manque, dossier, fractionner, partager, jour, exemple };
+  return { depart, debuter, avant, marche, capte, hausse, cote, annee, simuler, essayer, lire, valable, etudier, verifier, demarrage, manque, dossier, fractionner, partager, jour, exemple };
 })();
 if (typeof module !== "undefined") module.exports = Bp;

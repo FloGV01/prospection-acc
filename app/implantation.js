@@ -120,10 +120,11 @@ const Implantation = ((A, K, Cb, P) => {
     let mieux = null; for (const [cx, cy] of loin === 2 ? essais : essais.slice(0, 1)) { const dedans = proches.filter(v => (v.dx - cx) ** 2 + (v.dy - cy) ** 2 <= R * R), x = { dedans, cx, cy, acquis: somme(dedans, "acquis"), kwh: somme(dedans, "kwh") }; if (!mieux || x.acquis > mieux.acquis + 1e-6 || x.acquis > mieux.acquis - 1e-6 && x.kwh > mieux.kwh + 1e-6) mieux = x; }
     return { voisins: mieux.dedans.map(v => [v.cle, Math.round(Math.min(...points.map(([a, b]) => Math.hypot(v.dx - a, v.dy - b))))]), centre: versEcran(c.x, c.y, mieux.cx, mieux.cy, contexte.origine), rayon: loin / 2 };
   }
-  const enProducteur = (c, communes) => ({ x: c.x, y: c.y, kw: c.kw, jusqua: jusqua(c, communes), perdue: c.localisation === "à localiser" || !!c.commune_seule });
+  const enProducteur = (c, communes) => ({ x: c.x, y: c.y, kw: c.dedie_kw ?? c.kwc ?? c.kw, jusqua: jusqua(c, communes), perdue: c.localisation === "à localiser" || !!c.commune_seule });
   /* Pourquoi cette centrale ne peut pas rejoindre la boucle : null si elle le peut. ps : les producteurs déjà dedans. */
   function refuser(ps, x, contexte) {
     const loin = ps[0].perimetre || 2, f = c => enProducteur(c, contexte.communes); if (f(ps[0]).perdue) return "Place d'abord la centrale du projet";
+    if (ps[0].crete_inconnue) return "Donne d'abord la puissance crête de la centrale du projet"; if (x.crete_inconnue) return "Sa puissance crête manque";
     return P.peut(ps.map(f), f(x), loin, contexte.regles.perimetre) || (entourer([...ps, x], { ...contexte, voisins: [] }, new Set(), {}) ? null : "Trop loin des autres producteurs");
   }
   /* La boucle d'un projet : sa centrale, puis chaque producteur que le périmètre permet encore. Les autres restent dans le projet, hors du calcul, avec la raison. */
@@ -157,6 +158,7 @@ const Implantation = ((A, K, Cb, P) => {
   const jour = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && v >= "1990-01-01" && v < "2036-01-01" && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
   const VALABLE = {
     kw: (v, r) => nombre(v) && v >= r.puissance_min_kw && v <= MAX_KW, kwh_an: (v, r) => nombre(v) && v > 0 && v <= MAX_KW * 3 * r.rendement_max_kwh_par_kw,
+    kwc: v => nombre(v) && v >= 1 && v <= MAX_KW, dedie: (v, r) => nombre(v) && v >= 1 && v < r.puissance_max_kw, ancien: v => v === 0 || v === 1,
     date_service: jour, contrat: v => typeof v === "string" && Object.hasOwn(CONTRATS, v),
     courbe: (v, r) => { const c = Cb.valable(v, "PROD"); return !!c && VALABLE.kwh_an(c.kwh_an, r); },
   };
@@ -170,7 +172,6 @@ const Implantation = ((A, K, Cb, P) => {
 
   function alerter(c, r) {
     const l = c.alertes.filter(a => ![plafonne(r), SURPLUS, CRETE, HAUTE].includes(a)), rendement = c.kwh_an / c.kw;
-    if (c.kw > r.puissance_max_kw) l.push(plafonne(r));
     if (!K.estimee(c)) { if (rendement < r.surplus_kwh_par_kw) l.push(SURPLUS); if (rendement > r.rendement_max_kwh_par_kw) l.push(c.origine_production === "registre" ? CRETE : HAUTE); }
     return l;
   }
@@ -181,6 +182,9 @@ const Implantation = ((A, K, Cb, P) => {
     const { courbe, ...x } = corrections; if (courbe) x.kwh_an = courbe.kwh_an;
     const n = { ...c, ...x, contrat: c.contrat, origines: { ...c.origines, ...Object.fromEntries(Object.keys(x).map(k => [k === "kwh_an" && courbe ? "courbe" : k, TOI])) } }, puissance = n.kw !== c.kw;
     if (x.kwh_an !== undefined) n.origine_production = courbe ? MESURE : TOI; else if (puissance && K.estimee(c)) n.kwh_an = Math.round(c.kwh_an * n.kw / c.kw);
+    /* Une production estimée l'est par kW de panneaux : la crête donnée la refait. Mesurée, elle ne bouge pas. */
+    if (x.kwc !== undefined && x.kwh_an === undefined && K.estimee(c)) n.kwh_an = Math.round(c.kwh_an / c.kw * x.kwc);
+    if (puissance && x.kwc === undefined) delete n.kwc;      // celle du lauréat, reconnu à son raccordement d'avant
     if (courbe) Object.assign(n, mesurer(n, courbe), { courbe });
     /* Un lauréat garde le prix de son appel d'offres, sauf si sa puissance n'est plus celle qui l'a fait reconnaître. */
     if (puissance || n.date_service !== c.date_service && c.plancher.origine !== "lauréat") Object.assign(n, bareme(n.kw, n.date_service, baremes));
@@ -191,8 +195,30 @@ const Implantation = ((A, K, Cb, P) => {
       else if (x.contrat === "complement") { n.plancher = { ...(n.plancher.origine === "barème" ? inconnu("inconnu", "Complément de rémunération : prix à demander au producteur") : n.plancher), complement: true }; n.acc = "à vérifier"; n.interet = 2; }
       else n.plancher = n.kw > 500 ? inconnu("inconnu", "Tarif d'achat inconnu à cette puissance : à demander au producteur") : { ...n.plancher, complement: false };
     }
+    if (x.ancien !== undefined && !concerne(n, regles)) { delete n.ancien; delete n.origines.ancien; }      // sa date ou son contrat, corrigés, contredisent la réponse
+    else if (x.ancien === 1) {
+      n.fin_loi = arret(n, regles); n.contrat = `Ancien contrat, arrêté le ${n.fin_loi.split("-").reverse().join("/")}`; n.acc = "oui";
+      n.plancher = { prix: null, origine: "marché", source: "Son contrat s'arrête (loi de finances 2027, article 165) : ensuite, le prix du marché", complement: false };
+    }
     if (n.kwh_an === c.kwh_an && !puissance && !courbe) return n;
     return { ...n, alertes: alerter(n, regles), partage_kwh: null, derogations: {}, a_recalculer: true };
+  }
+
+  /* Peut-elle avoir un contrat de 2006 ou de 2010 ? */
+  const concerne = (c, r) => !!r.anciens && !!c.date_service && c.date_service < r.anciens.service_avant && !/^(Vente libre|Complément)/.test(c.contrat || "") && c.plancher?.origine !== "lauréat";
+  /* Le jour où la loi arrête un contrat de 2006 ou de 2010, selon la taille. */
+  const arret = (c, r) => r.anciens.fins.find(([max]) => (c.kwc ?? c.kw) < max)[1];
+
+  /* Les règles qui dépendent de la taille et de l'âge, une fois tout corrigé. Appelé pour chaque centrale, corrigée ou non.
+     dedie_kw, dedie_kwh : ce qu'elle donne à l'opération, si ce n'est pas tout. Le plafond se compte en puissance crête, strictement.
+     crete_inconnue : raccordée à 5 MW ou plus sans crête connue. Le partage se calcule alors au plus, et aucun gain n'est annoncé.
+     vieux : la date où la loi arrête son contrat, s'il est de 2006 ou de 2010. On ne le sait pas : à demander. */
+  function finir(centrale, r) {
+    const { dedie_kw, dedie_kwh, crete_inconnue, vieux, ...c } = centrale, max = r.puissance_max_kw, inconnue = !c.kwc && c.kw >= max, crete = c.kwc || c.kw, part = Math.min(c.dedie ?? max - 1, crete);
+    const age = c.ancien === undefined && concerne(c, r);
+    const plus = { ...(inconnue ? { crete_inconnue: true } : {}), ...(part < crete ? { dedie_kw: part, dedie_kwh: Math.round(c.kwh_an * part / crete) } : {}), ...(age ? { vieux: arret(c, r) } : {}) }, change = plus.dedie_kwh !== dedie_kwh;
+    if (!Object.keys(plus).length && !change && crete_inconnue === undefined && vieux === undefined) return centrale;
+    return { ...c, ...plus, alertes: c.alertes.filter(a => a !== plafonne(r)), ...(change ? { partage_kwh: null, derogations: {}, a_recalculer: true } : {}) };
   }
 
   /* contexte : { origine, communes, voisins, baremes, regles }. */
@@ -200,6 +226,7 @@ const Implantation = ((A, K, Cb, P) => {
     const p = position(corrections?.position, contexte), x = contexte.regles ? lire(corrections, contexte.regles) : {}; let c = centrale; const change = p || Object.keys(x).length;
     if (p) c = { ...c, ...p, localisation: "placée par toi", voisins: voisins(p.x, p.y, contexte.voisins, contexte.origine), partage_kwh: null, derogations: {}, a_recalculer: true, deplacee: true, origines: { position: TOI }, ...(c.ajoutee ? { commune: commune(p.x, p.y, contexte.communes) } : {}) };
     if (Object.keys(x).length) c = chiffrer(c, x, contexte);
+    if (change && contexte.regles) c = finir(c, contexte.regles);
     return change ? { ...c, depart: centrale } : c;      // depart : ce que disaient les données, pour comparer
   }
 
@@ -215,7 +242,7 @@ const Implantation = ((A, K, Cb, P) => {
     const c = { id: q.id || identifiant(), nom: q.nom.trim().slice(0, 120), commune: commune(p.x, p.y, contexte.communes), kw: q.kw, date_service: date, ...bareme(q.kw, date, contexte.baremes), ajoutee: true,
       kwh_an: Math.round(q.kw * r.kwh_par_kw), origine_production: "estimé", production: r.i, ...p, localisation: "placée par toi", voisins: voisins(p.x, p.y, contexte.voisins, contexte.origine),
       confiance: "D", autoconsommation: 0, alertes: [], derogations: {}, partage_kwh: null, a_recalculer: true };
-    return { ...c, alertes: alerter(c, contexte.regles) };
+    return finir({ ...c, alertes: alerter(c, contexte.regles) }, contexte.regles);
   }
   const aRanger = c => ({ lat: c.lat, lon: c.lon, kw: c.kw, nom: c.nom, mise_en_service: c.date_service });
 
@@ -224,6 +251,14 @@ const Implantation = ((A, K, Cb, P) => {
   function lirePuissance(texte, r) {
     const kw = tape(texte, Infinity);
     return kw === null ? { erreur: "Écris une puissance en kW, par exemple 250 ou 1 250,5." } : kw < r.puissance_min_kw ? { erreur: `L'outil commence à ${r.puissance_min_kw} kW : pas de petites centrales.` } : kw > MAX_KW ? { erreur: `Plus de ${chiffre(MAX_KW)} kW : vérifie, la puissance s'écrit en kW.` } : { kw };
+  }
+  function lireCrete(texte) {
+    const kwc = tape(texte, Infinity); return kwc === null || kwc < 1 ? { erreur: "Écris une puissance en kWc, par exemple 250 ou 1 250,5." } : kwc > MAX_KW ? { erreur: `Plus de ${chiffre(MAX_KW)} kWc : vérifie, la puissance s'écrit en kWc.` } : { kwc };
+  }
+  /* crete : celle de la centrale. On ne dédie ni plus que ses panneaux, ni 5 MW ou plus. */
+  function lireDedie(texte, crete, r) {
+    const dedie = tape(texte, Infinity); if (dedie === null || dedie < 1) return { erreur: "Écris une puissance en kWc, par exemple 3 000." };
+    return dedie >= r.puissance_max_kw ? { erreur: `Il faut moins de ${chiffre(r.puissance_max_kw)} kWc.` } : dedie > crete ? { erreur: `Elle n'a que ${chiffre(crete)} kWc.` } : { dedie };
   }
   function lireProduction(texte, kw, r) {
     const mwh = A.lireNombre(texte, Infinity); if (mwh === null) return { erreur: "Écris une production en MWh par an, par exemple 1 250,5." };
@@ -251,6 +286,6 @@ const Implantation = ((A, K, Cb, P) => {
   /* L'exploitant probable vient du terrain : il change avec la position. Posée à moins de 150 m d'un terrain loué connu, elle prend son locataire. Remise à sa place, elle retrouve le sien. */
   const exploitant = (c, propositions) => !c.deplacee ? c.exploitant : [c.depart, ...(propositions || [])].find(p => p?.exploitant && Math.hypot(p.x - c.x, p.y - c.y) < .15)?.exploitant ?? null;
 
-  return { former, refuser, exploitant, mesurer, enKm, enDegres, voisins, cercle, optimiser, recercler, rond, jusqua, elargir, portee, garderAccords, commune, position, bareme, valable, appliquer, nouvelle, aRanger, identifiant, lirePuissance, lireProduction, CONTRATS, confiance, completer };
+  return { former, refuser, exploitant, mesurer, enKm, enDegres, voisins, cercle, optimiser, recercler, rond, jusqua, elargir, portee, garderAccords, commune, position, bareme, valable, appliquer, nouvelle, aRanger, identifiant, lirePuissance, lireCrete, lireDedie, lireProduction, finir, CONTRATS, confiance, completer };
 })(...(typeof module !== "undefined" ? [require("./affinage.js"), require("./calculs.js"), require("./courbe.js"), require("./perimetre.js")] : [Affinage, Calculs, Courbe, Perimetre]));
 if (typeof module !== "undefined") module.exports = Implantation;

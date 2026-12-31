@@ -70,7 +70,7 @@ def production_annuelle(c: Centrale, kwh_par_kw: float, registre: date) -> tuple
 
 def alertes(c: Centrale, registre: date, cfg: dict) -> list[str]:
     regles, resultat = cfg["regles"], []
-    if c.kw > regles["puissance_max_kw"]:
+    if c.kw >= regles["puissance_max_kw"]:      # il faut strictement moins
         resultat.append(f"dépasse le plafond de {regles['puissance_max_kw'] / 1000:g} MW")
     if c.kwh_injecte and _plus_d_un_an(c, registre) and c.kwh_injecte / c.kw < regles["surplus_kwh_par_kw"]:
         resultat.append(SURPLUS)
