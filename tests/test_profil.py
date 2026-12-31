@@ -78,11 +78,6 @@ def test_mois_par_mois():
     assert h.count("<i style") == 12 and "height:50%" in h and "height:100%" in h and "Décembre" in h
 
 
-def test_mini_courbe_sans_texte():
-    h = js("F.mini([...Array(96)].map((_, i) => i / 95), [...Array(96)].map(() => 1))")
-    assert h.startswith("<svg") and h.count("<path") == 2 and 'aria-hidden="true"' in h
-
-
 @pytest.mark.parametrize("champs, dit", [
     ({"courbe": {}, "source": "mesuré sur sa courbe"}, "Sa vraie courbe"),
     ({"confiance": "A", "source": "mesuré"}, "Total mesuré, forme type"),

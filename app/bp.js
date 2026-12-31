@@ -3,7 +3,7 @@
    Une boucle a en plus producteurs : [{ id, nom, vente, fin, garde }] et fractions(cles) -> { producteur: { voisin: sa part de l'énergie reçue } }.
    Prix en €/MWh hors TVA. garde : le complément de rémunération est gardé, le producteur ne renonce qu'au prix de marché du solaire. */
 const Bp = (() => {
-  const DUREE = 10, hausse = (pct, t) => (1 + pct / 100) ** t, somme = (l, f) => l.reduce((s, x) => s + f(x), 0);
+  const hausse = (pct, t) => (1 + pct / 100) ** t, somme = (l, f) => l.reduce((s, x) => s + f(x), 0);
   /* Chaque année du plan commence au mois du démarrage. m : ce mois, de 0 à 11. */
   const depart = d => typeof d === "number" ? [d, 0] : [+d.slice(0, 4), +d.slice(5, 7) - 1];
   /* La part de cette année du plan qui précède la date. */
@@ -17,24 +17,23 @@ const Bp = (() => {
     const f = d.fractions(cles), total = somme(cles, k => kwh[k]); return Object.fromEntries(d.producteurs.map(p => [p.id, { voisins: f[p.id], part: total ? somme(cles, k => kwh[k] * f[p.id][k]) / total : 1 / d.producteurs.length }]));
   }
 
-  /* h : une valeur par réglage. choix : { part: cle du voisin qui s'en va l'année 2, taxe: false si elle devient due, revoir: baisser le prix d'un voisin plutôt que le perdre, duree: 10 ans sinon, revenir: un voisin parti revient dès que tous deux y regagnent }. */
+  /* Une année de vente, sans et avec l'opération. p : { vente, fin, garde, complement }. Les mêmes règles pour le verdict et pour les deux plans.
+     g : la part de l'année sous contrat. renonce : ce que le producteur touchait sur un MWh, et qu'il ne touche plus s'il le vend à un voisin. */
+  function annee(p, h, t, a, m) {
+    const g = avant(p.fin, a, m), touche = capte(h, a, m), garanti = p.vente * hausse(h.vente_pct, t), reseau = hausse(h.turpe_pct, t) * (a >= 2029 ? 1 + h.turpe_marche / 100 : 1);
+    const tarif = g * garanti + (1 - g) * touche, garde = p.garde ? g * (garanti - touche) : 0, vente_marche = (p.complement ? 1 : 1 - g) * h.agregateur * hausse(h.inflation, t);
+    return { annee: a, g, garanti, capte: touche, reseau, tarif, garde, vente_marche, renonce: tarif - garde - vente_marche, usure: hausse(-h.degradation, t), indice_acc: hausse(h.acc_pct, t), indice_frais: hausse(h.frais_pct, t) };
+  }
+
+  /* h : une valeur par réglage. choix : { taxe: false si elle devient due, duree: la durée du contrat sinon }. Chaque voisin reste jusqu'au bout du contrat ; après, plus rien n'est partagé. */
   function simuler(d, h, choix = {}) {
-    const annees = [], partis = [], [an0, m] = depart(d.debut); let la = d.voisins, cumul = -h.montage, ferme = cumul, dix = cumul, retour_ans = cumul >= 0 ? 0 : null;
-    for (let t = 0; t < (choix.duree || DUREE); t++) {
-      const a = an0 + t; if (choix.revenir) la = d.voisins; if (t === 1 && choix.part) la = la.filter(v => v.cle !== choix.part);
-      const reseau = hausse(h.turpe_pct, t) * (a >= 2029 ? 1 + h.turpe_marche / 100 : 1), du = v => v.gestion * reseau + (v.cotisation || 0) * hausse(h.frais_pct, t), usure = hausse(-h.departs, t) * hausse(-h.degradation, t), base = marche(h, a, m), renoncer = p => { const garanti = p.garde ? 0 : avant(p.fin, a, m); return garanti * p.vente * hausse(h.vente_pct, t) + (1 - garanti) * capte(h, a, m); };
-      let par, renonce, parts;
-      /* Un voisin que l'opération ferait perdre s'en va, et l'énergie est partagée à nouveau entre ceux qui restent. Prudent : son prix pourrait être revu. */
-      for (;;) {
-        const cles = la.map(v => v.cle), kwh = d.partage(cles); par = {}; parts = d.producteurs ? partager(d, cles, kwh) : null; renonce = parts ? somme(d.producteurs, p => parts[p.id].part * renoncer(p)) : renoncer(d);
-        for (const v of la) {
-          const k = kwh[v.cle] * usure, reste = avant(v.fin, a, m), paye = reste * v.paye + (1 - reste) * (base * h.soleil / 100 + h.marge) + (choix.taxe === false ? 0 : v.accise * hausse(h.accise_pct, t)) + h.turpe_poste; let prix = v.prix * hausse(h.acc_pct, t);
-          /* Le voisin garde ses 10 %, gestion payée. Le producteur accepte tant qu'il touche plus qu'avec son contrat. */
-          if (choix.revoir && k && k / 1000 * (paye - prix) < du(v)) { const revu = paye * .9 - du(v) / (k / 1000); if (revu > renonce) prix = revu; }
-          par[v.cle] = { kwh: k, prix, paye, verse: k / 1000 * prix, economie: k / 1000 * (paye - prix) - du(v) };
-        }
-        const perdants = la.filter(v => par[v.cle].economie < 0); if (!perdants.length) break;
-        partis.push(...perdants.map(v => ({ cle: v.cle, annee: a }))); la = la.filter(v => !perdants.includes(v));
+    const annees = [], [an0, m] = depart(d.debut); let cumul = 0, valeur = 0;
+    for (let t = 0; t < (choix.duree || h.duree_ferme); t++) {
+      const a = an0 + t, la = t < h.duree_ferme ? d.voisins : [], eux = d.producteurs?.map(p => annee(p, h, t, a, m)), y = eux ? eux[0] : annee(d, h, t, a, m), { reseau } = y, base = marche(h, a, m), renoncer = p => eux[d.producteurs.indexOf(p)].renonce + h.commission;
+      const cles = la.map(v => v.cle), kwh = d.partage(cles), par = {}, parts = eux ? partager(d, cles, kwh) : null, renonce = parts ? somme(d.producteurs, p => parts[p.id].part * renoncer(p)) : y.renonce + h.commission;
+      for (const v of la) {
+        const k = kwh[v.cle] * y.usure, reste = avant(v.fin, a, m), paye = reste * v.paye + (1 - reste) * (base * h.soleil / 100 + h.marge) + (choix.taxe === false ? 0 : v.accise * hausse(h.accise_pct, t)) + h.turpe_poste, prix = v.prix * y.indice_acc;
+        par[v.cle] = { kwh: k, prix, paye, verse: k / 1000 * prix, economie: k / 1000 * (paye - prix) - v.gestion * reseau };
       }
       const l = Object.values(par), partage_kwh = somme(l, x => x.kwh), ventes = somme(l, x => x.verse);
       const perdu = partage_kwh / 1000 * renonce, impayes = ventes * h.impayes / 100, frais = l.length ? d.frais_an * hausse(h.frais_pct, t) + h.gestion_centrale * reseau * (d.producteurs?.length || 1) : 0, net = brut => brut > 0 ? brut * (1 - h.impot / 100) : brut;
@@ -43,16 +42,14 @@ const Bp = (() => {
       /* L'impôt porte sur le gain du propriétaire : la perte d'une de ses centrales compense l'autre. */
       const sien = p => p.proprietaire || p.id, taxable = p => somme(d.producteurs.filter(q => sien(q) === sien(p)), q => bruts[q.id]) > 0, producteurs = parts && Object.fromEntries(d.producteurs.map(p => [p.id, taxable(p) ? bruts[p.id] * (1 - h.impot / 100) : bruts[p.id]]));
       const gain = producteurs ? somme(Object.values(producteurs), x => x) : net(ventes - perdu - impayes - frais);
-      if (retour_ans === null && cumul + gain >= 0) retour_ans = t - cumul / gain;
-      cumul += gain; const valeur = gain / hausse(h.actualisation, t + 1); dix += valeur; if (t < h.duree_ferme) ferme += valeur;
+      cumul += gain; valeur += gain / hausse(h.actualisation, t + 1);
       annees.push({ annee: a, partage_kwh, ventes, perdu, impayes, frais, gain, cumul, voisins: par, ...(producteurs ? { producteurs } : {}) });
     }
-    if (cumul < 0) retour_ans = null;
-    return { annees, cumul, van: { ferme, dix }, retour_ans, partis };
+    return { annees, cumul, van: valeur };
   }
 
   /* Les trois valeurs d'un réglage. Celle de Florent les remplace toutes : pour cette centrale d'abord, sinon pour toutes. */
-  const valable = (v, r) => typeof v === "number" && Number.isFinite(v) && v >= (r.min ?? 0) && (!r.entier || Number.isInteger(v)) && v <= (r.max ?? (r.unite.startsWith("%") ? 100 : 1e6));
+  const valable = (v, r) => typeof v === "number" && Number.isFinite(v) && v >= (r.min ?? 0) && (!r.entier || Number.isInteger(v)) && (!r.choix || r.choix.includes(v)) && v <= (r.max ?? (r.unite.startsWith("%") ? 100 : 1e6));
   const lire = (liste, corrections, id) => Object.fromEntries(liste.map(r => { const v = [corrections[id]?.[r.cle], corrections.tous?.[r.cle]].find(x => valable(x, r)); return [r.cle, v === undefined ? [r.bas, r.central, r.haut] : [v, v, v]]; }));
 
   /* Une valeur par réglage : q = 0 le mauvais côté de chacun, 1 le milieu, 2 le bon côté. */
@@ -64,26 +61,25 @@ const Bp = (() => {
     /* Quand chaque kWh partagé fait perdre, en perdre moins devient le bon côté : les bornes se rangent d'elles-mêmes. */
     const trois = f => { const l = [f(pire), f(c), f(mieux)]; return [Math.min(...l), l[1], Math.max(...l)]; }, essai = (h, choix) => simuler(d, { ...centre, ...h }, choix).cumul, u = c.annees[0], l = Object.entries(u.voisins), mwh = u.partage_kwh / 1000, moyen = f => mwh ? somme(l, ([k, x]) => x.kwh / 1000 * f(x, d.voisins.find(v => v.cle === k))) / mwh : null;
     const bascules = liste.filter(r => r.mauvais && r.cle !== "actualisation" && hyp[r.cle][0] !== hyp[r.cle][2]).map(r => { const [b, , f] = hyp[r.cle], x = essai({ [r.cle]: b }) - c.cumul, y = essai({ [r.cle]: f }) - c.cumul; return { cle: r.cle, nom: r.nom, bas: Math.min(x, y), haut: Math.max(x, y) }; })
-      .filter(b => Math.max(-b.bas, b.haut) >= 50)      // moins de 50 € en dix ans s'afficherait 0 €
+      .filter(b => Math.max(-b.bas, b.haut) >= 50)      // moins de 50 € en tout s'afficherait 0 €
      .sort((a, b) => (b.haut - b.bas) - (a.haut - a.bas));
     /* La taxe ne change rien pour la centrale, sauf si un voisin s'en va : on dit aussi ce que perd un voisin. */
     const sansAvantage = () => { const s = simuler(d, centre, { taxe: false }), v = s.annees[0].voisins, touches = l.filter(([k]) => d.voisins.find(x => x.cle === k).accise > 0); return { cumul: s.cumul, voisin: touches.length ? somme(touches, ([k, x]) => (v[k]?.economie ?? 0) - x.economie) / l.length : 0 }; };
-    const poids = ([k]) => u.voisins[k].kwh, gros = [...l].sort((a, b) => poids(b) - poids(a))[0]?.[0], bas = Object.fromEntries(liste.filter(r => r.cle.startsWith("marche_")).map(r => [r.cle, hyp[r.cle][0]]));
-    const scenarios = [l.length > 1 && { cle: "plus_gros", nom: `${d.voisins.find(v => v.cle === gros).nom} part l'année 2`, cumul: essai({}, { part: gros }) }, c.partis.length && { cle: "revoir", nom: "Prix revu à la baisse au lieu de perdre un voisin", cumul: essai({}, { revoir: true }) }, { cle: "marche_bas", nom: "Le marché reste bas", cumul: essai(bas) }, d.voisins.some(v => v.accise > 0) && { cle: "taxe", nom: "La taxe devient due", ...sansAvantage() }].filter(Boolean).map(s => ({ ...s, base: c.cumul }));
-    /* Le montage se partage comme l'énergie de la première année. */
-    const montant = (s, p) => { const x = partager(d, d.voisins.map(v => v.cle), d.partage(d.voisins.map(v => v.cle)))[p.id].part; return somme(s.annees, a => a.producteurs[p.id]) + (s.annees[0].cumul - s.annees[0].gain) * x; };
+    const bas = Object.fromEntries(liste.filter(r => r.cle.startsWith("marche_")).map(r => [r.cle, hyp[r.cle][0]]));
+    const scenarios = [{ cle: "marche_bas", nom: "Le marché reste bas", cumul: essai(bas) }, d.voisins.some(v => v.accise > 0) && { cle: "taxe", nom: "La taxe devient due", ...sansAvantage() }].filter(Boolean).map(s => ({ ...s, base: c.cumul }));
+    const montant = (s, p) => somme(s.annees, a => a.producteurs[p.id]), n = centre.duree_ferme;
     return {
       ...(d.producteurs ? { producteurs: d.producteurs.map(p => ({ id: p.id, nom: p.nom, cumul: trois(s => montant(s, p)) })) } : {}),
-      annees: c.annees.map((a, i) => ({ ...a, cumul: trois(x => x.annees[i].cumul) })), montage: trois(x => x.annees[0].cumul - x.annees[0].gain), gain_an: trois(x => x.cumul / DUREE), cumul: trois(x => x.cumul), van: { ferme: trois(x => x.van.ferme), dix: trois(x => x.van.dix) }, retour_ans: c.retour_ans, partis: c.partis, duree_ferme: centre.duree_ferme,
-      economie_an: l.length ? somme(l, ([, x]) => x.economie) / l.length : null, voisins: d.voisins.map(v => ({ cle: v.cle, nom: v.nom, recu_kwh: u.voisins[v.cle]?.kwh ?? 0, prix: v.prix, paye: v.paye + v.accise, gestion: v.gestion, fin: v.fin, economie: u.voisins[v.cle]?.economie ?? null, dix: somme(c.annees, a => a.voisins[v.cle]?.economie || 0), part: c.partis.find(p => p.cle === v.cle)?.annee ?? null })),
-      plancher: mwh && centre.impayes < 100 ? (u.perdu + u.frais + centre.montage / Math.max(1, centre.duree_ferme)) / mwh / (1 - centre.impayes / 100) : null, prix: moyen(x => x.prix), plafond: moyen((x, v) => x.paye - (x.kwh ? v.gestion / (x.kwh / 1000) : 0)), minimum: minimum(d, centre), bascules, scenarios,
+      annees: c.annees.map((a, i) => ({ ...a, cumul: trois(x => x.annees[i].cumul) })), duree: n, gain_an: trois(x => x.cumul / n), cumul: trois(x => x.cumul), van: trois(x => x.van),
+      economie_an: l.length ? somme(l, ([, x]) => x.economie) / l.length : null, voisins: d.voisins.map(v => ({ cle: v.cle, nom: v.nom, recu_kwh: u.voisins[v.cle]?.kwh ?? 0, prix: v.prix, paye: v.paye + v.accise, gestion: v.gestion, fin: v.fin, economie: u.voisins[v.cle]?.economie ?? null, total: somme(c.annees, a => a.voisins[v.cle]?.economie || 0) })),
+      plancher: mwh && centre.impayes < 100 ? (u.perdu + u.frais) / mwh / (1 - centre.impayes / 100) : null, prix: moyen(x => x.prix), plafond: moyen((x, v) => x.paye - (x.kwh ? v.gestion / (x.kwh / 1000) : 0)), minimum: minimum(d, centre), bascules, scenarios,
     };
   }
 
   /* « Et si » : le même calcul, avec les valeurs du milieu, un prix vendu décalé de `prix` €/MWh et un marché décalé de `marche` %. Rien n'est gardé, le dossier n'est pas touché. */
   function essayer(d, hyp, { prix = 0, marche = 0 }) {
     const h = Object.fromEntries(Object.entries(hyp).map(([k, v]) => [k, k.startsWith("marche_") ? v[1] * (1 + marche / 100) : v[1]])), r = simuler({ ...d, voisins: d.voisins.map(v => ({ ...v, prix: Math.max(0, v.prix + prix) })) }, h), l = Object.values(r.annees[0].voisins);
-    return { ...r, gain_an: r.cumul / DUREE, economie_an: l.length ? somme(l, x => x.economie) / l.length : null, restent: d.voisins.length - r.partis.length };
+    return { ...r, gain_an: r.cumul / h.duree_ferme, economie_an: l.length ? somme(l, x => x.economie) / l.length : null };
   }
 
   /* Démarrage supposé : dans six mois, le temps des accords écrits et de la convention avec Enedis. */
@@ -111,7 +107,7 @@ const Bp = (() => {
     return l;
   }
 
-  /* Combien de voisins il faut pour gagner sur dix ans, montage compris : ceux qui rapportent le plus d'abord. */
+  /* Combien de voisins il faut pour gagner sur la durée du contrat : ceux qui rapportent le plus d'abord. */
   function minimum(d, h) {
     const kwh = d.partage(d.voisins.map(v => v.cle)), l = [...d.voisins].sort((a, b) => kwh[b.cle] * (b.prix - d.vente) - kwh[a.cle] * (a.prix - d.vente));
     for (let n = 1; n <= l.length; n++) if (simuler({ ...d, voisins: l.slice(0, n) }, h).cumul > 0) return n;
@@ -137,17 +133,17 @@ const Bp = (() => {
   function dossier(M, c, e, su, debut, repartage, repartir) {
     const ps = e.centrale?.producteurs, x = e.centrale || c, oui = e.rangs.filter(v => v.etat === "accord"), { frais_an } = e.prix_donnes;
     const lire = (c, { vente, complement }) => { const fin = jour(su[c.id]?.fin), libre = /^vente libre/i.test(c.contrat || ""); return { courbe: c.courbe, vente, fin, ecrit: jour(su[c.id]?.ecrit), libre, complement: !!c.plancher.complement, dit: complement, frais_an, garde: !!c.plancher.complement && complement === 1 }; };
-    const sait = ps ? ps.map((p, i) => ({ ...lire(p, p.reglages), qui: p.titre, ...(i ? { id: p.id } : {}) })) : lire(c, e.prix_donnes), un = ps ? sait[0] : sait, producteurs = ps?.map((p, i) => ({ id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, kwh_an: p.kwh_an, vente: sait[i].vente ?? 0, fin: sait[i].libre ? null : sait[i].fin, garde: sait[i].garde })), nom = v => v.mention_nom === "inconnue" ? v.adresse || "Voisin sans nom" : v.nom;
+    const sait = ps ? ps.map((p, i) => ({ ...lire(p, p.reglages), qui: p.titre, ...(i ? { id: p.id } : {}) })) : lire(c, e.prix_donnes), un = ps ? sait[0] : sait, producteurs = ps?.map((p, i) => ({ id: p.id, nom: p.titre, proprietaire: p.proprietaire_id, kwh_an: p.kwh_an, vente: sait[i].vente ?? 0, fin: sait[i].libre ? null : sait[i].fin, garde: sait[i].garde, complement: sait[i].complement })), nom = v => v.mention_nom === "inconnue" ? v.adresse || "Voisin sans nom" : v.nom;
     const trous = manque(sait, oui.map(v => ({ cle: v.cle, nom: nom(v), facture: v.facture, courbe: v.courbe, fin: v.signe?.fin, minimum: v.signe?.minimum }))); if (trous.length) return { manque: trous, dossier: null };
     const memoire = new Map(), voulu = jour(su[c.id]?.debut);
     return { manque: [], dossier: {
-      debut: voulu ? voulu.slice(0, 7) : debut, vente: ps ? somme(ps, (p, i) => producteurs[ps.indexOf(p)].vente * p.poids) / somme(ps, p => p.poids) : un.vente ?? 0, fin: un.libre ? null : un.fin, garde: un.garde, frais_an, ...(ps ? { producteurs, fractions: fractionner(oui, l => repartir(M, x, l)) } : {}), voisins: oui.map(v => ({ cle: v.cle, nom: nom(v), prix: v.prix, paye: v.haut[1] - (v.accise || 0), accise: v.accise || 0, gestion: v.gestion || 0, fin: v.signe.fin, minimum: v.signe.minimum, raccord: v.signe.raccord || null, facture_le: v.facture.date || null, courbe_fin: v.courbe.fin || null })),
+      debut: voulu ? voulu.slice(0, 7) : debut, vente: ps ? somme(ps, (p, i) => producteurs[ps.indexOf(p)].vente * p.poids) / somme(ps, p => p.poids) : un.vente ?? 0, fin: un.libre ? null : un.fin, garde: un.garde, complement: un.complement, frais_an, ...(ps ? { producteurs, fractions: fractionner(oui, l => repartir(M, x, l)) } : {}), voisins: oui.map(v => ({ cle: v.cle, nom: nom(v), prix: v.prix, paye: v.haut[1] - (v.accise || 0), accise: v.accise || 0, gestion: v.gestion || 0, fin: v.signe.fin, minimum: v.signe.minimum, raccord: v.signe.raccord || null, facture_le: v.facture.date || null, courbe_fin: v.courbe.fin || null })),
       partage(cles) { const k = cles.join(); if (!memoire.has(k)) memoire.set(k, cles.length ? repartage(M, x, oui.filter(v => cles.includes(v.cle))).par : {}); return memoire.get(k); },
     } };
   }
 
   /* Des chiffres inventés, pour montrer l'écran avant d'avoir un vrai dossier. */
-  const exemple = () => { const voisins = Array.from({ length: 12 }, (_, i) => ({ cle: "e" + i, nom: "Voisin " + (i + 1), prix: 85, paye: 118 + i * 2, accise: 0, gestion: 66, fin: `${2028 + i % 4}-12-31` })); return { debut: 2027, vente: 55, fin: "2034-06-30", garde: false, frais_an: 2220, voisins, partage: cles => Object.fromEntries(cles.map(k => [k, 50000])) }; };
-  return { depart, avant, marche, capte, hausse, cote, simuler, essayer, lire, valable, etudier, verifier, demarrage, manque, dossier, fractionner, partager, jour, exemple, DUREE };
+  const exemple = () => { const voisins = Array.from({ length: 12 }, (_, i) => ({ cle: "e" + i, nom: "Voisin " + (i + 1), prix: 85, paye: 118 + i * 2, accise: 0, gestion: 66, fin: `${2028 + i % 4}-12-31` })); return { debut: 2027, vente: 55, fin: "2034-06-30", garde: false, complement: false, frais_an: 3000, voisins, partage: cles => Object.fromEntries(cles.map(k => [k, 50000])) }; };
+  return { depart, avant, marche, capte, hausse, cote, annee, simuler, essayer, lire, valable, etudier, verifier, demarrage, manque, dossier, fractionner, partager, jour, exemple };
 })();
 if (typeof module !== "undefined") module.exports = Bp;

@@ -15,7 +15,7 @@ CENTRALE = {"id": "c1", "nom": "Toit d'Été / Nord", "commune": "Blyes", "kw": 
 def rang(cle="a", **champs):
     return {"cle": cle, "nom": "Martin SA", "mention_nom": "identifiée", "adresse": "12 RUE DU PORT", "commune": "Blyes", "naf2": "10",
             "distance_m": 412, "precision": "numéro", "kwh_an": 123_456, "source": "mesurée par Enedis à l'adresse, 2025", "recu_kwh": 40_000,
-            "ajout_kwh": 35_000, "prix": 96.54, "economie": [-120.4, 800, 1650.6], "etat": "recruter", "part": .5} | champs
+            "ajout_kwh": 35_000, "prix": 96.54, "saisons": [121.2, 66.8], "economie": [-120.4, 800, 1650.6], "etat": "recruter", "part": .5} | champs
 
 
 def js(expression, **valeurs):
@@ -34,7 +34,7 @@ def lire(*rangs, centrale=CENTRALE):
 def test_excel_francais_ouvre_le_fichier():
     texte, lignes = lire(rang())
     assert texte.startswith("\ufeff") and texte.endswith("\r\n") and texte.count("\r\n") == 2
-    assert lignes[0]["Consommation (MWh/an)"] == "123,5" and lignes[0]["Prix proposé (€/MWh)"] == "97"
+    assert lignes[0]["Consommation (MWh/an)"] == "123,5" and (lignes[0]["Prix proposé, hiver (€/MWh)"], lignes[0]["Prix proposé, été (€/MWh)"]) == ("121", "67")
 
 
 def test_ordre_de_recrutement_garde():
@@ -75,8 +75,8 @@ def test_noms_possibles_a_verifier():
 
 
 def test_gain_inconnu_reste_vide():
-    _, [x] = lire(rang(prix=None, economie=None))
-    assert x["Gain estimé, milieu (€/an)"] == "" and x["Prix proposé (€/MWh)"] == ""
+    _, [x] = lire(rang(prix=None, saisons=None, economie=None))
+    assert x["Gain estimé, milieu (€/an)"] == "" and x["Prix proposé, hiver (€/MWh)"] == ""
 
 
 @pytest.mark.parametrize("nom", ["=1+1", "+33", "-2x", "@a", "\t=1", "\r=1"])

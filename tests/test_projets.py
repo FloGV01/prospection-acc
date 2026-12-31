@@ -63,7 +63,7 @@ def test_un_voisin_ajoute_peut_etre_ecarte_d_un_seul_projet():
 
 def test_un_projet_sur_une_centrale_jamais_touchee():
     r = js(f"const l = poser({{}}, J.creer('{P}', {{ nom: 'Neuf', centrale: 'c9' }}, undefined, undefined, null)), d = A.depuisLignes(l); return [d.affinages, J.vue(d.affinages.c9, d.projets['{P}'])];")
-    assert r == [{}, {"choix": {}, "ajoutes": {}, "prix": {}}]
+    assert r == [{}, {"choix": {}, "ajoutes": {}, "prix": {}, "convenus": {}}]
 
 
 def test_un_projet_n_engage_personne():

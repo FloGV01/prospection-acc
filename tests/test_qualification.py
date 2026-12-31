@@ -89,7 +89,7 @@ def test_ecart_du_resume(brut):
 
 def test_signature_de_2025_prix_bas(brut):
     libre, signe = (de(etat(brut, f), "b") for f in ({}, {"b": {"contrat": {"signature": "2025-06-01"}}}))
-    assert signe["contrat"]["paye"][:2] == [libre["contrat"]["paye"][0]] * 2 and signe["contrat"]["paye"][2] == libre["contrat"]["paye"][1]
+    assert signe["contrat"]["paye"] == pytest.approx([libre["contrat"]["paye"][0]] * 2 + [libre["contrat"]["paye"][1]])
     assert signe["contrat"]["signe"] == "bas" and libre["contrat"]["signe"] is None
 
 

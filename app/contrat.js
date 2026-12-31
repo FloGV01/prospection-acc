@@ -20,10 +20,11 @@ const Contrat = (F => {
 
   /* Les heures où ce soleil sert ce voisin : le calcul long, gardé d'une fois sur l'autre. */
   const memoires = new WeakMap();
-  function heures(M, centrale, v, t, p) {
+  function heures(M, centrale, v, t, p, recu) {
+    if (recu) return F.auSoleil(M, centrale, v, { prix: t.central, creuses: F.NUIT }, p, recu);
     let m = memoires.get(M); if (!m) memoires.set(M, m = new Map());
     const k = [centrale.production, centrale.kwh_an, v.forme, v.kwh_an, Object.keys(t.central).length].join("|");
-    if (!m.has(k)) { if (m.size > 100000) m.clear(); m.set(k, F.auSoleil(M, centrale, v, { prix: t.central, creuses: F.NUIT }, p)?.parts ?? null); }
+    if (!m.has(k)) { if (m.size > 100000) m.clear(); m.set(k, F.auSoleil(M, centrale, v, { prix: t.central, creuses: F.NUIT }, p)); }
     return m.get(k);
   }
 
@@ -42,12 +43,13 @@ const Contrat = (F => {
   const fini = (s, jour = new Date().toLocaleDateString("sv-SE")) => !!s?.fin && s.fin < jour;
   const epoque = (s, p) => !s?.signature || s.sorte === "indexe" || fini(s) ? null : s.signature >= p.signe_haut ? "haut" : s.signature >= p.signe_bas[0] && s.signature <= p.signe_bas[1] ? "bas" : null;
 
-  /* paye et taxe : [bas, central, haut], en €/MWh. Bas : signé en 2025. Haut : signé aujourd'hui. v.signe : son vrai contrat, s'il est connu. */
-  function probable(M, centrale, v, p) {
-    const t = type(taille(v, p), p), parts = heures(M, centrale, v, t, p), cles = Object.keys(t.central), a = t.accise, taxes = taxe(t, v.naf2, p);
+  /* recu : les heures où il reçoit, quand tous partagent (moteur.js) ; sinon, comme s'il était seul.
+     paye et taxe : [bas, central, haut], en €/MWh. Bas : signé en 2025. Haut : signé aujourd'hui. v.signe : son vrai contrat, s'il est connu. */
+  function probable(M, centrale, v, p, recu = null) {
+    const t = type(taille(v, p), p), soleil = heures(M, centrale, v, t, p, recu), parts = soleil?.parts ?? null, cles = Object.keys(t.central), a = t.accise, taxes = taxe(t, v.naf2, p);
     const moyen = prix => cles.reduce((s, k) => s + prix[k] * (parts ? parts[k] : 1 / cles.length), 0) * p.ajustement, central = moyen(t.central);
-    const quand = epoque(v.signe, p), l = [Math.min(moyen(t.bas), central), central, central * p.contrat_neuf], base = quand === "bas" ? t.bas : t.central, fois = quand === "haut" ? p.contrat_neuf : 1;
-    return { cle: t.cle, nom: t.nom, prix: Object.fromEntries(cles.map(k => [k, base[k] * fois * p.ajustement])), parts, signe: quand, paye: quand === "bas" ? [l[0], l[0], l[1]] : quand === "haut" ? [l[1], l[2], l[2]] : l,
+    const quand = epoque(v.signe, p), l = [Math.min(moyen(t.bas), central), central, central * p.contrat_neuf], base = quand === "bas" ? t.bas : t.central, fois = quand === "haut" ? p.contrat_neuf : 1, saisons = soleil && [0, 1].map(s => { const l = cles.filter(k => !/[he]$/.test(k) || k === "unique" || k.endsWith(s ? "e" : "h")), poids = l.reduce((x, k) => x + parts[k], 0); return poids ? l.reduce((x, k) => x + base[k] * parts[k], 0) / poids * fois * p.ajustement : null; });
+    return { cle: t.cle, nom: t.nom, prix: Object.fromEntries(cles.map(k => [k, base[k] * fois * p.ajustement])), parts, hiver: soleil?.hiver ?? null, saisons, signe: quand, paye: quand === "bas" ? [l[0], l[0], l[1]] : quand === "haut" ? [l[1], l[2], l[2]] : l,
       taxe: taxes, reduite: taxes[1] < a, reglemente: ["petit", "moyen"].includes(t.cle), public: ["84", "85"].includes(v.naf2), foyers: v.naf2 === "98" };
   }
   return { probable, type, taille, lire, fini, SORTES, RACCORDS };

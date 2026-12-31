@@ -24,7 +24,7 @@ def centrale(**champs):
 
 def resultat(**champs):
     return {"rangs": [rang("a"), rang("b", naf2="47", recu_kwh=30_000, confiance="D", source="estimé"), rang("c", recu_kwh=10_000)], "nombre": 3, "total_kwh": 100_000,
-            "autoconsommation": 1 / 3, "euros": {"prod": [-500, 1234, 3000], "conso": [0, 800, 1600]}, "cas": [{"quoi": "seul"}], "plancher": [88, 95, 105],
+            "autoconsommation": 1 / 3, "euros": {"prod": [1234, 1234, 3000], "conso": [0, 800, 1600]}, "scenarios": [{"prix": [108, 62]}, {"prix": [115, 66]}], "cas": [{"quoi": "seul", "ecos": [{"commission": 15}]}], "plancher": [88, 95, 105],
             "prix_donnes": {}, "frais": [250, 750, 1500]} | champs
 
 
@@ -114,9 +114,9 @@ def test_estimations_dites():
 
 
 def test_complement_deux_cas():
-    e = resultat(cas=[{"quoi": "perdu", "euros": {"prod": [-9000, -5000, -100]}}, {"quoi": "garde", "euros": {"prod": [10, 2000, 4000]}}], euros={"prod": [-9000, -5000, -100], "conso": None})
+    e = resultat(cas=[{"quoi": "perdu", "ecos": [{"commission": 15}], "euros": {"prod": [-9000, -5000, -100]}}, {"quoi": "garde", "ecos": [{"commission": 15}], "euros": {"prod": [10, 2000, 4000]}}], euros={"prod": [-9000, -5000, -100], "conso": None})
     _, t = pdf(e=e)
-    assert "Complément perdu" in t and "-5 000 €" in t and "Complément gardé" in t and "+2 000 €" in t
+    assert "Sans complément" in t and "-5 000 €" in t and "S'il est gardé" in t and "+2 000 €" in t
 
 
 def test_prix_de_vente_inconnu():
@@ -133,7 +133,7 @@ def test_beaucoup_d_activites_se_regroupent():
 def test_tout_tient_dans_la_page():
     long = centrale(nom="Centrale photovoltaïque du parc industriel de la plaine de l'Ain, bâtiment logistique numéro 12 nord et extension", contrat="Date de mise en service inconnue", acc="à vérifier", plancher={"prix": [88, 95, 105], "complement": True})
     noms = ["10", "11", "13", "14", "15", "16", "17", "18", "20"]
-    e = resultat(rangs=[rang(k, naf2=k, recu_kwh=10_000) for k in noms], cas=[{"quoi": q, "euros": {"prod": [-90_000, -50_000, 1000]}} for q in ("perdu", "garde")])
+    e = resultat(rangs=[rang(k, naf2=k, recu_kwh=10_000) for k in noms], cas=[{"quoi": q, "ecos": [{"commission": 15}], "euros": {"prod": [-90_000, -50_000, 1000]}} for q in ("perdu", "garde")])
     for t, x, y in js("""const vus = [], page = P.page; const d = D.pdf(v.c, v.e, v.jour, '2026-12-26', null, (t, x, y, l) => vus.push([t, x + l, y])); return vus;""", c=long, e=e, jour=JOUR):
         assert x <= 595.3 - 30 and 20 <= y <= 842 - 20 and (y < 790 or y in (810, 821)), (t, y)
 
@@ -191,3 +191,8 @@ def test_quand_proposer_la_fiche_du_voisin():
 
 def test_nom_du_fichier_du_voisin():
     assert js("return [D.fichierVoisin(v.v, '2026-12-26'), D.fichierVoisin({...v.v, mention_nom: 'inconnue'}, '2026-12-26')];", v=voisin()) == ["solaire-martin-sa-2026-12-26.pdf", "solaire-12-rue-du-port-2026-12-26.pdf"]
+
+
+def test_aucun_prix_quand_personne_n_est_compte():
+    _, t = pdf(e=resultat(scenarios=[{"nom": "normal", "kwh": 0, "gain": 0, "prix": [None, None]}, {"nom": "optimiste", "kwh": 1, "gain": 0, "prix": [90, 50]}]))
+    assert "Prix aux voisins" not in t and "null" not in t

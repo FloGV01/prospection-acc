@@ -52,8 +52,8 @@ const Assistant = ((K, A, An, P, O) => {
     /* Le prix d'un voisin dépend de la centrale : on reprend celui du calcul de la centrale où il est compté. */
     const voisins = new Map(); for (const e of seules.values()) for (const v of e.gardes) voisins.set(v.cle, v);
     const lignes = placees.map(c => {
-      const e = seules.get(c.id), { total_kwh, voisins: cles } = r.par[c.id], ici = new Map(e.gardes.map(v => [v.cle, v])), siens = cles.map(k => ici.get(k)), euros = P.euros(siens, A.partager(etat.moteur, c, siens).par, e.plancher, e.frais);
-      return { id: c.id, total_kwh, si_garde: e.si_garde, euros: euros.prod, verdict: P.juger([{ euros }, ...e.cas.slice(1)]), voisins: cles.length, sans_nom: siens.filter(v => v.mention_nom === "inconnue").length,
+      const e = seules.get(c.id), { total_kwh, voisins: cles } = r.par[c.id], ici = new Map(e.gardes.map(v => [v.cle, v])), siens = cles.map(k => ici.get(k)), { euros } = A.compter(etat.moteur, c, siens, A.partager(etat.moteur, c, siens).par, e.plancher, e.cas[0].ecos);
+      return { id: c.id, total_kwh, si_garde: e.si_garde, euros: euros.prod, verdict: P.juger([{ euros }, ...e.cas.slice(1)], e.minimums.prod), voisins: cles.length, sans_nom: siens.filter(v => v.mention_nom === "inconnue").length,
                estimes: estimes(siens), origine: origine(c, siens.length, estimes(siens)), cas: e.cas.map(({ quoi, total_kwh, euros }) => ({ quoi, total_kwh, euros })), seule: { total_kwh: e.total_kwh, euros: e.euros.prod, verdict: e.verdict } };
     });
     /* À creuser : ce que la centrale gagnerait si son producteur garde son complément, sinon les plus grosses passeraient pour vides. */
@@ -69,8 +69,8 @@ const Assistant = ((K, A, An, P, O) => {
              libres: { nombre: libres.length, kwh: libres.reduce((s, v) => s + v.kwh_an, 0) }, disputes: gros(r.disputes), doubles: gros(doubles), localiser: { nombre: perdues.length, kw: perdues.reduce((s, c) => s + c.kw, 0) } };
   }
 
-  const gain = l => l ? `${montant(l[1])} par an au prix central, de ${montant(l[0])} à ${montant(l[2])} selon les prix` : "gain inconnu, prix de vente actuel à demander";
-  const garde = e => e.cas[1]?.euros.prod ? `. S'il garde son complément de rémunération, à demander : ${mwh(e.cas[1].total_kwh)} par an et ${montant(e.cas[1].euros.prod[1])} par an` : "";
+  const gain = l => l ? An.scenarios(l) : "gain inconnu, prix de vente actuel à demander";
+  const garde = e => e.cas[1]?.euros.prod ? `. S'il garde son complément de rémunération, à demander : ${mwh(e.cas[1].total_kwh)} par an et ${An.scenarios(e.cas[1].euros.prod)}` : "";
   function faitsZone(z, etat, refs) {
     const C = new Map(etat.centrales.map(c => [c.id, c])), ref = id => refs.centrale(C.get(id)), s = (n, un, des) => `${nb(n)} ${n > 1 ? des : un}`;
     const n = v => z.lignes.filter(l => l.verdict === v).length, sans = z.lignes.filter(l => l.verdict !== "non" && K.titre(C.get(l.id)) === "Sans nom").length;
@@ -140,9 +140,9 @@ const Assistant = ((K, A, An, P, O) => {
       return [`Simulation sur ${refs.centrale(c)}, ${dit.join(", ")}. C'est un essai, rien n'est enregistré.`,
         `- Avant : ${mwh(avant.total_kwh)} par an, ${VERDICT[avant.verdict]}, producteur : ${gain(avant.euros.prod)}${garde(avant)}`,
         `- Après : ${mwh(e.total_kwh)} par an, soit ${nb(e.autoconsommation * 100)} % de la production, ${VERDICT[e.verdict]}, producteur : ${gain(e.euros.prod)}${garde(e)}`,
-        `- Écart : ${mwh(Math.abs(ecart))} par an ${ecart < 0 ? "en moins" : "en plus"}, ${euros === null ? "gain du producteur inconnu" : `${montant(euros)} par an pour le producteur au prix central`}`,
+        `- Écart : ${mwh(Math.abs(ecart))} par an ${ecart < 0 ? "en moins" : "en plus"}, ${euros === null ? "gain du producteur inconnu" : `${montant(euros)} par an pour le producteur en scénario normal`}`,
         ...(e.hors.some(v => v.etat === "prix") ? [`- Voisins écartés, à ces prix ils n'y gagneraient pas assez : ${e.hors.filter(v => v.etat === "prix").length}`] : []),
-        `- Voisins gardés : ${e.nombre}. Économie des voisins, tous ensemble : ${e.euros.conso ? `${montant(e.euros.conso[1])} par an au prix central` : "inconnue"}`,
+        `- Voisins gardés : ${e.nombre}. Économie des voisins, tous ensemble : ${e.euros.conso ? `${montant(e.euros.conso[1])} par an, s'ils disent tous oui` : "inconnue"}`,
         ...e.rangs.slice(0, 5).map(r => `  - ${refs.voisin(r)}, ${lieu(r)} : ajoute ${mwh(r.ajout_kwh)} par an, consomme ${mwh(r.kwh_an)} par an (${r.source})`)].join("\n");
     }
     /* La recherche de l'app, avec d'autres minimums si on les demande. */

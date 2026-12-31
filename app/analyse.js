@@ -5,7 +5,9 @@ const Analyse = ((K, F, T) => {
   const eur = v => `${K.nb(v)} €/MWh`;
   const montant = v => { const t = K.euro(v).replace(/^[+−]/, ""); return t === "0 €" ? t : (v > 0 ? "gain de " : "perte de ") + t; };
   const fourchette = l => { if (!l) return "inconnu, le prix de vente actuel du producteur n'est pas public"; const [bas, central, haut] = l; return `${montant(central)} par an au prix central ; de ${montant(bas)} à ${montant(haut)} selon les prix`; };
-  const prix = ([bas, central, haut], unite) => `${K.nb(central)} ${unite} (de ${K.nb(bas)} ${unite} à ${K.nb(haut)} ${unite})`;
+  /* Le gain du producteur : [normal, normal, optimiste], voir prix.js. */
+  const scenarios = l => !l ? fourchette(null) : l[2] - l[1] < 1 ? `${montant(l[1])} par an` : `${montant(l[1])} par an en scénario normal, ${montant(l[2])} en scénario optimiste`;
+  const prix = ([bas, central, haut], unite) => bas === central && central === haut ? `${K.nb(central)} ${unite}` : `${K.nb(central)} ${unite} (de ${K.nb(bas)} ${unite} à ${K.nb(haut)} ${unite})`;
 
   /* c : la centrale vue par Affinage.vue, donc avec les corrections de Florent. Ses euros viennent de ce même calcul. */
   const paye = m => `${eur(m.haut[1] - (m.accise || 0))} ${m.facture ? "aux heures de soleil, prix lu sur " + F.enMots(m.facture) : m.paye ? "sur sa facture" : m.contrat ? `supposés d'après son contrat probable (${m.contrat.nom}), de ${eur(m.contrat.paye[0])} à ${eur(m.contrat.paye[2])}${{ bas: ", signé quand le marché était bas, en 2025", haut: ", signé depuis octobre 2026" }[m.contrat.signe] || " selon la date de signature"}` : "supposés"}${m.accise ? `, plus ${K.nb(m.accise, m.accise < 10 ? 1 : 0)} €/MWh de taxe évitée${m.contrat?.reduite ? ", supposée réduite pour cette industrie" : ""}` : ""}`;
@@ -24,7 +26,7 @@ const Analyse = ((K, F, T) => {
       `- Autoconsommation collective avec ce contrat : ${c.acc}`,
       `- Production : ${mwh(c.kwh_an)} par an, ${estimee ? "estimée" : toi("courbe") ? "mesurée sur la vraie courbe de la centrale" : toi("kwh_an") ? "confirmée par le prospecteur" : "mesurée au registre"}`,
       ...(c.producteurs ? [`- Boucle à ${c.producteurs.length} producteurs. La production, l'énergie et les gains de cette fiche sont ceux de toute la boucle ; la mise en service et le contrat, ceux de la première centrale`,
-        ...c.producteurs.map(p => `  - ${p.nom}, ${K.nb(p.kw)} kW : partage ${mwh(p.total_kwh)} par an${p.plancher ? `, prix de vente actuel ${prix(p.plancher, "€/MWh")}` : ""} ; ${fourchette(p.euros)}`),
+        ...c.producteurs.map(p => `  - ${p.nom}, ${K.nb(p.kw)} kW : partage ${mwh(p.total_kwh)} par an${p.plancher ? `, prix de vente actuel ${prix(p.plancher, "€/MWh")}` : ""} ; ${scenarios(p.euros)}`),
         ...c.proprietaires.filter(p => p.euros && p.euros[1] <= 0).map(p => `  - Attention : ${p.nom} ne gagne rien ou perd. Sans accord de chaque propriétaire, pas de boucle`)] : []),
       c.perimetre ? `- Périmètre : ${c.perimetre} km, choisi par le prospecteur, possible seulement avec une dérogation du ministère, à demander. Les frais de gestion ne montent pas avec le nombre de voisins : gain sans doute surestimé` : "- Périmètre : 2 km, la règle sans dérogation",
       `- Énergie partageable à ${K.km(c)} km : ${mwh(c.partage_kwh)} par an, soit ${K.nb(c.autoconsommation * 100)} % de la production (calcul sur ${K.courbes(c)}${source})`,
@@ -35,23 +37,23 @@ const Analyse = ((K, F, T) => {
       ...(c.chers ? [`- ${c.chers} voisin${c.chers > 1 ? "s écartés : à ces prix, ils n'y gagneraient" : " écarté : à ces prix, il n'y gagnerait"} pas assez`,
         ...(c.trop || []).map(m => `  - ${m.ref ? m.ref + ", " : ""}${K.lieu(m)}${m.mention_nom === "inconnue" ? ", " + K.minus(m.adresse) : ""} : écarté, consomme ${mwh(m.kwh_an)} par an (${m.source}), paie ${paye(m)}${m.perdant ? ", les frais de gestion mangeraient son gain" : ""}`)] : []),
       `- Confiance de l'estimation de départ : ${c.confiance}, ${K.MOTS[c.confiance]}`,
-      `- ${c.producteurs ? "Producteurs, tous ensemble, par rapport à leurs contrats" : "Producteur, par rapport à son contrat"}${toi("contrat") ? "" : " supposé"} : ${fourchette(e.prod)}${source}`,
-      `- Consommateurs, tous ensemble : ${fourchette(e.conso)}${source}`,
+      `- ${c.producteurs ? "Producteurs, tous ensemble, par rapport à leurs contrats" : "Producteur, par rapport à son contrat"}${toi("contrat") ? "" : " supposé"} : ${scenarios(e.prod)}${source}`,
+      ...(e.prod ? [`- Deux scénarios, en moyenne par an${c.duree ? ` sur un contrat ${c.duree > 1 ? `de ${c.duree} ans` : "d'un an"}` : ""}. Normal : un voisin pas encore d'accord compte à moitié, au prix proposé. Optimiste : ils disent tous oui, au prix le plus haut qui leur laisse un gain`] : []),
+      `- Consommateurs, tous ensemble, s'ils disent tous oui : ${fourchette(e.conso)}${source}`,
       ...(cas.length > 1 ? ["- Complément de rémunération : on ne sait pas si le contrat le garde pour l'énergie vendue aux voisins. À demander au producteur. Les chiffres de cette fiche prennent le cas le plus prudent, celui où il est perdu",
-        ...cas.map(x => `  - ${CAS[x.quoi]} : ${mwh(x.total_kwh)} par an avec ${x.nombre} voisin${x.nombre > 1 ? "s" : ""}, producteur : ${fourchette(x.euros.prod)}`)]
+        ...cas.map(x => `  - ${CAS[x.quoi]} : ${mwh(x.total_kwh)} par an avec ${x.nombre} voisin${x.nombre > 1 ? "s" : ""}, producteur : ${scenarios(x.euros.prod)}`)]
         : cas[0]?.quoi === "garde" ? ["- Complément de rémunération gardé sur l'énergie vendue aux voisins, confirmé pour cette centrale"] : cas[0]?.quoi === "perdu" ? ["- Complément de rémunération perdu sur l'énergie vendue aux voisins, confirmé pour cette centrale"] : []),
-      ...(c.corrige && c.depart?.euros ? [`- Estimation de départ, avant les corrections du prospecteur : ${mwh(c.depart.total_kwh)} partageables par an, ${c.depart.euros.prod ? montant(c.depart.euros.prod[1]) + " par an pour le producteur au prix central" : "gain du producteur inconnu"}`] : []),
+      ...(c.corrige && c.depart?.euros ? [`- Estimation de départ, avant les corrections du prospecteur : ${mwh(c.depart.total_kwh)} partageables par an, ${c.depart.euros.prod ? montant(c.depart.euros.prod[1]) + " par an pour le producteur en scénario normal" : "gain du producteur inconnu"}`] : []),
       `- Prix de vente actuel ${connu("vente") ? "du producteur" : "supposé"} : ${vente ? prix(vente, "€/MWh") : "inconnu, à demander"}${connu("vente")}${donnes.vente === undefined && c.plancher ? `. ${c.plancher.source}` : ""}`,
       ...(garde ? [`- Prix de marché, le seul auquel le producteur renonce en vendant à ses voisins puisqu'il garde son complément : ${prix(c.prix_plancher, "€/MWh")}, hypothèse de l'app`] : []),
       donnes.acc === undefined ? "- Prix proposé aux voisins : un par voisin, entre ce à quoi le producteur renonce et ce que le voisin paie déjà. Au prix central, le voisin y gagne" : `- Prix proposé aux voisins : ${eur(donnes.acc)} pour tous, décidé par le prospecteur`,
-      ...(c.frais ? [`- Frais de gestion : ${prix(c.frais, "€ par an")}${connu("frais_an")}`] : []),
+      ...(c.frais ? [`- Frais de gestion : ${prix(c.frais, "€ par an")}${connu("frais_an")}${c.commission ? `, plus ${K.nb(c.commission)} €/MWh partagé pour l'organisateur` : ""}`] : []),
       ...Object.entries(c.derogations).filter(([, d]) => d).map(([km, d]) => `- Sur dérogation à ${km} km : ${mwh(d.partage_kwh)} partageables, sans tenir compte des prix, contre ${mwh(c.base_kwh ?? c.partage_kwh)} à 2 km sur la même base${source}`),
       ...(c.a_recalculer && !c.perimetre ? ["- Sur dérogation à 10 ou 20 km : à recalculer avec les corrections du prospecteur"] : []),
       ...c.alertes.map(a => `- Alerte : ${a}`),
-      ...(c.bp ? [`- Business plan sur 10 ans, avec les ${c.bp.voisins} voisin${c.bp.voisins > 1 ? "s" : ""} d'accord et leurs vraies valeurs, montage compris : producteur, ${fourchette(c.bp.gain_an)}. Total sur 10 ans : ${montant(c.bp.cumul[1])}, de ${montant(c.bp.cumul[0])} à ${montant(c.bp.cumul[2])}. Les évolutions futures sont des hypothèses`,
-        `  - Montage ${c.bp.retour_ans === null ? "pas remboursé en 10 ans" : `remboursé en ${K.nb(c.bp.retour_ans, 1)} ans`}, ${c.bp.minimum === null ? "aucun nombre de voisins d'accord ne suffit pour gagner" : `il faut ${c.bp.minimum} voisin${c.bp.minimum > 1 ? "s" : ""} pour gagner`}`,
+      ...(c.bp ? [`- Business plan sur ${c.bp.duree} an${c.bp.duree > 1 ? "s" : ""}, avec les ${c.bp.voisins} voisin${c.bp.voisins > 1 ? "s" : ""} d'accord et leurs vraies valeurs : producteur, ${fourchette(c.bp.gain_an)}. En tout : ${montant(c.bp.cumul[1])}, de ${montant(c.bp.cumul[0])} à ${montant(c.bp.cumul[2])}. Les évolutions futures sont des hypothèses`,
+        `  - ${c.bp.minimum === null ? "Aucun nombre de voisins d'accord ne suffit pour gagner" : `Il faut ${c.bp.minimum} voisin${c.bp.minimum > 1 ? "s" : ""} pour gagner`}`,
         ...(c.bp.plancher === null || c.bp.plafond === null ? [] : [`  - Prix moyen ${eur(c.bp.prix)} : le producteur a besoin d'au moins ${eur(c.bp.plancher)}, les voisins y gagnent sous ${eur(c.bp.plafond)}`]),
-        ...(c.bp.partis ? [`  - ${c.bp.partis} voisin${c.bp.partis > 1 ? "s n'y gagneraient" : " n'y gagnerait"} plus avant la fin des 10 ans, à prix inchangé`] : []),
         ...(c.bp.bascules.length ? [`  - Réglages qui pèsent le plus : ${c.bp.bascules.join(", ")}`] : [])] : []),
       c.rangs.length ? "- Voisins dans l'ordre où les recruter, chacun ajoute de l'énergie à ceux d'avant :" : "- Aucun voisin retenu",
       ...c.rangs.map(m => `  - ${m.ref ? m.ref + ", " : ""}${K.lieu(m)}${m.mention_nom === "inconnue" ? ", " + K.minus(m.adresse) : ""} : ajoute ${mwh(m.ajout_kwh)} par an, ${K.nb(m.part * 100)} % du potentiel atteint avec lui${m.distance_m === null ? "" : `, à ${K.nb(m.distance_m / 1000, 1)} km environ`}, consomme ${mwh(m.kwh_an)} par an (${m.source})${m.tendance?.alerte ? `, consommation en baisse de ${K.nb(-m.tendance.ecart * 100)} % par rapport à la moyenne de ${K.periode(m.tendance)}` : ""}, ${K.nb(m.couverture * 100)} % de ses besoins couverts, ${m.prix ? `prix proposé ${eur(m.prix)} au lieu de ${paye(m)}, ${montant(m.economie[1])} par an pour lui${m.gestion ? ", gestion déduite" : ""}, ` : ""}${m.signe ? signe(m.signe) + ", " : ""}${m.etat === "accord" ? "déjà d'accord" : "à recruter"}${m.autres ? `, aussi à portée de ${m.autres} autre${m.autres > 1 ? "s centrales" : " centrale"}` : ""}`),
@@ -112,6 +114,6 @@ ${f}`;
              contre: liste(reponse.contre, 3), questions: liste(reponse.questions, 4), retires: retires() };
   }
 
-  return { faits, consigne, nombres, controle, nettoyer, mwh, montant, eur };
+  return { faits, scenarios, consigne, nombres, controle, nettoyer, mwh, montant, eur };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./facture.js"), require("./contrat.js")] : [Calculs, Facture, Contrat]));
 if (typeof module !== "undefined") module.exports = Analyse;

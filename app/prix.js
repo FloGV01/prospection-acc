@@ -1,7 +1,7 @@
 /* Les prix, d'après les cinq règles de Florent (docs/prix-2026-12.md). Aucun écran ici. Testé par tests/test_prix.py.
    Plancher : ce que le producteur touche déjà. Plafond : ce que le voisin paie déjà. Le prix proposé est entre les deux.
    Fourchettes [bas, central, haut], en €/MWh hors TVA. */
-const Prix = (() => {
+const Prix = (K => {
   const trois = v => [v, v, v];
 
   /* La taxe que le voisin ne paie plus sur l'électricité partagée : seulement si la centrale fait moins de 1 MW. */
@@ -16,31 +16,46 @@ const Prix = (() => {
   /* contrat : le contrat probable du voisin (contrat.js). paye : la fourniture lue sur sa vraie facture, qui l'emporte. */
   const plafond = (c, p, contrat, paye) => accise(c, p, contrat).map((t, i) => t + (paye === undefined ? contrat.paye[i] : paye));
 
-  /* Complément de rémunération gardé : le producteur ne renonce qu'au prix de marché. */
-  const seul = (c, p, vente, garde) => garde && c.plancher.complement ? p.marche : vente !== undefined ? trois(vente) : c.plancher.prix;
+  /* Complément de rémunération gardé : le producteur ne renonce qu'au prix de marché, en moyenne sur la durée du contrat (eco, voir finance.js). */
+  const seul = (c, p, vente, garde, eco) => garde && c.plancher.complement && (!p.eco || eco?.marche != null) ? eco?.marche != null ? trois(eco.marche) : p.marche : vente !== undefined ? trois(vente) : c.plancher.prix;
   /* Dans une boucle, chaque producteur a le sien ; ce qu'il a confirmé l'emporte sur le cas étudié. Celui de la boucle est leur moyenne, au poids de l'énergie partagée. */
-  const planchers = (c, p, garde) => c.producteurs.map(x => seul(x, p, x.reglages.vente, x.reglages.complement === undefined ? garde : x.reglages.complement === 1));
-  function plancher(c, p, vente, garde) {
-    if (!c.producteurs) return seul(c, p, vente, garde); const l = planchers(c, p, garde), total = c.producteurs.reduce((s, x) => s + x.poids, 0);
+  const planchers = (c, p, garde, ecos = []) => c.producteurs.map((x, i) => seul(x, p, x.reglages.vente, x.reglages.complement === undefined ? garde : x.reglages.complement === 1, ecos[i]));
+  function plancher(c, p, vente, garde, ecos = []) {
+    if (!c.producteurs) return seul(c, p, vente, garde, ecos[0]); const l = planchers(c, p, garde, ecos), total = c.producteurs.reduce((s, x) => s + x.poids, 0);
     return l.every(Boolean) ? [0, 1, 2].map(i => l.reduce((s, b, j) => s + b[i] * c.producteurs[j].poids, 0) / total) : null;
   }
 
   /* Le voisin gagne d'abord son minimum, le reste de la marge se partage. null : il n'y gagnerait pas assez.
-     commun : un même prix pour tous, décidé par Florent. */
-  function proposer(haut, bas, p, commun) {
+     commun : un même prix pour tous, décidé par Florent. commission : ce que l'organisateur prend sur chaque MWh, payé avant de partager. */
+  function proposer(haut, bas, p, commun, commission = 0) {
     const max = haut[1] * (1 - p.gain_voisin);
     if (commun !== undefined) return commun <= max + 1e-9 ? commun : null;
-    return bas && bas[1] < max - 1e-9 ? bas[1] + (max - bas[1]) * p.part_producteur : null;
+    const mini = bas && bas[1] + commission; return bas && mini < max - 1e-9 ? mini + (max - mini) * p.part_producteur : null;
   }
 
   /* Ce que participer coûte au voisin chaque année, en gestion : selon sa puissance, estimée par sa consommation. */
   const gestion = (kwh_an, p) => ((p.gestion || []).find(([max]) => kwh_an / 1000 < max) || [0, 0])[1];
 
-  /* voisins : [{ cle, prix, haut, gestion }], kwh : { cle: énergie reçue }. Le prix est décidé ; ce qui reste incertain, ce sont ses deux bornes. */
-  function euros(voisins, kwh, bas, frais) {
+  /* Le prix le plus haut qui laisse au voisin ses 10 % et son minimum en euros, gestion payée. */
+  const auPlusHaut = (v, kwh, p, minimum) => kwh ? Math.max(v.prix, Math.min(v.haut[1] * (1 - p.gain_voisin), v.haut[1] - (minimum + v.gestion) * 1000 / kwh)) : v.prix;
+  /* Un prix moyen, dit en deux : la même remise en hiver et en été. Ce qu'il paie est pesé par ce qu'il reçoit, donc la moyenne des deux redonne ce prix. */
+  const saisons = (v, prix) => prix === null || !v.haut[1] ? null : v.paye_saisons.map(p => p * prix / v.haut[1]);
+  const moyenne = (v, { hiver, ete }) => v.hiver * hiver + (1 - v.hiver) * ete;
+
+  /* Les deux scénarios de l'opération, par an sur la durée du contrat. Normal : un voisin pas encore d'accord compte pour une part, la moitié au départ,
+     au prix proposé. Optimiste : tous en entier, au prix le plus haut. Celui qui a dit oui compte en entier, à son prix, dans les deux.
+     eco : ce que rapporte et coûte l'opération (finance.js). kwh : { cle: énergie reçue }. */
+  const SCENARIOS = [["normal", (v, part) => v.etat === "accord" ? 1 : part, "prix", "saisons"], ["optimiste", () => 1, "prix_haut", "saisons_haut"]];
+  const gagner = (eco, voisins, poids, prix, kwh) => { if (!voisins.length) return 0; const somme = f => voisins.reduce((s, v) => s + poids(v, eco.part) * kwh[v.cle] / 1000 * f(v), 0); return eco.prix * somme(v => v[prix]) - eco.renonce * somme(() => 1); };
+  const compter = (voisins, kwh, part) => SCENARIOS.map(([nom, poids, prix, deux]) => {
+    const somme = f => voisins.reduce((s, v) => s + poids(v, part) * kwh[v.cle] * f(v), 0), h = somme(v => v.hiver), e = somme(v => 1 - v.hiver), connus = voisins.length && voisins.every(v => v.prix !== null);
+    return { nom, kwh: h + e, prix: connus ? [h ? somme(v => v.hiver * v[deux][0]) / h : null, e ? somme(v => (1 - v.hiver) * v[deux][1]) / e : null] : null };
+  });
+  /* Le gain du producteur : [normal, normal, optimiste]. Celui des voisins, s'ils disent tous oui : ce qui reste incertain, c'est ce qu'ils paient. */
+  function euros(voisins, kwh, bas, eco) {
     if (!voisins.length) return { prod: bas ? trois(0) : null, conso: bas ? trois(0) : null };      // pas d'opération, donc pas de frais
-    const somme = f => [0, 1, 2].map(i => voisins.reduce((s, v) => s + kwh[v.cle] / 1000 * f(v, i), 0)), connus = voisins.every(v => v.prix !== null);
-    return { prod: bas && connus ? somme((v, i) => v.prix - bas[2 - i]).map((x, i) => x - frais[2 - i]) : null, conso: connus ? somme((v, i) => v.haut[i] - v.prix).map(x => x - voisins.reduce((s, v) => s + (v.gestion || 0), 0)) : null };
+    const connus = voisins.every(v => v.prix !== null), [n, o] = bas && connus ? SCENARIOS.map(([, poids, prix]) => gagner(eco, voisins, poids, prix, kwh) - eco.gestion - eco.reseau) : [];
+    return { prod: bas && connus ? [n, n, o] : null, conso: connus ? [0, 1, 2].map(i => voisins.reduce((s, v) => s + kwh[v.cle] / 1000 * (v.haut[i] - v.prix) - (v.gestion || 0), 0)) : null };
   }
 
   /* Au-dessus de 500 kW, on ne sait pas si le complément est gardé : on calcule les deux, le plus prudent d'abord.
@@ -51,10 +66,11 @@ const Prix = (() => {
   };
   const casSeul = (c, dit) => !c.plancher.complement ? ["seul"] : dit === 1 ? ["garde"] : dit === 0 ? ["perdu"] : ["perdu", "garde"];
 
-  /* Intéressant seulement si la centrale y gagne dans le cas le plus prudent. Un prix inconnu reste à demander. */
-  function juger(liste) {
-    const [a, b] = liste.map(x => x.euros.prod); if (!a) return "creuser";
-    return a[1] > 0 ? "interessant" : a[2] > 0 || b?.[1] > 0 ? "creuser" : "non";
+  /* Le même verdict partout : la liste, l'analyse, l'optimum et le plan. Intéressant : le producteur a son minimum dans le scénario normal, sans complément
+     tant qu'il n'est pas confirmé. À creuser : seulement dans l'optimiste, ou s'il garde son complément, ou si son prix de vente est inconnu. */
+  function juger(liste, minimum = 0) {
+    const [a, b] = liste.map(x => x.euros.prod), assez = x => K.assez(x, minimum); if (!a) return "creuser";
+    return assez(a[1]) ? "interessant" : assez(a[2]) || b && assez(b[2]) ? "creuser" : "non";
   }
 
   const foyers = (v, p) => v.naf2 === "98" && p.foyer_kwh ? Math.max(1, Math.round(v.kwh_an / p.foyer_kwh)) : 1;
@@ -62,6 +78,6 @@ const Prix = (() => {
   /* Ce que gagnerait un voisin si la taxe restait due sur l'énergie partagée (loi de finances 2027, article 68). */
   const sansTaxe = v => v.economie[1] - v.accise * v.recu_kwh / 1000;
 
-  return { depart, avecTaxe, taxeDue, concernee, petites, sansTaxe, accise, foyers, gestion, plafond, plancher, planchers, proposer, euros, cas, juger };
-})();
+  return { depart, avecTaxe, taxeDue, concernee, petites, sansTaxe, accise, foyers, gestion, plafond, plancher, planchers, proposer, auPlusHaut, saisons, moyenne, SCENARIOS, gagner, compter, euros, cas, juger };
+})(typeof module !== "undefined" ? require("./calculs.js") : Calculs);
 if (typeof module !== "undefined") module.exports = Prix;

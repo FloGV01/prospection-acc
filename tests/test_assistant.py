@@ -280,9 +280,9 @@ def test_zone_avec_une_centrale_au_tarif_inconnu(brut):
 
 def test_zone_met_devant_les_centrales_que_le_complement_sauve(brut):
     """Sans complément, personne n'y gagne ; avec, beaucoup. La centrale ne doit pas passer pour vide."""
-    perd = centrale("t", 4, voisins=[["c", 100]], plancher={"prix": [60, 97, 105], "origine": "barème", "source": "S21", "complement": False})
+    perd = centrale("t", 4, voisins=[["c", 100]], plancher={"prix": [60, 80, 105], "origine": "barème", "source": "S21", "complement": False})
     z, f = monde(brut, "const z = await S.zone(etat, pause); return [z, S.faitsZone(z, etat, refs)];", centrales=[perd, GROSSE | {"id": "g", "rang": 5}],
-                 prix=PRIX | {"frais_an": [100, 900, 1000]})
+                 prix=PRIX | {"frais_an": [400, 400, 400]})
     assert [(l["id"], l["verdict"]) for l in z["lignes"]] == [("g", "creuser"), ("t", "creuser")]
     assert z["lignes"][0]["si_garde"]["nombre"] == 2 and z["lignes"][0]["total_kwh"] == 0 and z["lignes"][1]["si_garde"] is None
     assert "sans complément de rémunération au-dessus de 500 kW, sauf confirmé gardé" in f

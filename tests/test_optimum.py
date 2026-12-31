@@ -88,10 +88,12 @@ def test_chacun_atteint_son_minimum_et_le_producteur_aussi(brut):
     assert all(v["gain"] >= 299.9 and 60 <= v["prix"] < v["haut"][1] for v in r["groupe"]) and r["gain_prod"] >= 999
 
 
-def test_un_voisin_ecarte_pour_son_rabais_revient_s_il_y_gagne_en_euros(brut):
-    """65 €/MWh payés pour 60 touchés : sous les 10 % de rabais de l'app, mais de quoi gagner tous les deux."""
+def test_les_dix_pour_cent_valent_aussi_dans_l_optimum(brut):
+    """65 €/MWh payés pour 60 touchés : pas 10 % à lui laisser, donc pas proposé, comme dans la liste et la fiche."""
     r = lancer(brut, [voisin("a", 6_000_000, 65)], corps="return [e.nombre, r];")
-    assert r[0] == 0 and r[1]["etat"] == "trouve" and r[1]["groupe"][0]["prix"] < 65
+    assert r == [0, {"etat": "rien", "raison": "voisin"}]
+    r = lancer(brut, [voisin("a", 6_000_000, 75)])
+    assert r["groupe"][0]["prix"] <= 75 * .9 + .01
 
 
 def test_les_seuils_changent_le_groupe(brut):
@@ -122,8 +124,8 @@ def test_un_voisin_qui_refuse_n_est_pas_propose(brut):
 
 
 def test_le_producteur_passe_avant_l_energie(brut):
-    """b prend du soleil à a en payant à peine plus que le contrat : sans lui, le producteur atteint son minimum."""
-    l = [voisin("a", 900_000, 80), voisin("b", 20_000_000, 60.8)]
+    """b prend du soleil à a en payant à peine plus que le contrat, ses 10 % gardés : sans lui, le producteur atteint son minimum."""
+    l = [voisin("a", 900_000, 85), voisin("b", 20_000_000, 70)]
     r = lancer(brut, l, SEUILS | {"min_voisin": 100, "min_prod": 2000})
     assert r["etat"] == "trouve" and [v["cle"] for v in r["groupe"]] == ["a"] and r["gain_prod"] >= 1999
 
@@ -155,7 +157,7 @@ PRENDRE = "const o = O.choix(r), f = calc({ ...v.aff, optimum: o }); "
 
 
 def test_une_fois_pris_la_fiche_donne_les_memes_chiffres(brut):
-    r, f = lancer(brut, [voisin("a", 900_000, 95), voisin("b", 700_000, 65), voisin("c", 3_000, 90)], corps=PRENDRE + "return [r, f];")
+    r, f = lancer(brut, [voisin("a", 900_000, 95), voisin("b", 700_000, 75), voisin("c", 3_000, 90)], corps=PRENDRE + "return [r, f];")
     assert f["total_kwh"] == pytest.approx(r["total_kwh"]) and f["euros"]["prod"][1] == pytest.approx(r["gain_prod"], abs=1) and f["euros"]["conso"][1] == pytest.approx(r["gain_voisins"], abs=1)
     assert f["optimum"] and [v["cle"] for v in f["hors"] if v["etat"] == "optimum" and v["prix"] is None] == ["c"] and f["corrige"]
 
@@ -217,8 +219,8 @@ def test_un_accord_au_prix_commun_le_garde_aussi(brut):
 
 def test_relever_un_minimum_redonne_une_proposition(brut):
     """Même groupe, prix à refaire : ce n'est pas « déjà le meilleur »."""
-    corps = PRENDRE + "const de_nouveau = s => { const x = { ...v.s, ...s }; return O.pareil(O.chercher(M, v.c, e, P.depart(v.prix), x, f)); }; return [O.pareil(r), de_nouveau({}), de_nouveau({ min_voisin: 2000 }), de_nouveau({ min_prod: Math.round(r.gain_prod) + 100 })];"
-    assert lancer(brut, AB, SEUILS | {"perte_max": 0}, corps=corps) == [False, True, False, False]
+    corps = PRENDRE + "const de_nouveau = s => { const x = { ...v.s, ...s }; return O.pareil(O.chercher(M, v.c, e, P.depart(v.prix), x, f)); }; return [O.pareil(r), de_nouveau({}), de_nouveau({ min_voisin: 5000 }), de_nouveau({ min_prod: Math.round(r.gain_prod) + 100 })];"
+    assert lancer(brut, AB, SEUILS | {"perte_max": 0}, corps=corps) == [True, True, False, False]        # l'app compte déjà les 10 % et les 300 € de chacun
 
 
 def test_d_autres_voisins_en_meme_nombre_ne_sont_pas_le_meme_groupe(brut):
@@ -269,7 +271,7 @@ def test_un_ecarte_de_trop_est_repris(brut):
 def test_reduire_le_groupe_garde_le_minimum_du_producteur(brut):
     """À 30 % de perte admise, « b » partirait, mais le producteur passerait sous son minimum."""
     l = [voisin("a", 6_000_000, 72), voisin("b", 600_000, 95)]
-    plein = lancer(brut, l, SEUILS | {"perte_max": 0, "min_prod": 0}, corps="const g = r.groupe.reduce((s, x) => s + x.recu_kwh / 1000 * (x.haut[1] - 60) - x.gestion - v.s.min_voisin, 0) - e.frais[1]; return [r.groupe.length, g];")
+    plein = lancer(brut, l, SEUILS | {"perte_max": 0, "min_prod": 0}, corps="const g = r.groupe.reduce((s, x) => s + x.recu_kwh / 1000 * (x.haut[1] - 60) - x.gestion - Math.max(v.s.min_voisin, x.recu_kwh / 1000 * x.haut[1] * .1 - x.gestion), 0) - e.frais[1]; return [r.groupe.length, g];")
     assert plein[0] == 2
     r = lancer(brut, l, SEUILS | {"perte_max": .3, "min_prod": round(plein[1]) - 50})
     assert len(r["groupe"]) == 2 and r["gain_prod"] >= plein[1] - 60

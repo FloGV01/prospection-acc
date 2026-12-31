@@ -51,10 +51,13 @@ const Calculs = (() => {
     return depart.sort((a, b) => t(b) - t(a) || b.interet - a.interet || NOTES.indexOf(a.confiance) - NOTES.indexOf(b.confiance) || b.partage_kwh - a.partage_kwh);
   }
 
+  /* Le producteur a-t-il son minimum ? À 50 centimes près : un prix arrondi ne change pas un verdict. Sans minimum, il lui faut un gain. */
+  const assez = (gain, minimum = 0) => minimum ? gain >= minimum - .5 : gain > 0;
   /* e : le calcul de la fiche (affinage.js), dont on lit le verdict, le nombre de voisins et les cas de prix. */
-  function prochaineAction(c, { verdict, nombre, cas = [], euros, hors = [], producteurs, proprietaires }) {
+  function prochaineAction(c, { verdict, nombre, cas = [], euros, hors = [], producteurs, proprietaires, minimums = {}, prix_donnes = {} }) {
+    const mini = minimums.prod || 0;
     if (!placee(c)) return "Placer la centrale sur la photo : le calcul se refait tout seul.";
-    const muet = producteurs?.find(p => !p.plancher), perd = nombre && euros?.prod?.[1] > 0 && proprietaires?.find(p => p.euros?.[1] <= 0);
+    const muet = producteurs?.find(p => !p.plancher), perd = nombre && euros?.prod?.[1] > 0 && proprietaires?.find(p => p.euros && !assez(p.euros[1], mini));
     if (muet) return `Demander son prix de vente actuel à ${muet.nom} : il n'est dans aucun barème connu.`;
     if (perd) return `Vérifier le prix de vente ${de(perd.nom)} : c'est lui qui bloque la boucle.`;
     if (euros && !euros.prod && (c.nom || c.proprietaire)) return "Demander au producteur son prix de vente actuel : il n'est dans aucun barème connu.";
@@ -62,7 +65,8 @@ const Calculs = (() => {
     if (verdict === "non") return "Ne pas appeler le producteur pour l'instant. Une vraie facture de voisin peut tout changer.";
     if (!c.nom && !c.proprietaire && c.exploitant) return `Vérifier que ${casse(c.exploitant.nom)} exploite bien la centrale.`;
     if (!c.nom && !c.proprietaire) return "Trouver le propriétaire de la centrale.";
-    if (cas[1]?.euros.prod?.[1] > 0) return "Demander au producteur s'il garde son complément de rémunération sur l'énergie vendue à ses voisins.";
+    if (cas[1]?.euros.prod && assez(cas[1].euros.prod[2])) return "Demander au producteur s'il garde son complément de rémunération sur l'énergie vendue à ses voisins.";
+    if (verdict === "creuser" && prix_donnes.vente !== undefined) return "Obtenir des oui : chaque accord rapproche le producteur de son minimum.";
     if (verdict === "creuser") return "Demander au producteur son prix de vente actuel : c'est lui qui fait basculer le résultat.";
     if (c.acc !== "oui") return c.origines?.contrat ? "Demander au producteur si son contrat autorise l'ACC." : "Demander au producteur son contrat de vente, et s'il autorise l'ACC.";
     return "Appeler le producteur.";
@@ -105,6 +109,6 @@ const Calculs = (() => {
   const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
 
   const de = nom => (/^[aeiouyàâéèêîôû]/i.test(nom) ? "d'" : "de ") + nom;
-  return { de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, production, nom, titre, lieu, minus, casse, MOTS };
+  return { assez, de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, production, nom, titre, lieu, minus, casse, MOTS };
 })();
 if (typeof module !== "undefined") module.exports = Calculs;

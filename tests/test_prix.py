@@ -82,18 +82,19 @@ def test_sans_plancher_pas_de_prix():
 
 # Euros
 
-VOISINS = [{"cle": "a", "prix": 100, "haut": [110, 120, 140]}, {"cle": "b", "prix": 90, "haut": [80, 100, 105]}]
+VOISINS = [{"cle": "a", "prix": 100, "prix_haut": 108, "haut": [110, 120, 140]}, {"cle": "b", "etat": "accord", "prix": 90, "prix_haut": 90, "haut": [80, 100, 105]}]
+ECO = {"duree": 1, "part": .5, "prix": 1, "renonce": 88, "gestion": 3000, "reseau": 100}
 
 
 def test_euros():
-    e = js("P.euros(v.v, { a: 50000, b: 10000 }, [80, 88, 95], [2000, 3000, 5000])", v=VOISINS)
-    assert e["prod"] == pytest.approx([50 * 5 - 10 * 5 - 5000, 50 * 12 + 10 * 2 - 3000, 50 * 20 + 10 * 10 - 2000])
+    e = js("P.euros(v.v, { a: 50000, b: 10000 }, [80, 88, 95], v.e)", v=VOISINS, e=ECO)
+    assert e["prod"] == pytest.approx([50 * 12 / 2 + 10 * 2 - 3000 - 100] * 2 + [50 * 20 + 10 * 2 - 3000 - 100])        # « b » a dit oui : en entier, à son prix
     assert e["conso"] == pytest.approx([50 * 10 - 10 * 10, 50 * 20 + 10 * 10, 50 * 40 + 10 * 15])
 
 
 def test_euros_inconnus_plutot_que_faux():
-    assert js("P.euros(v.v, { a: 1, b: 1 }, null, [2000, 3000, 5000])", v=VOISINS)["prod"] is None
-    assert js("P.euros(v.v, { a: 1, b: 1 }, null, [1, 1, 1])", v=[v | {"prix": None} for v in VOISINS]) == {"prod": None, "conso": None}
+    assert js("P.euros(v.v, { a: 1, b: 1 }, null, v.e)", v=VOISINS, e=ECO)["prod"] is None
+    assert js("P.euros(v.v, { a: 1, b: 1 }, null, v.e)", v=[v | {"prix": None} for v in VOISINS], e=ECO) == {"prod": None, "conso": None}
 
 
 # Règle 5 : au-dessus de 500 kW, deux cas
@@ -104,9 +105,9 @@ def test_cas_a_montrer(kw, dit, attendu):
 
 
 @pytest.mark.parametrize("prods, mot", [
-    ([[-1, 5, 9]], "interessant"), ([[-9, 0, 4]], "creuser"), ([[-9, -5, 0]], "non"), ([None], "creuser"),
-    ([[-9, 5, 9], [10, 20, 30]], "interessant"), ([[-9, -5, -1], [10, 20, 30]], "creuser"), ([[-9, -5, 3], [-9, -5, 1]], "creuser"),
-    ([[-9, -5, -1], [-9, -5, -1]], "non")])
+    ([[5, 5, 9]], "interessant"), ([[0, 0, 4]], "creuser"), ([[-5, -5, 0]], "non"), ([None], "creuser"),
+    ([[5, 5, 9], [20, 20, 30]], "interessant"), ([[-5, -5, -1], [20, 20, 30]], "creuser"), ([[-5, -5, 3], [-5, -5, 1]], "creuser"),
+    ([[-5, -5, -1], [-5, -5, -1]], "non"), ([[-5, -5, -1], [-5, -5, 1]], "creuser")])
 def test_verdict(prods, mot):
     assert js("P.juger(v.p.map(prod => ({ euros: { prod } })))", p=prods) == mot
 
@@ -119,8 +120,8 @@ def test_gestion_selon_la_puissance_estimee(kwh, attendu):
 
 
 def test_gestion_retiree_au_voisin_seulement():
-    f = "P.euros(v.v, { a: 50000, b: 10000 }, [80, 88, 95], [2000, 3000, 5000])"
-    sans, avec = js(f, v=VOISINS), js(f, v=[x | {"gestion": g} for x, g in zip(VOISINS, (132, 5))])
+    f = "P.euros(v.v, { a: 50000, b: 10000 }, [80, 88, 95], v.e)"
+    sans, avec = js(f, v=VOISINS, e=ECO), js(f, v=[x | {"gestion": g} for x, g in zip(VOISINS, (132, 5))], e=ECO)
     assert avec["prod"] == sans["prod"] and avec["conso"] == pytest.approx([x - 137 for x in sans["conso"]])
 
 
@@ -147,3 +148,8 @@ def test_au_depart_la_taxe_est_comptee_comme_payee():
     assert js("P.depart(v.p)", p=PRIX | {"accise_due": False})["accise_max_kw"] == 1000
     app = (APP / "app.js").read_text()
     assert "prixGardes(lire(\"prospection-prix\", null), depart)" in app and "prixAGarder(prix, depart)" in app and "structuredClone(depart)" in app
+
+
+def test_un_gain_arrondi_au_minimum_suffit():
+    """L'optimum vise le minimum pile : un prix arrondi le met un centime dessous."""
+    assert js("[P.juger([{ euros: { prod: [999.97, 999.97, 999.97] } }], 1000), P.juger([{ euros: { prod: [999.4, 999.4, 999.4] } }], 1000)]") == ["interessant", "non"]

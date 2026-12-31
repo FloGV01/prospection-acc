@@ -2,7 +2,7 @@
    Celle du producteur ne nomme aucun voisin, celle d'un voisin ne dit rien du producteur. Aucun chiffre n'est calculé ici. */
 const Fiches = ((K, A, P, L, Px) => {
   const { nb, euro } = K, MARGE = 44, DROITE = P.L - MARGE, LARGE = DROITE - MARGE, ENCRE = "#141a2a", GRIS = "#5a6579", FILET = "#dfe4ec", BLEU = "#3f74e6", PALE = "#d9e4fb", VERT = "#15803d", ROUGE = "#c8202f";
-  const mwh = v => `${nb(v / 1000, v < 9950 ? 1 : 0)} MWh`, jma = d => d.split("-").reverse().join("/"), COMPLEMENT = { perdu: "Complément perdu", garde: "Complément gardé" };
+  const mwh = v => `${nb(v / 1000, v < 9950 ? 1 : 0)} MWh`, jma = d => d.split("-").reverse().join("/"), COMPLEMENT = { perdu: "Sans complément", garde: "S'il est gardé" };
   const eur = ([a, b, c]) => `${nb(b)} €/MWh${nb(a) === nb(c) ? "" : ` (${nb(a)} à ${nb(c)})`}`;
 
   /* L'énergie partagée par activité, les plus grosses d'abord. Au-delà de six, le reste est réuni. */
@@ -40,7 +40,7 @@ const Fiches = ((K, A, P, L, Px) => {
     case_(y, 1, "Voisins à contacter", nb(e.nombre), ["dans un périmètre de " + (c.perimetre || 2) + " km", "un par un, dans l'ordre"]);
     if (!e.euros.prod) case_(y, 2, "Votre gain", "À calculer", ["À calculer avec votre prix de vente"]);
     else if (deux) { t(MARGE + 2 * col, y, "Votre gain par an", { couleur: GRIS }); e.cas.forEach((x, i) => { const g = x.euros.prod[1]; t(MARGE + 2 * col, y + 18 + i * 28, euro(g), { taille: 14, gras: true, couleur: vert(g) }); t(MARGE + 2 * col, y + 29 + i * 28, COMPLEMENT[x.quoi], { taille: 9, couleur: GRIS }); }); }
-    else case_(y, 2, "Votre gain par an", euro(e.euros.prod[1]), [`de ${euro(e.euros.prod[0])} à ${euro(e.euros.prod[2])}`, "par rapport à votre contrat actuel"], vert(e.euros.prod[1]));
+    else case_(y, 2, "Votre gain par an", euro(e.euros.prod[1]), [...(e.euros.prod[2] - e.euros.prod[1] < 50 ? [] : [`jusqu'à ${euro(e.euros.prod[2]).replace("+", "")} si tous disent oui`]), "par rapport à votre contrat actuel"], vert(e.euros.prod[1]));
     y += 78; trait(y); y += 28;
 
     titre(y, "Un jour de semaine, en été"); y += 14;
@@ -55,12 +55,12 @@ const Fiches = ((K, A, P, L, Px) => {
     for (const a of l) { t(MARGE, y, a.nom, { taille: 9.5 }); t(MARGE + 178, y, `${nb(a.nombre)} ${a.nombre > 1 ? "sites" : "site"}`, { taille: 9, couleur: GRIS }); d.rect(MARGE + 222, y - 7, Math.max(2, a.kwh / max * (LARGE - 290)), 8, BLEU); t(DROITE, y, mwh(a.kwh), { taille: 9.5, gras: true, cote: "droite" }); y += 16; }
 
     y += 18; const demi = LARGE / 2 - 14;
-    const mesures = e.rangs.filter(r => r.confiance === "A" || /mesuré|confirmé/.test(r.source)).length, estimes = e.rangs.length - mesures, vente = e.prix_donnes.vente, prix = e.rangs.filter(r => r.prix !== null), moyen = prix.reduce((s, r) => s + r.prix * r.recu_kwh, 0) / (prix.reduce((s, r) => s + r.recu_kwh, 0) || 1);
+    const mesures = e.rangs.filter(r => r.confiance === "A" || /mesuré|confirmé/.test(r.source)).length, estimes = e.rangs.length - mesures, vente = e.prix_donnes.vente, prix = e.scenarios?.[0].prix, commission = e.cas[0].ecos[0].commission;
     const bas = points(MARGE, y, "Sur quoi repose ce calcul", [
       `${estimee ? "Production estimée" : "Production connue"} : ${mwh(c.kwh_an)} par an`,
       `Consommations : ${nb(mesures)} mesurée${mesures > 1 ? "s" : ""}, ${nb(estimes)} estimée${estimes > 1 ? "s" : ""}`,
       vente !== undefined ? `Votre prix de vente : ${nb(vente)} €/MWh` : c.plancher?.prix ? `Votre prix de vente, supposé : ${eur(c.plancher.prix)}` : "Votre prix de vente : inconnu",
-      ...(prix.length ? [`Prix proposé aux voisins : ${nb(moyen)} €/MWh en moyenne`] : []), ...(e.frais ? [`Frais de gestion déduits : ${nb(e.frais[1])} € par an`] : []), "Prix hors TVA"], demi);
+      ...(prix && (prix[0] ?? prix[1]) !== null ? [`Prix aux voisins : ${prix[0] === null ? "" : `${nb(prix[0])} €/MWh l'hiver`}${prix[0] === null || prix[1] === null ? "" : ", "}${prix[1] === null ? "" : `${nb(prix[1])}${prix[0] === null ? " €/MWh" : ""} l'été`}`] : []), ...(e.frais ? [`Frais déduits : ${nb(e.frais[1])} € par an${commission ? `, et ${nb(commission)} €/MWh vendu aux voisins` : ""}`] : []), "Prix hors TVA"], demi);
     const bas2 = points(MARGE + LARGE / 2 + 14, y, "Pour confirmer, il nous faut", ["Votre contrat de vente : prix, indexation, date de fin", ...(c.plancher?.complement ? ["L'écrit de votre acheteur sur le complément de rémunération"] : c.acc === "oui" ? [] : ["L'accord écrit de votre acheteur pour vendre une partie à vos voisins"]), "Votre courbe de production sur 12 mois", "Les factures des voisins intéressés"], demi);
     y = Math.max(bas, bas2);
 
@@ -79,12 +79,12 @@ const Fiches = ((K, A, P, L, Px) => {
     y = lignes(MARGE, y - 2, nomme(v) ? `Pour ${[seul(v), v.commune].filter(Boolean).join(", ")}` : rue(v) ? `Pour le site du ${rue(v)}, ${v.commune}` : `Pour votre site de ${v.commune}`, LARGE, { taille: 11, couleur: GRIS }, 14);
     y += 6; trait(y); y += 20;
     case_(y, 0, "Électricité solaire pour vous", mwh(v.recu_kwh), ["par an", `${nb(v.couverture * 100)} % de votre consommation`]);
-    case_(y, 1, "Prix proposé", `${nb(v.prix)} €/MWh`, ["l'énergie seule, hors TVA", `soit ${nb(v.prix / 10, 1)} centimes le kWh`]);
+    const deux = v.saisons && Math.abs(v.saisons[0] - v.saisons[1]) >= 1; case_(y, 1, deux ? "Prix proposé, hiver et été" : "Prix proposé", deux ? `${nb(v.saisons[0])} et ${nb(v.saisons[1])} €/MWh` : `${nb(v.prix)} €/MWh`, ["l'énergie seule, hors TVA", deux ? "hiver : novembre à mars" : `soit ${nb(v.prix / 10, 1)} centimes le kWh`]);
     case_(y, 2, "Votre économie par an", euro(v.economie[1]), [`de ${euro(v.economie[0])} à ${euro(v.economie[2])}`, ...(v.gestion ? ["frais de gestion déduits"] : [])], VERT);
     y += 78; trait(y); y += 28;
 
     const paye = v.haut[1] - v.accise, plus = Math.max(paye, v.prix, 1), barre = (nom, prix, couleur) => { t(MARGE, y, nom, { taille: 9.5 }); d.rect(MARGE + 178, y - 8, prix / plus * (LARGE - 250), 10, couleur); t(DROITE, y, `${nb(prix)} €/MWh`, { taille: 9.5, gras: true, cote: "droite" }); y += 20; };
-    t(MARGE, y, "Le prix de l'énergie", { taille: 13, gras: true }); y += 20; barre(v.paye ? "Aujourd'hui, aux heures de soleil" : "Aujourd'hui, supposé", paye, "#b9c2d0"); barre("Solaire d'à côté", v.prix, BLEU);
+    t(MARGE, y, "Le prix de l'énergie", { taille: 13, gras: true }); y += 20; barre(v.paye ? "Aujourd'hui, aux heures de soleil" : "Aujourd'hui, supposé", paye, "#b9c2d0"); barre(deux ? "Solaire d'à côté, en moyenne" : "Solaire d'à côté", v.prix, BLEU);
     y += 22; t(MARGE, y, "D'où viendrait votre électricité", { taille: 13, gras: true }); y += 14; const part = Math.min(1, Math.max(0, v.couverture)) * LARGE;
     d.rect(MARGE, y, LARGE, 14, "#dfe4ec"); d.rect(MARGE, y, part, 14, BLEU); y += 30; t(MARGE, y, `Solaire d'à côté : ${nb(v.couverture * 100)} %`, { taille: 9.5 }); t(DROITE, y, `Votre fournisseur actuel : ${nb(100 - Math.round(v.couverture * 100))} %`, { taille: 9.5, cote: "droite" });
 

@@ -1,4 +1,4 @@
-"""L'écran du plan complet : quatre chiffres et une courbe d'abord, les comptes en dessous. Chiffres inventés."""
+"""L'écran du BP : les trois scénarios et leurs prix d'abord, puis les indicateurs, les comptes en dessous. Chiffres inventés."""
 import json
 import re
 import subprocess
@@ -21,22 +21,16 @@ def js(corps, **v):
 
 def test_un_coup_d_oeil_puis_le_detail():
     h = js("return P.html(vue(false));")
-    assert h.count('class="g-chiffre"') == 6 and "g-cumul" in h and "Enregistrer en Excel" in h
+    assert h.count('class="g-chiffre"') == 4 and h.index("g-trois") < h.index("g-chiffre") < h.index("g-cumul") and "Enregistrer en Excel" in h
     assert "Année par année" not in h and "Ce qui change tout" not in h
 
 
 def test_les_indicateurs_ont_leur_nom_de_metier():
     """TRI, VAN, DSCR et ROI se lisent d'un coup d'oeil, avant la courbe."""
     neuve, service = js("return P.html(vue(true));"), js("return P.html(vue(false));")
-    for h, noms in ((neuve, ("VAN", "TRI du projet", "TRI de l'apport", "ROI", "DSCR", "Coût de production", "Prix minimum aux voisins")), (service, ("VAN", "TRI de l'opération", "ROI de l'opération", "DSCR"))):
+    for h, noms in ((neuve, ("VAN", "TRI du projet", "TRI de l'apport", "ROI", "DSCR", "Coût de production", "Prix minimum aux voisins")), (service, ("VAN", "DSCR", "Coût de production", "Prix minimum aux voisins"))):
         assert all(f">{n}" in h[:h.index("g-cumul")] for n in noms), noms
-    assert "TRI du projet" not in service and "déjà construite" in service      # ce qu'elle a coûté est inconnu
-
-
-def test_un_rendement_enorme_ne_devient_pas_aucun():
-    """Un petit montage et un gros gain : le taux dépasse 1 000 %, il existe quand même."""
-    h = js("const x = vue(false); x.etude.central.operation = F.seule([-1000, 20000, 20000]); return P.html(x);")
-    assert "Plus de 1 000 %" in h and "Moins d'un an" in h
+    assert ">TRI" not in service and ">ROI" not in service and "Pas de TRI ni de ROI" in service and "déjà construite" in service      # ce qu'elle a coûté est inconnu
 
 
 def test_un_dscr_inconnu_ne_passe_pas_pour_une_absence_de_pret():
@@ -57,14 +51,14 @@ def test_une_centrale_neuve_montre_son_rendement():
 def test_le_detail_n_est_calcule_que_deplie():
     assert js("let n = 0; const x = vue(true); const f = x.effets; x.effets = () => { n++; return f(); }; P.html(x); const a = n; P.html({ ...x, ouverts: ['complet'] }); return [a, n > 0];") == "0,true"
     h = js("return P.html(vue(true, { ouverts: ['complet'] }));")
-    for t in ("Trois cas", "Ce qui peut arriver", "Ce qui change tout", "Année par année", "Prudent", "Favorable"):
+    for t in ("Les trois scénarios", "Ce qui peut arriver", "Ce qui change tout", "Année par année", "Sans ACC", "Normal", "Optimiste"):
         assert t in h, t
     assert h.count('<th scope="row">20') >= 20
 
 
 def test_ce_qui_est_estime_se_voit():
     h = js("return P.html(vue(false, {}, { estimes: ['production', 'vente', 'voisins'] }));")
-    assert "Estimé : production, prix de vente, voisins" in h and "Estimé" not in js("return P.html(vue(false));")
+    assert "Estimé : production, prix de vente, voisins" in h and "Estimé :" not in js("return P.html(vue(false));")
 
 
 def test_une_production_impossible_est_signalee():
@@ -121,3 +115,44 @@ def test_ni_tiret_long_ni_nombre_casse():
     for neuve in ("true", "false"):
         h = js(f"return P.html(vue({neuve}, {{ ouverts: ['complet', 'Centrale', 'Exploitation', 'Opération'] }}));")
         assert not re.search("—|–|NaN|undefined|Infinity|null", h)
+
+
+PRIX = "prix: [[108.4, 60.2], [115, 64]], reponses: { oui: 1, reste: 3, non: 1 }"
+
+
+def scenarios(h):
+    return re.findall(r'<b class="nb ?[a-z]*">([^<]+)</b>', h[h.index("g-trois"):h.index('class="tour"')])
+
+
+def test_les_trois_scenarios_disent_leur_prix_et_leur_gain():
+    h = js(f"return P.html(vue(false, {{ {PRIX} }}));")
+    t = h[h.index("g-trois"):h.index("Avant impôt et prêt")]
+    assert [m in t for m in ("Sans ACC", "Normal", "Optimiste", "Hiver", "Été", "3 ans")] == [True] * 6
+    assert "108 €" in t and "60 €" in t and "115 €" in t and "64 €" in t and len(scenarios(h)) == 3
+    assert "1</span> d'accord sur <span" in h and 'data-v="recruter"' in h
+
+
+def test_le_bp_se_lit_seulement():
+    """Les réponses et les prix se règlent dans Prospect, la durée et les frais dans Paramètres : aucun doublon."""
+    h = js(f"return P.html(vue(false, {{ {PRIX}, ouverts: ['complet'] }}));")
+    assert "data-etat=" not in h and "data-saison=" not in h and "<input" not in h and "bpDuree" not in h
+
+
+def test_les_trois_barres_sont_le_calcul_des_comptes():
+    r = json.loads(js(f"const x = vue(false, {{ {PRIX} }}), K = R('calculs'), n = 3, s = (e, c) => e[c].annees.slice(0, n).reduce((t, a) => t + a.ebe, 0), e = x.etude; return JSON.stringify({{ h: P.html(x), l: [K.euro(s(e.normal, 'sans')).replace('+', ''), K.euro(s(e.normal, 'avec') - s(e.normal, 'sans')), K.euro(s(e.optimiste, 'avec') - s(e.optimiste, 'sans'))] }});"))
+    assert scenarios(r["h"].replace("\u202f", " ").replace("\u00a0", " ")) == [x.replace("\u202f", " ").replace("\u00a0", " ") for x in r["l"]]
+
+
+def test_la_duree_du_contrat_change_les_barres():
+    h = js("return P.html(vue(false, { corrections: { x: { duree_ferme: 1 } } }));")
+    assert "1 an<" in h and "3 ans" not in h[:h.index("Les indicateurs")]
+
+
+def test_la_courbe_a_trois_lignes_et_leur_legende():
+    h = js("return P.html(vue(true));")
+    c = h[h.index("g-cumul"):]
+    assert [c.count(f'class="t-{k}"') for k in ("sans", "normal", "optimiste")] == [1, 1, 1] and "Sans ACC, <b" in c and "Optimiste, <b" in c
+
+
+def test_sans_reponse_connue_rien_ne_se_dit():
+    assert "d'accord sur" not in js("return P.html(vue(false));")

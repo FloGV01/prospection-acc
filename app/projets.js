@@ -61,13 +61,13 @@ const Projets = ((K, Z, B) => {
     return { lignes: ecarte ? { [k]: { valeur: null } } : {}, commun: etat !== "recruter" || !ecarte };
   }
 
-  /* Ce que lit Affinage.calculer quand un projet est ouvert : accords, refus et ajouts communs, puis ce que le projet écarte et ses prix. */
+  /* Ce que lit Affinage.calculer quand un projet est ouvert : accords, refus et ajouts communs, puis ce que le projet écarte et ses prix. Un prix convenu avec un voisin est commun, comme son accord. */
   function vue(affinage, projet) {
     const a = objet(affinage), communs = Object.fromEntries(Object.entries(objet(a.choix)).map(([k, v]) => [k, reponse(v)]).filter(([, v]) => v));
     const ajoutes = Object.fromEntries(Object.entries(objet(a.ajoutes)).map(([k, x]) => [k, projet.choix[k] ? { ...x, etat: "retire" } : objet(x).etat === "retire" ? { ...x, etat: reponse(x)?.etat || "recruter" } : x]));
     /* Un voisin ajouté à la main, puis supprimé : rien à écarter. */
     const siens = Object.fromEntries(Object.entries(projet.choix).filter(([k]) => !/^x\d+$/.test(k) || ajoutes[k]));
-    return { choix: { ...communs, ...siens }, ajoutes, prix: projet.prix, ...(projet.cercle ? { cercle: projet.cercle } : {}), ...(projet.optimum ? { optimum: projet.optimum } : {}) };
+    return { choix: { ...communs, ...siens }, ajoutes, prix: projet.prix, convenus: objet(a.convenus), ...(projet.cercle ? { cercle: projet.cercle } : {}), ...(projet.optimum ? { optimum: projet.optimum } : {}) };
   }
   /* Les réglages du business plan vus depuis le projet : les siens, les communs, et les faits de la centrale. */
   const plan = (bp, projet) => ({ ...bp, [projet.centrale]: { ...Object.fromEntries(FAITS_BP.filter(k => bp[projet.centrale]?.[k] !== undefined).map(k => [k, bp[projet.centrale][k]])), ...projet.bp } });

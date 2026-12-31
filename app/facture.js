@@ -15,16 +15,17 @@ const Facture = (() => {
     return { prix: Object.fromEntries(sorte.map(k => [k, prix[k]])), creuses: plages(f.creuses) ? f.creuses : NUIT, date: jour(f.date) ? f.date : null, ...(Object.hasOwn(UNITES, f.unite) ? { unite: f.unite } : {}), ...(jour(f.accord_le) ? { accord_le: f.accord_le } : {}) };
   }
 
-  /* Chaque prix pèse selon l'énergie que cette centrale donnerait à ce voisin seul, quart d'heure par quart d'heure.
-     hiver : les mois de la saison haute du tarif réseau, dans config.toml. */
-  function auSoleil(M, centrale, voisin, facture, { hiver }) {
-    const { prix, creuses } = facture; if ("unique" in prix) return { paye: prix.unique, parts: { unique: 1 } };
-    const saisons = "hph" in prix, nuit = Array.from({ length: 96 }, (_, q) => creuses.some(([a, b]) => a < b ? q >= a * 4 && q < b * 4 : q >= a * 4 || q < b * 4));
-    const parts = Object.fromEntries(Object.keys(prix).map(k => [k, 0])), poids = M.quand(centrale, voisin); let total = 0;
-    poids.forEach((kwh, i) => { total += kwh; parts[(nuit[i % 96] ? "hc" : "hp") + (!saisons ? "" : hiver.includes(Math.floor(i / 96) + 1) ? "h" : "e")] += kwh; });
-    if (!total) return null;
+  /* Chaque prix pèse selon l'énergie que ce voisin reçoit, quart d'heure par quart d'heure. heures : ce qu'il reçoit quand tous partagent
+     (moteur.js, partage), 96 cases d'hiver puis 96 d'été ; sinon, ce que la centrale lui donnerait à lui seul.
+     hiver : les mois de la saison haute du tarif réseau, dans config.toml. Rend aussi la part de l'hiver, et le prix payé en hiver et en été. */
+  function auSoleil(M, centrale, voisin, facture, { hiver }, heures = null) {
+    const { prix, creuses } = facture, quatre = "hph" in prix, un = "unique" in prix, nuit = Array.from({ length: 96 }, (_, q) => creuses.some(([a, b]) => a < b ? q >= a * 4 && q < b * 4 : q >= a * 4 || q < b * 4));
+    if (!heures) { heures = new Float64Array(192); M.quand(centrale, voisin).forEach((kwh, i) => { heures[(hiver.includes(Math.floor(i / 96) + 1) ? 0 : 96) + i % 96] += kwh; }); }
+    const parts = Object.fromEntries(Object.keys(prix).map(k => [k, 0])), somme = [0, 0], verse = [0, 0];
+    heures.forEach((kwh, i) => { const s = i < 96 ? 0 : 1, k = un ? "unique" : (nuit[i % 96] ? "hc" : "hp") + (quatre ? s ? "e" : "h" : ""); parts[k] += kwh; somme[s] += kwh; verse[s] += kwh * prix[k]; });
+    const total = somme[0] + somme[1]; if (!total) return un ? { paye: prix.unique, parts: { unique: 1 }, hiver: 0, saisons: [prix.unique, prix.unique] } : null;
     for (const k in parts) parts[k] /= total;
-    return { paye: Object.keys(prix).reduce((s, k) => s + prix[k] * parts[k], 0), parts };
+    const paye = (verse[0] + verse[1]) / total; return { paye: un ? prix.unique : paye, parts, hiver: somme[0] / total, saisons: [0, 1].map(s => somme[s] ? verse[s] / somme[s] : paye) };      // sans soleil en hiver, pas de prix d'hiver à part
   }
 
   /* Ce que Florent tape. Une facture écrit le même prix 0,115 €/kWh, 11,5 c€/kWh ou 115 €/MWh : hors de 10 à 400 €/MWh, c'est la mauvaise unité. */

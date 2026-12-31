@@ -38,7 +38,7 @@ def test_les_trois_parties():
 
 
 def test_les_chiffres_sont_ceux_de_l_ecran():
-    r = js("const p = vue(), K = require(v.k); return { t: lire(p), an: p.etude.annees.map(a => [a.annee, K.euro(a.gain), K.euro(a.cumul[1])]), gain: K.euro(p.etude.gain_an[1]), van: K.euro(p.etude.van.dix[1]) };", k=str(APP / "calculs.js"))
+    r = js("const p = vue(), K = require(v.k); return { t: lire(p), an: p.etude.annees.map(a => [a.annee, K.euro(a.gain), K.euro(a.cumul[1])]), gain: K.euro(p.etude.gain_an[1]), van: K.euro(p.etude.van[1]) };", k=str(APP / "calculs.js"))
     t, net = textes(r["t"]), lambda s: re.sub(r"[\s\u202f\u00a0]+", " ", s).replace("−", "-").strip()
     for annee, gain, cumul in r["an"]:
         assert re.search(rf"{annee} .{{0,60}}{re.escape(net(gain))} {re.escape(net(cumul))}", t), annee
@@ -52,7 +52,7 @@ def test_l_axe_ne_dit_pas_moins_zero():
 
 def test_aucun_voisin_nomme():
     t = textes(js("return lire(vue());"))
-    assert "SECRET" not in t and "Le plus gros voisin part l'année 2" in t
+    assert "SECRET" not in t and "Le marché reste bas" in t
 
 
 @pytest.mark.parametrize("n, montre", [(1, False), (2, False), (3, True)])
@@ -70,11 +70,6 @@ def test_le_prix_paye_ne_change_rien_au_document(n):
     assert a == b and "Ce qui change le plus" not in a and "Ce qui peut arriver" not in a and "laisserait deviner" in a
 
 
-def test_le_depart_d_un_voisin_seul_n_est_pas_date():
-    t = textes(js("return lire(vue());", n=1, voisin={"paye": 88, "fin": "2036-12-31"}))
-    assert "l'opération s'arrête avant la fin" in t and not re.search(r"Dès 20\d\d", t)
-
-
 @pytest.mark.parametrize("parts, montre", [([500, 0, 0], False), ([900, 50, 50], False), ([600, 200, 200], True)])
 def test_un_seul_gros_site_ne_se_devine_pas(parts, montre):
     """La règle du secret statistique : trois sites servis au moins, aucun à 85 % ou plus."""
@@ -84,7 +79,7 @@ def test_un_seul_gros_site_ne_se_devine_pas(parts, montre):
 
 def test_la_moyenne_dit_sur_combien_d_annees():
     t = textes(js("return lire(vue());"))
-    assert "par an, en moyenne sur 10 ans" in t
+    assert "par an, en moyenne sur 3 ans" in t and "contrat de 3 ans" in t and "10 ans" not in t
 
 
 def test_un_demarrage_suppose_se_dit():
@@ -104,9 +99,9 @@ def test_une_centrale_au_nom_incertain():
 
 
 def test_chaque_valeur_dit_son_origine():
-    t = textes(js("return lire(vue());", corr={"x": {"montage": 4321}}))
+    t = textes(js("return lire(vue());", corr={"x": {"commission": 12}}))
     assert "900 MWh par an" in t and "mesurée" in t and "votre contrat" in t and "devis" in t
-    assert re.search(r"Montage de l'opération 4 321 € retenu par Green'01", t)
+    assert re.search(r"Commission sur l'énergie partagée 12 €/MWh partagé retenu par Green'01", t)
     assert re.search(r"Impayés 1 % des ventes de 0,3 à 2 hypothèse", t) and "source officielle ou étude" in t and "prix de vendeur" in t
     for r in LISTE:
         assert r["nom"].split(" (")[0].split(",")[0][:24] in t, r["cle"]
@@ -130,18 +125,13 @@ def test_sans_prix_possible():
     assert "Pas de prix possible" in t and "null" not in t and "NaN" not in t
 
 
-def test_le_depart_des_voisins_est_dit():
-    r = js("const p = vue(); return [lire(p), p.etude.voisins.filter(x => x.part).length];", voisin={"paye": 86, "gestion": 66})
-    assert r[1] == 12 and "l'opération s'arrête" in textes(r[0])
-
-
 def test_ce_qui_reste_a_confirmer():
     t = textes(js("return lire(vue({ avis: { complement: true, taxe: true } }));"))
     assert "prime des heures négatives" in t.lower() and "pas encore promulguée" in t and "TVA" in t
 
 
 @pytest.mark.parametrize("n", [1, 12])
-@pytest.mark.parametrize("corr", [{}, {"tous": {"montage": 900_000, "impot": 25}}, {"tous": {"impayes": 100}}])
+@pytest.mark.parametrize("corr", [{}, {"tous": {"duree_ferme": 10, "impot": 25}}, {"tous": {"impayes": 100}}])
 def test_tout_tient_dans_les_pages(n, corr):
     long = CENTRALE | {"nom": "Centrale photovoltaïque du parc industriel de la plaine de l'Ain, bâtiment logistique numéro 12 nord et extension"}
     pages = js("""const vus = []; D.pdf(v.c, vue({ avis: { complement: true, taxe: true } }), '2026-12-27', null, (t, x, y, l) => vus.push([t, x, x + l, y])); return vus;""", c=long, n=n, corr=corr)

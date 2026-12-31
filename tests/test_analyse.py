@@ -59,7 +59,8 @@ def test_une_production_estimee_se_dit_partout():
 
 
 def test_une_perte_est_dite_comme_une_perte():
-    assert "perte de 5\u202f000 €" in js("A.faits(v.c)", c=centrale(partage_kwh=0, euros={"prod": [-5000, -3000, -2000], "conso": None}))
+    f = js("A.faits(v.c)", c=centrale(partage_kwh=0, euros={"prod": [-5000, -5000, 2000], "conso": None}))
+    assert "perte de 5\u202f000 € par an en scénario normal, gain de 2\u202f000 € en scénario optimiste" in f
 
 
 @pytest.mark.parametrize("texte, attendu", [
@@ -230,7 +231,7 @@ def test_claude_sait_si_la_taxe_est_comptee():
 
 
 def test_claude_recoit_les_totaux_du_business_plan():
-    bp = {"voisins": 4, "gain_an": [-1000, 2300, 5000], "cumul": [-10_000, 23_000, 50_000], "retour_ans": 2.4, "minimum": 3, "plancher": 87, "prix": 95, "plafond": 128, "partis": 1, "bascules": ["Montage de l'opération", "Impayés"]}
+    bp = {"voisins": 4, "gain_an": [-1000, 2300, 5000], "cumul": [-10_000, 23_000, 50_000], "duree": 3, "minimum": 3, "plancher": 87, "prix": 95, "plafond": 128, "bascules": ["Frais de gestion", "Impayés"]}
     f = js("A.faits(v.c)", c=centrale(bp=bp)).replace("\u202f", " ").replace("\xa0", " ")
-    assert "Business plan sur 10 ans" in f and "gain de 2 300 €" in f and "Montage de l'opération" in f and "3 voisins" in f
+    assert "Business plan sur 3 ans" in f and "gain de 2 300 €" in f and "Frais de gestion, Impayés" in f and "3 voisins" in f
     assert "Business plan" not in js("A.faits(v.c)", c=centrale())

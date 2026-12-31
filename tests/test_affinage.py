@@ -191,7 +191,8 @@ def test_chaque_voisin_a_son_contrat_probable(brut):
 def test_un_meme_prix_pour_tous(brut):
     e = etat(brut, affinage={"prix": {"acc": 100, "vente": 80, "frais_an": 1000}})
     mwh = e["total_kwh"] / 1000
-    assert [r["prix"] for r in e["rangs"]] == [100] * 3 and e["euros"]["prod"] == pytest.approx([mwh * 20 - 1000] * 3)
+    assert [r["prix"] for r in e["rangs"]] == [100] * 3 and e["euros"]["prod"][:2] == pytest.approx([mwh * 20 - 1000] * 2)
+    assert e["euros"]["prod"][2] > e["euros"]["prod"][1] and all(r["prix_haut"] > 100 for r in e["rangs"])        # l'optimiste vise le prix le plus haut
 
 
 def test_voisin_qui_n_y_gagnerait_pas_n_est_pas_recrute(brut):
@@ -481,7 +482,7 @@ def test_les_plus_perdants_partent_d_abord(brut):
 
 def test_la_phrase_n_accuse_pas_le_contrat_quand_c_est_la_gestion():
     e = {"euros": {"prod": [0, 0, 0]}, "verdict": "non", "rangs": [], "hors": [{"etat": "prix", "perdant": True}]}
-    assert "frais de gestion" in js("return A.phrase(v.e);", e=e) and "contrat" not in js("return A.phrase(v.e);", e=e)
+    assert "frais" in js("return A.phrase(v.e);", e=e) and "contrat" not in js("return A.phrase(v.e);", e=e)
     e["hors"].append({"etat": "prix"})
     assert "contrat du producteur" in js("return A.phrase(v.e);", e=e)
 
@@ -571,7 +572,7 @@ def test_l_origine_d_un_ajout_est_gardee_si_elle_est_propre():
 def suffisent(brut, affinage=None, prix=PRIX, par=PAR, **centrale):
     return js("const c = v.c, e = A.calculer(M, c, v.par, {}, v.aff, v.prix), r = A.suffisent(M, c, e);"
               "return { r, prod: e.cas.map(x => x.euros.prod?.[1] ?? null), verdict: e.verdict,"
-              " verif: r && [0, 1].map(n => { const x = e.cas[r.cas], l = r.qui.slice(0, r.qui.length - n).map(q => x.gardes.find(g => g.cle === q.cle)); return P.euros(l, A.partager(M, c, l).par, x.plancher, x.frais).prod[1]; }) };"
+              " verif: r && [0, 1].map(n => { const x = e.cas[r.cas], l = r.qui.slice(0, r.qui.length - n).map(q => x.gardes.find(g => g.cle === q.cle)); return P.euros(l, A.partager(M, c, l).par, x.plancher, x.ecos[0]).prod[1]; }) };"
               .replace("P.euros", f"require({json.dumps(str(APP / 'prix.js'))}).euros"),
               brut, c=CENTRALE | centrale, par=par, aff=affinage or {}, prix=prix)
 
@@ -612,7 +613,7 @@ def test_avec_le_complement_garde_quand_c_est_la_seule_voie(brut):
 
 def test_qui_suffirait_a_lui_seul(brut):
     x = js("const e = A.calculer(M, v.c, v.par, {}, {}, v.prix), r = A.suffisent(M, v.c, e), x = e.cas[0], P = require(v.f);"
-           "return [r.seuls.map(s => s.cle).sort(), x.gardes.filter(g => P.euros([g], A.partager(M, v.c, [g]).par, x.plancher, x.frais).prod[1] > 0).map(g => g.cle).sort()];",
+           "return [r.seuls.map(s => s.cle).sort(), x.gardes.filter(g => P.euros([g], A.partager(M, v.c, [g]).par, x.plancher, x.ecos[0]).prod[1] > 0).map(g => g.cle).sort()];",
            brut, c=CENTRALE, par=PAR, prix=CHERS | {"frais_an": [100, 150, 200]}, f=str(APP / "prix.js"))
     assert x[0] == x[1] and x[0]
 

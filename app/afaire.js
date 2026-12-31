@@ -7,7 +7,8 @@ const AFaire = (() => {
     const r = rappels.find(x => ici(x.centrale));
     if (r) { pris.add(r.centrale); l.push({ sorte: "Rappeler", id: r.centrale, vers: r.id, titre: r.id.startsWith("c_") ? nom(ici(r.centrale)) : r.qui || "Voisin sans nom", dit: quand(r), reste: rappels.length - 1 }); }
     for (const c of centrales) { if (!suivie(c) || ecartee(c) || pris.has(c.id) || c.verdict === "non") continue; const q = question(c); if (!q) continue; pris.add(c.id); l.push({ sorte: "Demander", id: c.id, titre: nom(c), dit: q }); break; }
-    const n = centrales.find(c => c.verdict === "interessant" && !suivie(c) && !ecartee(c) && !contactee(c) && !pris.has(c.id));
+    /* Aucune centrale intéressante sans complément confirmé : la meilleure à creuser vaut mieux qu'un écran vide. */
+    const libre = v => centrales.find(c => c.verdict === v && !suivie(c) && !ecartee(c) && !contactee(c) && !pris.has(c.id)), n = libre("interessant") || libre("creuser");
     if (n) l.push({ sorte: "Regarder", id: n.id, titre: nom(n), dit: "" });
     return l;
   }

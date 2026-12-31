@@ -37,3 +37,10 @@ def test_rappel_d_une_centrale_disparue_passe():
 
 def test_ni_non_ni_sans_question():
     assert js([c("1", "non", suivie=True), c("2", suivie=True)], (), {"1": "Q ?"})["l"] == []
+
+
+def test_sans_centrale_interessante_on_regarde_la_meilleure_a_creuser():
+    """L'accueil disait « Rien à faire » alors que 21 centrales étaient à creuser."""
+    r = js([c("1", "non"), c("2", "creuser"), c("3", "creuser")])
+    assert [(x["sorte"], x["id"]) for x in r["l"]] == [("Regarder", "2")]
+    assert js([c("1", "creuser"), c("2")])["l"][0]["id"] == "2"

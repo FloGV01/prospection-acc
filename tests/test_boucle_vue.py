@@ -64,7 +64,7 @@ def test_les_centrales_proposees():
 
 def test_les_reglages_d_un_producteur_ajoute():
     h = js("return V.reglages(v.p, v.l, v.o);", p=P[1], l=P, o={"vente": 82.5, "complement": None, "concerne": True, "indice": "environ 90"})
-    assert 'data-boucle="vente"' in h and 'value="82,5"' in h and h.count('data-fiche="boucleComplement"') == 3
+    assert 'data-boucle="vente"' in h and 'value="82,5"' in h and h.count('data-fiche="boucleComplement"') == 2 and "Pas confirmé" in h
     assert '<option value="B">À part' in h and "Même que Hangar &lt;Un&gt;" in h
     assert "boucleComplement" not in js("return V.reglages(v.p, v.l, v.o);", p=P[1], l=P, o={"concerne": False, "indice": ""})
 
@@ -93,7 +93,7 @@ def test_un_seul_plan_pour_deux_centrales_du_meme_proprietaire():
 
 
 def test_les_faits_pour_claude_disent_qui_perd():
-    code = ("const A = R('affinage'), An = R('analyse'); const e = { producteurs: v.p, proprietaires: v.p.map(p => ({ ...p, ids: [p.id] })), taxe: 'partie', hors: [], cas: [], rangs: [], euros: { prod: [500, 3100, 6200], conso: null }, total_kwh: 300000, autoconsommation: .2, nombre: 0, plancher: null, prix_donnes: {}, centrale: { kwh_an: 1650000 } };"
+    code = ("const A = R('affinage'), An = R('analyse'); const e = { producteurs: v.p, proprietaires: v.p.map(p => ({ ...p, ids: [p.id] })), taxe: 'partie', hors: [], cas: [{ ecos: v.p.map(() => ({ commission: 15 })) }], duree: 3, rangs: [], euros: { prod: [500, 3100, 6200], conso: null }, total_kwh: 300000, autoconsommation: .2, nombre: 0, plancher: null, prix_donnes: {}, centrale: { kwh_an: 1650000 } };"
             "return An.faits(A.vue({ nom: 'Hangar', commune: 'Ici', kw: 1000, kwh_an: 1100000, localisation: 'adresse', contrat: 'x', acc: 'oui', plancher: { source: 's', prix: null }, derogations: {}, alertes: [], voisins: [], confiance: 'B', origine_production: 'registre' }, e, null));")
     t = js(code, p=[p | {"plancher": [80, 90, 100]} for p in P])
     assert "2 producteurs" in t and "Hangar Deux" in t and "perte de 900 €" in t and "1 650 MWh" in t and "moins de 1 MW" in t
@@ -131,7 +131,7 @@ def test_un_seul_plan_ne_se_lit_pas_dans_un_tiers_d_ecran():
     code = BOUCLE + "return C.cles(vue('A'));"
     un = js(code, l=CFG["bp"]["reglages"], f=CFG["finance"], meme=True)
     deux = js(code, l=CFG["bp"]["reglages"], f=CFG["finance"])
-    assert ">VAN<" in un and "Centrale B" in deux
+    assert ">Normal<" in un and "Centrale B" in deux
 
 
 def test_le_prix_se_demande_a_celui_qui_manque():

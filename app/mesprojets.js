@@ -5,8 +5,8 @@ let ouverte = false, archives = false, fait = 0; const SOUFFLE_MS = 500, gestes 
 
 /* Un projet ne se recalcule que si quelque chose a changé pour lui. */
 function calculer(id, p, c) {
-  const boucle = app.boucle(id, p, c), cle = JSON.stringify([app.faits, app.affinages[c.id], p.choix, p.prix, p.cercle, p.optimum, p.producteurs, app.prix, app.engages]); let m = memoire.get(id);
-  if (m?.cle !== cle || m.c !== c || m.boucle !== boucle) memoire.set(id, m = { cle, c, boucle, e: Affinage.calculer(app.moteur, c, app.par, app.faits, { ...Projets.vue(app.affinages[c.id], p), ...(boucle ? { boucle } : {}) }, app.prix, false, app.engages) });
+  const boucle = app.boucle(id, p, c), cle = JSON.stringify([app.faits, app.affinages[c.id], p.choix, p.prix, p.bp, p.cercle, p.optimum, p.producteurs, app.prix, app.engages]); let m = memoire.get(id);
+  if (m?.cle !== cle || m.c !== c || m.boucle !== boucle) memoire.set(id, m = { cle, c, boucle, e: Affinage.calculer(app.moteur, c, app.par, app.faits, { ...Projets.vue(app.affinages[c.id], p), bp: Projets.plan(app.bp, p), ...(boucle ? { boucle } : {}) }, app.prix, false, app.engages) });
   return m.e;
 }
 function info(id) {

@@ -34,10 +34,7 @@ ${crans.map(v => `<span class="cran nb" style="top:${(y(v) / 1.2).toFixed(1)}%">
 <p class="leg">${solaire ? '<span><i class="pt bleu"></i>Solaire</span>' : ""}<span><i class="pt pale"></i>${solaire ? "Autre électricité" : "Ses besoins"}</span></p>`;
   }
 
-  /* Dans la liste : sa journée sur les heures de soleil, sans chiffre. */
-  const mini = (jour, soleil) => { const y = v => (24 - v * 22).toFixed(1), h = Math.max(...soleil) || 1; return `<svg class="mini" viewBox="0 0 72 24" preserveAspectRatio="none" aria-hidden="true"><path d="${trait(soleil.map(v => v / h), y, 72)}L72 24L0 24Z" fill="var(--g1)" opacity=".18"/><path d="${trait(jour, y, 72)}" fill="none" stroke="var(--g2)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`; };
-
   const origine = v => v.courbe ? "Sa vraie courbe." : v.source === "confirmé par toi" || v.ajoute ? "Total donné par toi, forme type de son activité." : v.confiance === "A" ? "Total mesuré, forme type de son activité." : v.confiance === "B" ? "Total tiré d'un diagnostic énergétique, forme type de son activité." : "Total et forme estimés d'après son activité.";
-  return { journee, legende, weekend, mois, mini, origine, heure };
+  return { journee, legende, weekend, mois, origine, heure };
 })(typeof module !== "undefined" ? require("./calculs.js") : Calculs);
 if (typeof module !== "undefined") module.exports = Profil;

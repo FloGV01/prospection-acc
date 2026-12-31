@@ -1,7 +1,7 @@
 /* Ce que Florent sait mieux que l'estimation. Testé par tests/test_affinage.py.
    Les faits (consommation, nom, activité) valent pour toutes les centrales ; les choix, ajouts et prix pour une seule.
    L'estimation de départ n'est jamais modifiée : on pose les corrections par-dessus, à chaque calcul. */
-const Affinage = ((K, P, F, T, Cb, J, B) => {
+const Affinage = ((K, P, F, T, Cb, J, B, E) => {
   const ACTIVITES = Object.fromEntries(`01 Agriculture|02 Sylviculture|03 Pêche|05 Houille|06 Hydrocarbures|07 Minerais|08 Carrières|09 Services aux mines|10 Industrie alimentaire|11 Boissons|12 Tabac|13 Textile|14 Habillement|15 Cuir et chaussure|16 Bois|17 Papier et carton|18 Imprimerie|19 Raffinage|20 Chimie|21 Pharmacie|22 Caoutchouc et plastique|23 Verre, béton, minéraux|24 Métallurgie|25 Produits en métal|26 Électronique|27 Équipements électriques|28 Machines|29 Automobile|30 Autres véhicules|31 Meubles|32 Autres industries|33 Réparation de machines|35 Énergie|36 Eau potable|37 Eaux usées|38 Déchets|39 Dépollution|41 Construction de bâtiments|42 Génie civil|43 Travaux du bâtiment|45 Garage et vente automobile|46 Commerce de gros|47 Commerce de détail|49 Transport terrestre|50 Transport par eau|51 Transport aérien|52 Entrepôt et logistique|53 Poste et courrier|55 Hébergement|56 Restauration|58 Édition|59 Cinéma et audiovisuel|60 Radio et télévision|61 Télécommunications|62 Informatique|63 Services d'information|64 Banque|65 Assurance|66 Services financiers|68 Immobilier|69 Droit et comptabilité|70 Siège et conseil|71 Architecture et ingénierie|72 Recherche|73 Publicité|74 Autres services spécialisés|75 Vétérinaire|77 Location|78 Intérim|79 Voyages|80 Sécurité|81 Nettoyage et espaces verts|82 Services administratifs|84 Administration publique|85 Enseignement|86 Santé|87 Hébergement médico-social|88 Action sociale|90 Spectacle|91 Bibliothèques et musées|92 Jeux|93 Sport et loisirs|94 Associations|95 Réparation de biens|96 Services à la personne|97 Emploi à domicile|98 Logements en immeuble|99 Organisations internationales`.split("|").map(l => [l.slice(0, 2), l.slice(3)]));
   const activite = naf2 => ACTIVITES[naf2] || "activité inconnue";
   const secteur = naf2 => { const n = /^\d+$/.test(naf2) ? +naf2 : 99; return n <= 3 ? "AGRICULTURE" : n <= 43 ? "INDUSTRIE" : "TERTIAIRE"; };
@@ -33,6 +33,8 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
   const lireCercle = v => { v = objet(v); return fini(v.x) && fini(v.y) && v.x * v.x + v.y * v.y <= 1.02 && Array.isArray(v.m) && v.m.length === 2 && v.m.every(fini) && Math.hypot(...v.m) <= 1010 && Array.isArray(v.de) && v.de.length === 2 && v.de.every(fini) && Array.isArray(v.voisins) && v.voisins.length <= 1000 && v.voisins.every(x => Array.isArray(x) && x.length === 2 && /^[A-Za-z0-9]+$/.test(x[0]) && fini(x[1]) && x[1] >= 0) ? { x: v.x, y: v.y, m: v.m, de: v.de, voisins: v.voisins } : null; };
   /* Le groupe pris dans la recherche de l'optimum (optimum.js) : le prix de chaque voisin, 0 pour un ajout non retenu. */
   const lireOptimum = v => { v = objet(v); const l = Object.entries(objet(v.voisins)), ici = ([k]) => /^[A-Za-z0-9]+$/.test(k); return l.length && l.length <= 1000 && l.every(x => ici(x) && fini(x[1]) && x[1] >= 0 && x[1] <= PRIX.vente) ? { voisins: Object.fromEntries(l) } : null; };
+  /* Le prix convenu avec un voisin pour cette centrale, en €/MWh : un pour l'hiver, un pour l'été. auto : gardé tout seul au moment de son accord. */
+  const prixJuste = v => typeof v === "number" && v >= 0 && v <= PRIX.vente, lireConvenu = v => { v = objet(v); return prixJuste(v.hiver) && prixJuste(v.ete) ? { hiver: v.hiver, ete: v.ete, ...(v.auto === 1 ? { auto: 1 } : {}) } : null; };
   function lireAffinage(a) {
     a = objet(a); const cercle = lireCercle(a.cercle), optimum = lireOptimum(a.optimum);
     const garder = (o, lire) => Object.fromEntries(Object.entries(objet(o)).map(([k, v]) => [k, lire(objet(v))]).filter(([, v]) => v));
@@ -40,18 +42,18 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
       choix: garder(a.choix, v => ETATS.includes(v.etat) && v.etat !== "recruter" ? net({ etat: v.etat, qui: nom(v.qui), commun: v.etat === "retire" && ["accord", "refus"].includes(v.commun) ? v.commun : undefined }) : null),
       ajoutes: garder(a.ajoutes, v => { const r = net({ nom: nom(v.nom), kwh_an: energie(v.kwh_an), naf2: code(v.naf2), paye: paye(v.paye), de: /^[0-9a-f]{12}$/.test(v.de) ? v.de : undefined, ...appris(v) }); return r.nom && r.kwh_an && r.naf2 ? { ...r, ...(ETATS.includes(v.etat) ? { etat: v.etat } : {}) } : null; }),
       prix: Object.fromEntries(Object.entries(objet(a.prix)).filter(([k, v]) => PRIX[k] && typeof v === "number" && v >= 0 && v <= PRIX[k])),
-      ...(cercle ? { cercle } : {}), ...(optimum ? { optimum } : {}),
+      convenus: garder(a.convenus, lireConvenu), ...(cercle ? { cercle } : {}), ...(optimum ? { optimum } : {}),
     };
   }
 
   /* Il a dit oui, même si la version de travail l'écarte : des projets comptent sur lui. */
   const ditOui = v => v.etat === "accord" || v.commun === "accord";
 
-  /* Une ligne de la base par correction : f_<voisin>_<champ>, c_<centrale>_<voisin>, a_<centrale>_<ajout>, p_<centrale>_<prix>, g_<centrale>_<champ>, n_<centrale ajoutée>, s_v_<voisin> et s_c_<centrale> pour les appels, q_<voisin>_ecartes et q_<voisin>_passe pour la séance de noms, b_<centrale ou tous>_<réglage> pour le business plan.
+  /* Une ligne de la base par correction : f_<voisin>_<champ>, c_<centrale>_<voisin>, t_<centrale>_<voisin> pour le prix convenu, a_<centrale>_<ajout>, p_<centrale>_<prix>, g_<centrale>_<champ>, n_<centrale ajoutée>, s_v_<voisin> et s_c_<centrale> pour les appels, q_<voisin>_ecartes et q_<voisin>_passe pour la séance de noms, b_<centrale ou tous>_<réglage> pour le business plan.
      Un projet a ses propres lignes : j_<projet>_<champ>, e_<projet>_<centrale> pour chaque producteur ajouté à la boucle, et c_, p_, b_ avec son identifiant à la place de la centrale. */
-  const ligne = { fait: (cle, champ) => `f_${cle}_${champ}`, choix: (centrale, cle) => `c_${centrale}_${cle}`, ajout: (centrale, cle) => `a_${centrale}_${cle}`, prix: (centrale, quoi) => `p_${centrale}_${quoi}`, cercle: portee => `o_${portee}_cercle`, optimum: portee => `o_${portee}_optimum`, implantation: (centrale, champ) => `g_${centrale}_${champ}`, nouvelle: centrale => `n_${centrale}`, suivi: id => `s_${id}`, question: (cle, champ) => `q_${cle}_${champ}`, bp: (portee, quoi) => `b_${portee}_${quoi}` };
+  const ligne = { fait: (cle, champ) => `f_${cle}_${champ}`, choix: (centrale, cle) => `c_${centrale}_${cle}`, convenu: (centrale, cle) => `t_${centrale}_${cle}`, ajout: (centrale, cle) => `a_${centrale}_${cle}`, prix: (centrale, quoi) => `p_${centrale}_${quoi}`, cercle: portee => `o_${portee}_cercle`, optimum: portee => `o_${portee}_optimum`, implantation: (centrale, champ) => `g_${centrale}_${champ}`, nouvelle: centrale => `n_${centrale}`, suivi: id => `s_${id}`, question: (cle, champ) => `q_${cle}_${champ}`, bp: (portee, quoi) => `b_${portee}_${quoi}` };
   /* Les clés finissent dans des attributs HTML : rien d'autre que des lettres et des chiffres. */
-  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[ca]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwh_an|date_service|contrat|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|e_P[A-Za-z0-9]{8}_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|zone|lieu|etape|note|archive|repere))$/;
+  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[cat]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwh_an|date_service|contrat|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|e_P[A-Za-z0-9]{8}_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|zone|lieu|etape|note|archive|repere))$/;
   const ligneValide = (id, d) => FORME.test(id) && d.valeur !== undefined;
   function depuisLignes(lignes) {
     const faits = {}, affinages = {}, implantations = {}, nouvelles = {}, suivis = {}, bp = {}, bruts = {}, questions = {};
@@ -61,6 +63,7 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
       if (J.estProjet(portee) && "jcpboe".includes(sorte)) { const p = bruts[portee] ??= { choix: {}, prix: {}, bp: {}, producteurs: {} }; (sorte === "j" || sorte === "o" ? p : p[{ c: "choix", p: "prix", b: "bp", e: "producteurs" }[sorte]])[quoi] = d.valeur; }
       else if (sorte === "e" || sorte === "z") continue;      // z : une étude demandée avant le 30/12/2026, quand la carte de France ne créait pas de projet
       else if (sorte === "o") (affinages[portee] ??= { choix: {}, ajoutes: {}, prix: {} })[quoi] = d.valeur;
+      else if (sorte === "t") ((affinages[portee] ??= { choix: {}, ajoutes: {}, prix: {} }).convenus ??= {})[quoi] = d.valeur;
       else if (sorte === "f") (faits[portee] ??= {})[quoi] = d.valeur;
       else if (sorte === "q") (questions[portee] ??= {})[quoi] = d.valeur;
       else if (sorte === "n") nouvelles[portee] = d.valeur;
@@ -75,7 +78,7 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
 
   /* Une centrale ajoutée à la main part avec toutes ses corrections. remet : de quoi annuler. */
   function supprimer(lignes, centrale) {
-    const siennes = Object.entries(lignes).filter(([id, d]) => (id === ligne.suivi("c_" + centrale) || /^[ngcapbo]_/.test(id) && id.split("_")[1] === centrale) && d.valeur !== null);
+    const siennes = Object.entries(lignes).filter(([id, d]) => (id === ligne.suivi("c_" + centrale) || /^[ngcapbot]_/.test(id) && id.split("_")[1] === centrale) && d.valeur !== null);
     return { efface: Object.fromEntries(siennes.map(([id]) => [id, { valeur: null }])), remet: Object.fromEntries(siennes.map(([id, { valeur }]) => [id, { valeur }])) };
   }
 
@@ -118,10 +121,11 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
 
   /* Un curseur de prix redemande sans cesse le même partage : on garde les derniers. */
   const memoires = new WeakMap();
-  function partager(M, centrale, voisins) {
+  /* hiver : avec les heures où chacun reçoit (moteur.js). */
+  function partager(M, centrale, voisins, hiver = null) {
     let m = memoires.get(M); if (!m) memoires.set(M, m = new Map());
-    const k = `${centrale.id}|${centrale.production}|${centrale.kwh_an}` + voisins.map(v => `|${v.cle}:${v.kwh_an}:${v.forme}`).join(""); let r = m.get(k);
-    if (!r) { if (m.size > 1500) m.clear(); m.set(k, r = M.partage(centrale, voisins)); } return r;
+    const k = `${hiver ? "h" : ""}${centrale.id}|${centrale.production}|${centrale.kwh_an}` + voisins.map(v => `|${v.cle}:${v.kwh_an}:${v.forme}`).join(""); let r = m.get(k);
+    if (!r) { if (m.size > 1500) m.clear(); m.set(k, r = M.partage(centrale, voisins, hiver)); } return r;
   }
 
   const boucles = new WeakMap();
@@ -131,9 +135,19 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
     if (!r) { if (m.size > 300) m.clear(); m.set(k, r = M.partageBoucle(centrale.producteurs, voisins)); } return r;
   }
   /* Ce que gagnent le producteur et les voisins. Dans une boucle, chaque producteur compte avec son propre prix de vente. */
-  function compter(M, centrale, voisins, par, bas, frais, planchers) {
-    const euros = P.euros(voisins, par, bas, frais); if (!centrale.producteurs) return { euros, plancher: bas };
-    const x = B.compter(centrale, voisins, repartir(M, centrale, voisins), planchers, frais); return { euros: { ...euros, prod: x.prod }, plancher: x.plancher, producteurs: x.producteurs };
+  function compter(M, centrale, voisins, par, bas, ecos, planchers) {
+    const euros = P.euros(voisins, par, bas, ecos[0]); if (!centrale.producteurs) return { euros, plancher: bas };
+    const x = B.compter(centrale, voisins, repartir(M, centrale, voisins), planchers, ecos); return { euros: { ...euros, prod: x.prod }, plancher: x.plancher, producteurs: x.producteurs };
+  }
+
+  /* Un accord fige le prix affiché : ensuite, ni la durée ni les frais ne le changent. Un accord repris rend le prix proposé, sauf si Florent l'avait réglé lui-même. */
+  const accorder = (centrale, v, etat, convenu, deux) => etat === "accord" && !convenu && v.paye_saisons && deux ? { [ligne.convenu(centrale, v.cle)]: { valeur: { hiver: deux[0], ete: deux[1], auto: 1 } } } : etat === "recruter" && convenu?.auto ? { [ligne.convenu(centrale, v.cle)]: { valeur: null } } : {};
+
+  /* Ce que rapporte un voisin à ce prix moyen, une fois d'accord : au producteur (ou à tous ceux de la boucle) et à lui, par an, avant les frais fixes.
+     e : rendu de calculer. null : il ne reçoit rien, ou n'est plus dans le calcul. */
+  function apport(M, e, v, prix) {
+    const { par, ecos, plancher } = e.cas[0]; if (!(par[v.cle] > 0)) return null; const w = [{ ...v, prix }], un = (eco, par) => P.gagner(eco, w, () => 1, "prix", par), ps = e.centrale?.producteurs;
+    return { prod: !plancher ? null : ps ? ps.reduce((s, p, i) => s + un(ecos[i], repartir(M, e.centrale, e.gardes).producteurs[p.id].par), 0) : un(ecos[0], par), conso: par[v.cle] / 1000 * (v.haut[1] - prix) - (v.gestion || 0) };
   }
 
   /* L'ordre de recrutement est le calcul le plus long : à 20 km, une demi-seconde. */
@@ -151,26 +165,43 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
     return vrai ? Math.min(1, Math.abs(seul(M.ajouter(resume.forme)) / vrai - 1)) : 0;
   }
 
-  /* Un des cas de prix : qui y gagne assez pour être recruté, à quel prix, et ce que chacun y gagne.
-     Un accord déjà donné reste compté, même s'il ne laisse plus de marge au producteur.
+  /* Ce que paie un voisin aux heures où il reçoit, et ce que lui coûte la gestion. recu : ces heures, une fois le solaire partagé avec les autres. */
+  function payer(M, centrale, v, base, recu) {
+    const s = v.facture && F.auSoleil(M, centrale, v, v.facture, base, recu), w = s ? { ...v, paye: s.paye, parts: s.parts } : v, contrat = T.probable(M, centrale, w, base, recu), haut = P.plafond(centrale, base, contrat, w.paye), accise = P.accise(centrale, base, contrat)[1];
+    /* Un prix tapé, sans facture : l'écart entre l'hiver et l'été est celui de son contrat probable. */
+    const paye = haut[1] - accise, l = s ? s.saisons : (contrat.saisons || [null, null]).map(x => x === null || !contrat.paye[1] ? paye : x * paye / contrat.paye[1]);
+    return { ...w, contrat, haut, accise, hiver: (s || contrat).hiver ?? 0, paye_saisons: l.map(x => x + accise), gestion: P.gestion(T.taille(w, base) * 1000, base) * P.foyers(w, base) };
+  }
+
+  /* Un des cas de prix : qui y gagne assez pour être recruté, à quel prix, et ce que chacun y gagne. Un voisin y gagne s'il économise 10 % et son minimum en euros.
+     Un accord déjà donné reste compté, même s'il ne laisse plus de marge au producteur. Un prix convenu l'emporte sur tous les autres.
      donnes.optimum : le groupe et les prix pris dans la recherche de l'optimum ; un prix commun tapé ensuite l'emporte. */
-  function bilan(M, centrale, voisins, base, donnes, quoi) {
-    const bas = P.plancher(centrale, base, donnes.vente, quoi === "garde"), planchers = centrale.producteurs && P.planchers(centrale, base, quoi === "garde"), frais = donnes.frais_an === undefined ? base.frais_an : [donnes.frais_an, donnes.frais_an, donnes.frais_an], chers = [], laisses = [], pris = donnes.optimum?.voisins; let gardes = [];
+  function bilan(M, centrale, voisins, base, donnes, quoi, su) {
+    const garde = quoi === "garde", ecos = E.economies(centrale, donnes, base, su, garde), eco = ecos[0], bas = P.plancher(centrale, base, donnes.vente, garde, ecos), planchers = centrale.producteurs && P.planchers(centrale, base, garde, ecos), frais = donnes.frais_an === undefined ? base.frais_an : [donnes.frais_an, donnes.frais_an, donnes.frais_an];
+    const mini = donnes.min_voisin ?? base.min_voisin ?? 0, chers = [], laisses = [], pris = donnes.optimum?.voisins, connu = !!bas || donnes.acc !== undefined, fige = v => donnes.convenus?.[v.cle]; let gardes = [];
+    /* Le prix d'un voisin. null : il n'y gagnerait pas ses 10 %. Un optimum ou un prix convenu se garde tel quel, tant que le voisin n'y perd pas. */
+    const fixer = v => {
+      const c = fige(v), voulu = pris?.[v.cle], accord = v.etat === "accord"; if (c) { const p = P.moyenne(v, c); return accord || p <= v.haut[1] ? p : null; }
+      if (voulu && donnes.acc === undefined) return accord || voulu <= v.haut[1] * (1 - base.gain_voisin) + .01 ? voulu : null;
+      const p = P.proposer(v.haut, bas, base, donnes.acc, eco.commission); return p === null && accord && connu ? donnes.acc ?? v.haut[1] * (1 - base.gain_voisin) : p;
+    };
     for (const v of voisins) {
-      const contrat = T.probable(M, centrale, v, base), accise = P.accise(centrale, base, contrat)[1], haut = P.plafond(centrale, base, contrat, v.paye), voulu = pris?.[v.cle];
-      if (pris && v.etat !== "accord" && !voulu && (voulu === 0 || !v.ajoute)) { laisses.push({ ...v, contrat, haut, prix: null, accise }); continue; }
-      let prix = voulu && donnes.acc === undefined ? voulu <= haut[1] || v.etat === "accord" ? voulu : null : P.proposer(haut, bas, base, donnes.acc);
-      if (prix === null && v.etat === "accord" && (bas || donnes.acc !== undefined)) prix = donnes.acc ?? haut[1] * (1 - base.gain_voisin);
-      (prix === null && (bas || donnes.acc !== undefined) ? chers : gardes).push({ ...v, contrat, haut, prix, accise, gestion: P.gestion(T.taille(v, base) * 1000, base) * P.foyers(v, base) });
+      const w = { ...payer(M, centrale, v, base, null), convenu: !!fige(v) }, voulu = pris?.[v.cle];
+      if (pris && v.etat !== "accord" && !voulu && !fige(v) && (voulu === 0 || !v.ajoute)) { laisses.push({ ...w, prix: null }); continue; }
+      const prix = fixer(w); (prix === null && connu ? chers : gardes).push({ ...w, prix });
     }
-    /* La gestion ferait perdre certains voisins : on ne les démarche pas. Les plus perdants partent d'abord, leur part revient aux autres. */
-    let r = partager(M, centrale, gardes); const net = v => r.par[v.cle] / 1000 * (v.haut[1] - v.prix) - v.gestion;
+    /* Une fois le solaire partagé, chacun en reçoit moins, à d'autres heures : son prix payé change, et son gain aussi. Ceux qui n'y gagnent pas assez
+       partent, les plus perdants d'abord, et leur part revient aux autres. */
+    let r; const net = v => v.prix === null ? -Infinity : r.par[v.cle] / 1000 * (v.haut[1] - v.prix) - v.gestion;
     for (;;) {
-      const perdants = gardes.filter(v => v.etat !== "accord" && v.prix !== null && net(v) < 0).sort((a, b) => net(a) - net(b)); if (!perdants.length) break;
+      r = partager(M, centrale, gardes, base.hiver); gardes = gardes.map(v => { const w = payer(M, centrale, v, base, r.heures[v.forme]); return { ...w, prix: fixer(w) }; });
+      const perdants = !connu ? [] : gardes.filter(v => v.etat !== "accord" && net(v) < (fige(v) ? 0 : mini - 1)).sort((a, b) => net(a) - net(b)); if (!perdants.length) break;
       const partent = new Set(perdants.slice(0, Math.ceil(perdants.length / 2)));
-      gardes = gardes.filter(v => !partent.has(v)); chers.push(...[...partent].map(v => ({ ...v, perdant: true }))); r = partager(M, centrale, gardes);
+      gardes = gardes.filter(v => !partent.has(v)); chers.push(...[...partent].map(v => ({ ...v, perdant: true })));
     }
-    return { quoi, frais, gardes, chers, laisses, nombre: gardes.length, total_kwh: r.total_kwh, autoconsommation: r.autoconsommation, par: r.par, ...compter(M, centrale, gardes, r.par, bas, frais, planchers) };
+    gardes = gardes.map(v => { const oui = v.etat === "accord" || v.prix === null, prix_haut = oui ? v.prix : P.auPlusHaut(v, r.par[v.cle], base, mini), c = fige(v) && [fige(v).hiver, fige(v).ete], deux = c || P.saisons(v, v.prix); return { ...v, prix_haut, saisons: deux, saisons_haut: prix_haut === v.prix ? deux : P.saisons(v, prix_haut) }; });
+    const compte = compter(M, centrale, gardes, r.par, bas, ecos, planchers), scenarios = P.compter(gardes, r.par, eco.part).map((s, i) => ({ ...s, gain: compte.euros.prod && compte.euros.prod[1 + i] }));
+    return { quoi, frais, gardes, chers, laisses, nombre: gardes.length, total_kwh: r.total_kwh, autoconsommation: r.autoconsommation, par: r.par, duree: eco.duree, ecos, scenarios, ...compte };
   }
 
   /* Une vraie facture l'emporte sur le prix saisi à la main. Le prix qu'elle donne dépend de la centrale : il est pesé par son soleil. */
@@ -189,7 +220,7 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
      engages : un voisin d'accord avec une autre centrale sort du calcul, sauf si Florent a noté autre chose ici.
      affinage.boucle : les autres producteurs du projet (voir boucle.js). Tout se calcule alors sur leurs productions réunies, rendues dans « centrale ». */
   function calculer(M, seule, par, faits, affinage, base, detail = true, engages = {}) {
-    let centrale = B.assembler(M, seule, affinage?.boucle); const a = lireAffinage(affinage), avant = depart(centrale, par), boucle = !!centrale.producteurs, dansBoucle = id => id === centrale.id || boucle && centrale.producteurs.some(p => p.id === id);
+    const su = affinage?.bp; let centrale = B.assembler(M, seule, affinage?.boucle); const a = lireAffinage(affinage), avant = depart(centrale, par), boucle = !!centrale.producteurs, dansBoucle = id => id === centrale.id || boucle && centrale.producteurs.some(p => p.id === id);
     /* Le cercle choisi ne vaut plus si la centrale a bougé, ou si son périmètre est passé à 10 ou 20 km. */
     const cercle = a.cercle && !boucle && !centrale.perimetre && Math.hypot(centrale.x - a.cercle.de[0], centrale.y - a.cercle.de[1]) < .01 ? a.cercle : null;
     const voisins = (cercle ? depart({ ...centrale, voisins: cercle.voisins }, par) : avant).map(v => {
@@ -205,17 +236,17 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
     for (const [cle, x] of Object.entries(a.ajoutes)) voisins.push(facturer(M, centrale, mesurer(M, { cle, nom: x.nom, mention_nom: "confirmée", adresse: "", commune: "", naf2: x.naf2, secteur: secteur(x.naf2), kwh_an: x.kwh_an, paye: x.paye, forme: M.forme(x.naf2, secteur(x.naf2), x.kwh_an), confiance: "C", source: "ajouté par toi", distance_m: null, ajoute: true, ailleurs: [], etat: x.etat || "recruter", candidats: [], lieux: [] }, x), x.facture, base));
     const dedans = voisins.filter(v => v.etat === "recruter" || v.etat === "accord"); centrale = B.peser(M, centrale, dedans, a.prix);
     const juge = (l, donnes, centre = centrale) => {
-      const cas = P.cas(centre, donnes.complement).map(q => bilan(M, centre, l, base, donnes, q)), verdict = P.juger(cas), proprietaires = cas[0].producteurs && B.parProprietaire(cas[0].producteurs);
-      return { cas, proprietaires, verdict: verdict === "interessant" && proprietaires && B.perdants(proprietaires).length ? "creuser" : verdict };      // personne ne signe pour y perdre
+      const cas = P.cas(centre, donnes.complement).map(q => bilan(M, centre, l, base, donnes, q, su)), min_prod = donnes.min_prod ?? base.min_prod ?? 0, verdict = P.juger(cas, min_prod), proprietaires = cas[0].producteurs && B.parProprietaire(cas[0].producteurs);
+      return { cas, proprietaires, verdict: verdict === "interessant" && proprietaires && B.perdants(proprietaires, min_prod).length ? "creuser" : verdict };      // personne ne signe sans y gagner
     };
-    const { cas, verdict, proprietaires } = juge(dedans, a.optimum ? { ...a.prix, optimum: a.optimum } : a.prix), r = cas[0], cles = new Map(r.gardes.map(v => [v.cle, v]));      // le cas montré est le plus prudent
+    const { cas, verdict, proprietaires } = juge(dedans, { ...a.prix, convenus: a.convenus, ...(a.optimum ? { optimum: a.optimum } : {}) }), r = cas[0], cles = new Map(r.gardes.map(v => [v.cle, v]));      // le cas montré est le plus prudent
     const rangs = !detail ? [] : ordonner(M, centrale, r.gardes.map(v => ({ cle: v.cle, forme: v.forme, kwh_an: v.kwh_an, accord: v.etat === "accord", confiance: v.courbe || v.source === "confirmé par toi" ? "A" : v.confiance })))
       .map(o => { const v = cles.get(o.cle), kwh = r.par[o.cle]; return { ...v, ...o, part: r.total_kwh ? o.cumul_kwh / r.total_kwh : 0, recu_kwh: kwh, couverture: v.kwh_an ? kwh / v.kwh_an : 0, economie: v.prix === null ? null : v.haut.map(h => kwh / 1000 * (h - v.prix) - v.gestion) }; });
-    const tous = detail && partager(M, centrale, dedans), d = centrale.depart ? juge(depart(centrale.depart, par), {}, centrale.depart) : juge(avant, {}, B.peser(M, centrale, avant, {})), change = Object.keys(centrale.origines || {}), touche = voisins.some(v => v.corrige || v.ajoute || !["recruter", "ailleurs"].includes(v.etat)) || Object.keys(a.prix).some(k => !SEUILS.includes(k)) || !!cercle || !!a.optimum, connus = new Set(voisins.map(v => v.cle)), sortis = Object.entries(a.choix).filter(([k]) => !connus.has(k));
+    const tous = detail && partager(M, centrale, dedans), d = centrale.depart ? juge(depart(centrale.depart, par), {}, centrale.depart) : juge(avant, {}, B.peser(M, centrale, avant, {})), change = Object.keys(centrale.origines || {}), touche = voisins.some(v => v.corrige || v.ajoute || !["recruter", "ailleurs"].includes(v.etat)) || Object.keys(a.prix).some(k => !SEUILS.includes(k)) || !!cercle || !!a.optimum || Object.keys(a.convenus).length > 0, connus = new Set(voisins.map(v => v.cle)), sortis = Object.entries(a.choix).filter(([k]) => !connus.has(k));
     const petites = P.petites(centrale, base.accise_max_kw);
     return {
       centrale, ...(boucle ? { producteurs: r.producteurs, proprietaires } : {}),
-      optimum: a.optimum || null, cercle, cercle_perdu: !!a.cercle && !cercle && !boucle && !centrale.perimetre, total_kwh: r.total_kwh, autoconsommation: r.autoconsommation, euros: r.euros, verdict, cas, taxe: petites === 1 ? "evitee" : petites ? "partie" : base.accise_max_kw ? null : "due", plancher: r.plancher, frais: r.frais, prix_donnes: a.prix, rangs, gardes: r.gardes, nombre: r.nombre,
+      optimum: a.optimum || null, cercle, cercle_perdu: !!a.cercle && !cercle && !boucle && !centrale.perimetre, total_kwh: r.total_kwh, autoconsommation: r.autoconsommation, euros: r.euros, scenarios: r.scenarios, duree: r.duree, minimums: { voisin: a.prix.min_voisin ?? base.min_voisin ?? 0, prod: a.prix.min_prod ?? base.min_prod ?? 0 }, verdict, cas, taxe: petites === 1 ? "evitee" : petites ? "partie" : base.accise_max_kw ? null : "due", plancher: r.plancher, frais: r.frais, prix_donnes: a.prix, rangs, gardes: r.gardes, nombre: r.nombre,
       potentiel: tous && { kwh: tous.total_kwh, nombre: dedans.length },      // sans tenir compte des prix
       si_garde: r.gardes.every(v => v.etat === "accord") && cas[1]?.nombre > r.nombre ? { nombre: cas[1].nombre, kwh: cas[1].total_kwh } : null,      // sans le complément, personne d'autre que les accords ; avec, du monde : à dire, sans le compter
       hors: [...r.chers.map(v => ({ ...v, etat: "prix" })), ...r.laisses.map(v => ({ ...v, etat: "optimum" })), ...voisins.filter(v => !dedans.includes(v)).map(v => { const contrat = T.probable(M, centrale, v, base); return { ...v, contrat, accise: P.accise(centrale, base, contrat)[1] }; })], depart: { total_kwh: d.cas[0].total_kwh, euros: d.cas[0].euros, verdict: d.verdict },
@@ -227,40 +258,40 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
     };
   }
 
-  /* Combien de « oui » suffisent pour que le producteur y gagne, frais de gestion payés : ceux déjà donnés, puis les voisins qui lui rapportent le plus.
-     Le cas prudent d'abord, le complément gardé ensuite. null : même tous d'accord, il n'y gagne pas, ou son prix de vente est inconnu. */
+  /* Combien de « oui » suffisent pour que le producteur ait son minimum, avec ces seuls voisins : ceux déjà donnés, puis ceux qui lui rapportent le plus.
+     Le cas prudent d'abord, le complément gardé ensuite. null : même tous d'accord, il ne l'a pas, ou son prix de vente est inconnu. */
   function suffisent(M, centrale, e) {
-    centrale = e.centrale || centrale;
-    const i = e.cas.findIndex(x => x.euros.prod?.[1] > 0), x = e.cas[i]; if (!x) return null;
+    centrale = e.centrale || centrale; const mini = e.minimums.prod, assez = g => K.assez(g, mini), sur = l => l.map(v => ({ ...v, etat: "accord", prix_haut: v.prix }));
+    const essayer = (x, qui) => { const r = partager(M, centrale, qui); return { total_kwh: r.total_kwh, prod: compter(M, centrale, sur(qui), r.par, x.plancher, x.ecos, x.producteurs?.map(p => p.plancher)).euros.prod?.[1] ?? 0 }; };
+    const i = e.cas.findIndex(x => x.euros.prod && assez(essayer(x, x.gardes).prod)), x = e.cas[i]; if (!x) return null;
     const rapporte = v => x.par[v.cle] * (v.prix - x.plancher[1]), oui = x.gardes.filter(v => v.etat === "accord"), reste = x.gardes.filter(v => v.etat !== "accord").sort((a, b) => rapporte(b) - rapporte(a));
-    const essai = qui => { const r = partager(M, centrale, qui); return { total_kwh: r.total_kwh, prod: compter(M, centrale, qui, r.par, x.plancher, x.frais, x.producteurs?.map(p => p.plancher)).euros.prod?.[1] ?? 0 }; };
     for (let n = 0; n <= reste.length; n++) {
-      const qui = [...oui, ...reste.slice(0, n)], r = essai(qui);
-      if (r.prod > 0) return { cas: i, quoi: x.quoi, nombre: qui.length, accords: oui.length, manque: n, qui, ...r, seuls: n === 1 ? reste.filter(v => essai([...oui, v]).prod > 0) : [] };      // seuls : chacun d'eux suffirait, sans les autres
+      const qui = [...oui, ...reste.slice(0, n)], r = essayer(x, qui);
+      if (assez(r.prod)) return { cas: i, quoi: x.quoi, nombre: qui.length, accords: oui.length, manque: n, qui, ...r, seuls: n === 1 ? reste.filter(v => assez(essayer(x, [...oui, v]).prod)) : [] };      // seuls : chacun d'eux suffirait, sans les autres
     }
     return null;
   }
 
-  /* Le prix de vente actuel, en €/MWh, sous lequel le producteur y gagne. null : aucun prix n'y suffit, ou il ne compte pas. */
+  /* Le prix de vente actuel, en €/MWh, sous lequel la centrale devient intéressante. null : aucun prix n'y suffit, ou il ne compte pas. */
   function bascule(M, centrale, par, faits, affinage, base, engages) {
     const a = lireAffinage(affinage); if (affinage?.boucle || centrale.plancher.complement && a.prix.complement === 1) return null;
-    const gagne = vente => calculer(M, centrale, par, faits, { ...affinage, prix: { ...a.prix, vente } }, base, false, engages).cas[0].euros.prod?.[1] > 0;
+    const gagne = vente => calculer(M, centrale, par, faits, { ...affinage, prix: { ...a.prix, vente } }, base, false, engages).verdict === "interessant";
     let bas = PRIX_MIN, haut = PRIX.vente; if (!gagne(bas)) return null;
     while (haut - bas > 1) { const m = Math.floor((bas + haut) / 2); gagne(m) ? bas = m : haut = m; }
     return bas;
   }
 
-  function phrase({ euros: { prod }, verdict: v, rangs, hors = [], cas = [], prix_donnes = {}, producteurs, proprietaires = [] }) {
-    const garde = cas[1]?.euros.prod, inconnus = (producteurs || []).filter(p => !p.plancher), [perd] = rangs.length && prod ? B.perdants(proprietaires).sort((a, b) => a.euros[1] - b.euros[1]) : [];
+  function phrase({ euros: { prod }, verdict: v, rangs, hors = [], cas = [], prix_donnes = {}, producteurs, proprietaires = [], minimums = {} }) {
+    const mini = minimums.prod || 0, assez = g => K.assez(g, mini), garde = cas[1]?.euros.prod, inconnus = (producteurs || []).filter(p => !p.plancher), [perd] = rangs.length && prod ? B.perdants(proprietaires, mini).sort((a, b) => a.euros[1] - b.euros[1]) : [];
     if (inconnus.length) return `À creuser : demande son prix de vente à ${inconnus.map(p => p.nom).join(", ")}, il n'est dans aucun barème.`;
-    if (perd && prod[1] > 0) return perd.euros[1] > -.5 ? `À creuser : ${perd.nom} n'y gagnerait rien.` : `À creuser : ${perd.nom} y perdrait environ ${K.euro(perd.euros[1]).replace("−", "")} par an.`;
+    if (perd && assez(prod[1])) return perd.euros[1] < -.5 ? `À creuser : ${perd.nom} y perdrait environ ${K.euro(perd.euros[1]).replace("−", "")} par an.` : `À creuser : ${perd.nom} n'y gagnerait ${mini ? "pas assez" : "rien"}.`;
     if (!prod) return "À creuser : demande au producteur son prix de vente, il n'est dans aucun barème.";
-    if (v === "creuser" && garde?.[1] > 0) return "À creuser : le producteur n'y gagne que s'il garde son complément de rémunération.";
-    if (!rangs.length && hors.some(h => h.etat === "prix") && hors.every(h => h.etat !== "prix" || h.perdant)) return "Pas intéressant : les frais de gestion mangeraient le gain de chaque voisin.";
+    if (v === "creuser" && !assez(prod[2]) && garde) return "À creuser : le producteur n'y gagne assez que s'il garde son complément de rémunération.";
+    if (!rangs.length && hors.some(h => h.etat === "prix") && hors.every(h => h.etat !== "prix" || h.perdant)) return "Pas intéressant : aucun voisin n'y gagnerait assez, une fois ses frais payés.";
     if (!rangs.length) return hors.some(h => h.etat === "prix") ? prix_donnes.acc !== undefined ? "Pas intéressant : à ton prix commun, aucun voisin n'y gagnerait assez." : "Pas intéressant : le contrat du producteur paie trop bien, aucun voisin n'y gagnerait assez." : "Aucun voisin retenu : il n'y a rien à partager.";
     return v === "interessant" ? `Intéressant : ${producteurs ? "les producteurs gagneraient ensemble" : "le producteur gagnerait"} environ ${K.euro(prod[1]).replace("+", "")} par an avec ces voisins.`
-      : v === "creuser" ? "À creuser : le producteur n'y gagne que si son prix de vente actuel est plus bas que prévu."
-      : "Pas intéressant : aux prix estimés, le producteur n'y gagne rien.";
+      : v === "creuser" ? "À creuser : le producteur n'y gagne assez que si presque tous les voisins disent oui, à un bon prix."
+      : `Pas intéressant : aux prix estimés, même si tous disaient oui, le producteur ${prod[2] > 0 ? "gagnerait trop peu" : "n'y gagnerait rien"}.`;
   }
 
   /* seuil : nombre de voisins pour atteindre 80 % du potentiel. Un petit voisin reste visible s'il aide à l'atteindre ou si Florent y a touché. */
@@ -277,8 +308,8 @@ const Affinage = ((K, P, F, T, Cb, J, B) => {
   }
 
   /* La centrale telle que Florent la voit, pour Claude et les messages. */
-  const vue = (c, e, portee, fragiles = []) => ({ ...c, ...(e.producteurs ? { kwh_an: e.centrale.kwh_an, producteurs: e.producteurs, proprietaires: e.proprietaires } : {}), fragiles, taxe: e.taxe, base_kwh: c.partage_kwh, potentiel: e.potentiel, trop: e.hors.filter(v => v.etat === "prix").sort((a, b) => b.kwh_an - a.kwh_an).slice(0, 5), partage_kwh: e.total_kwh, autoconsommation: e.autoconsommation, nb_consommateurs: e.nombre, euros: e.euros, cas: e.cas.map(({ quoi, total_kwh, euros, nombre }) => ({ quoi, total_kwh, euros, nombre })), prix_plancher: e.plancher, frais: e.frais, exclus: e.hors.filter(v => !["prix", "optimum"].includes(v.etat)).length, laisses: e.hors.filter(v => v.etat === "optimum").length, optimum: e.optimum, chers: e.hors.filter(v => v.etat === "prix").length, rangs: e.rangs.slice(0, 10).map(r => ({ ...r, autres: Math.max(0, (portee?.get(r.cle) || 0) - (c.voisins.some(([k]) => k === r.cle) ? 1 : 0)) })), depart: e.depart, corrige: e.corrige, prix_donnes: e.prix_donnes });
+  const vue = (c, e, portee, fragiles = []) => ({ ...c, ...(e.producteurs ? { kwh_an: e.centrale.kwh_an, producteurs: e.producteurs, proprietaires: e.proprietaires } : {}), fragiles, taxe: e.taxe, base_kwh: c.partage_kwh, potentiel: e.potentiel, trop: e.hors.filter(v => v.etat === "prix").sort((a, b) => b.kwh_an - a.kwh_an).slice(0, 5), partage_kwh: e.total_kwh, autoconsommation: e.autoconsommation, nb_consommateurs: e.nombre, euros: e.euros, duree: e.duree, commission: e.cas[0].ecos[0].commission, cas: e.cas.map(({ quoi, total_kwh, euros, nombre }) => ({ quoi, total_kwh, euros, nombre })), prix_plancher: e.plancher, frais: e.frais, exclus: e.hors.filter(v => !["prix", "optimum"].includes(v.etat)).length, laisses: e.hors.filter(v => v.etat === "optimum").length, optimum: e.optimum, chers: e.hors.filter(v => v.etat === "prix").length, rangs: e.rangs.slice(0, 10).map(r => ({ ...r, autres: Math.max(0, (portee?.get(r.cle) || 0) - (c.voisins.some(([k]) => k === r.cle) ? 1 : 0)) })), depart: e.depart, corrige: e.corrige, prix_donnes: e.prix_donnes });
 
-  return { phrase, suffisent, SEUILS, bascule, decouper, vue, ACTIVITES, activite, secteur, lireNombre, lirePrix, PRIX_MIN, lireFait, lireAffinage, partager, repartir, compter, ecart, calculer, dependance, ligne, ligneValide, depuisLignes, supprimer, engagements, accords, consommations, perdus, averifier, ETATS, PRIX, MAX_MWH };
-})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./prix.js"), require("./facture.js"), require("./contrat.js"), require("./courbe.js"), require("./projets.js"), require("./boucle.js")] : [Calculs, Prix, Facture, Contrat, Courbe, Projets, Boucle]));
+  return { accorder, phrase, suffisent, SEUILS, bascule, decouper, vue, ACTIVITES, activite, secteur, lireNombre, lirePrix, PRIX_MIN, lireFait, lireAffinage, partager, payer, repartir, compter, apport, ecart, calculer, dependance, ligne, ligneValide, depuisLignes, supprimer, engagements, accords, consommations, perdus, averifier, ETATS, PRIX, MAX_MWH };
+})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./prix.js"), require("./facture.js"), require("./contrat.js"), require("./courbe.js"), require("./projets.js"), require("./boucle.js"), require("./finance.js")] : [Calculs, Prix, Facture, Contrat, Courbe, Projets, Boucle, Finance]));
 if (typeof module !== "undefined") module.exports = Affinage;

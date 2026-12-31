@@ -46,13 +46,18 @@ const Moteur = (Cb => brut => {
   /* Même courbe, même forme de partage : on regroupe avant de calculer. */
   function parForme(voisins) { const m = new Map(); for (const v of voisins) m.set(v.forme, (m.get(v.forme) || 0) + v.kwh_an); return m; }
 
-  function partage(centrale, voisins) {
+  /* Où tombe chaque quart d'heure de soleil : 96 cases pour l'hiver, puis 96 pour l'été. hiver : les mois de la saison haute, de 1 à 12. */
+  const casesDe = (i, hiver) => garde("h" + hiver.join() + "|" + i, () => Uint8Array.from(soleil(i).quand, t => (hiver.includes(Math.floor(idx[t] / 288) + 1) ? 0 : 96) + idx[t] % 96));
+
+  /* hiver, facultatif : rend en plus « heures », ce que reçoit un voisin de chaque forme pour 1 kWh consommé par an, sur ces 192 cases. */
+  function partage(centrale, voisins, hiver = null) {
     const i = lieu(centrale), { utile } = soleil(i), somme = new Float64Array(utile.length), groupes = parForme(voisins);
     for (const [f, kwh] of groupes) { const u = chargeUtile(f, i); for (let t = 0; t < somme.length; t++) somme[t] += u[t] * kwh; }
     let total = 0; const taux = new Float64Array(somme.length);
     for (let t = 0; t < somme.length; t++) if (somme[t] > 0) { const e = Math.min(utile[t] * centrale.kwh_an, somme[t]); total += e; taux[t] = e / somme[t]; }
-    const part = new Map(); for (const f of groupes.keys()) { const u = chargeUtile(f, i); let s = 0; for (let t = 0; t < taux.length; t++) s += u[t] * taux[t]; part.set(f, s); }
-    return { total_kwh: total, autoconsommation: centrale.kwh_an ? total / centrale.kwh_an : 0, par: Object.fromEntries(voisins.map(v => [v.cle, v.kwh_an * part.get(v.forme)])) };
+    const part = new Map(), heures = {}, ou = hiver && casesDe(i, hiver);
+    for (const f of groupes.keys()) { const u = chargeUtile(f, i), h = hiver && (heures[f] = new Float64Array(192)); let s = 0; for (let t = 0; t < taux.length; t++) { const e = u[t] * taux[t]; s += e; if (h) h[ou[t]] += e; } part.set(f, s); }
+    return { ...(hiver ? { heures } : {}), total_kwh: total, autoconsommation: centrale.kwh_an ? total / centrale.kwh_an : 0, par: Object.fromEntries(voisins.map(v => [v.cle, v.kwh_an * part.get(v.forme)])) };
   }
 
   /* Qui a produit l'énergie partagée. À chaque quart d'heure, chaque producteur donne la même part de sa production : consommation / production

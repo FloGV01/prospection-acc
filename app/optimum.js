@@ -2,16 +2,17 @@
    Règles et limites : docs/specs/2026-12-30-optimum.md. Testé par tests/test_optimum.py.
    C'est une recherche pas à pas : le meilleur groupe trouvé, pas une preuve qu'il n'en existe aucun autre. */
 const Optimum = ((K, A, B, P) => {
-  const somme = (l, f) => l.reduce((s, x, i) => s + f(x, i), 0), acquis = v => v.etat === "accord";
+  const somme = (l, f) => l.reduce((s, x, i) => s + f(x, i), 0), acquis = v => v.etat === "accord" || !!v.convenu;
 
-  /* Un groupe, au prorata. marge : ce que ce voisin apporte à partager entre lui et le producteur, sa gestion payée. du : son minimum ;
-     un voisin déjà d'accord garde son prix, v.fige, donc tout ce qu'il gagne lui est dû.
-     reste : ce qu'il y a pour le producteur, une fois chaque minimum et les frais payés. */
-  function peser(M, c, l, x) {
-    const { par, total_kwh } = A.partager(M, c, l), marge = l.map(v => par[v.cle] / 1000 * (v.haut[1] - x.bas) - v.gestion), du = l.map((v, i) => acquis(v) ? marge[i] - par[v.cle] / 1000 * (v.fige - x.bas) : x.min_voisin);
-    return { l, par, total_kwh, marge, du, perdants: l.map((v, i) => [v, marge[i]]).filter(([v, m]) => !acquis(v) && m < x.min_voisin).sort((a, b) => a[1] - b[1]).map(([v]) => v), reste: somme(l, (v, i) => marge[i] - du[i]) - x.frais };
+  /* Un groupe, au prorata, dans le scénario normal : un voisin pas encore d'accord compte pour x.part, la moitié au départ. Ce que chacun paie est pesé par ce qu'il
+     reçoit dans ce groupe. marge : ce que ce voisin apporte à partager entre lui et le producteur, sa gestion payée. du : son minimum, 10 % de moins et x.min_voisin ;
+     un prix convenu, ou celui d'un accord, reste tel quel : tout ce qu'il gagne lui est dû. reste : ce qu'il y a pour le producteur, une fois chaque minimum et les frais payés. */
+  function peser(M, c, voisins, x) {
+    const { par, total_kwh, heures } = A.partager(M, c, voisins, x.base.hiver), l = voisins.map(v => ({ ...A.payer(M, c, v, x.base, heures[v.forme]) })), mwh = v => par[v.cle] / 1000;
+    const marge = l.map(v => mwh(v) * (v.haut[1] - x.bas) - v.gestion), du = l.map((v, i) => acquis(v) ? marge[i] - mwh(v) * (v.fige - x.bas) : Math.max(x.min_voisin, mwh(v) * v.haut[1] * x.base.gain_voisin - v.gestion)), poids = l.map(v => v.etat === "accord" ? 1 : x.part);
+    return { l, par, total_kwh, marge, du, poids, perdants: l.map((v, i) => [v, marge[i] - du[i]]).filter(([v, m]) => !acquis(v) && m < 0).sort((a, b) => a[1] - b[1]).map(([v]) => v), reste: x.rend * somme(l, (v, i) => poids[i] * (marge[i] - du[i])) - x.frais };
   }
-  const sans = (l, partis) => l.filter(v => !partis.includes(v));
+  const sans = (l, partis) => { const p = new Set(partis.map(v => v.cle)); return l.filter(v => !p.has(v.cle)); };
 
   function grouper(M, c, candidats, x) {
     let g = peser(M, c, candidats, x); const partis = [];
@@ -29,7 +30,7 @@ const Optimum = ((K, A, B, P) => {
     return g;
   }
 
-  /* Ce que chaque clé partage et rapporte, pour un groupe donné. choisie : ceux qui paient le plus servis d'abord, null si elle ne vaut pas son travail. */
+  /* Ce que chaque clé partage et rapporte, pour un groupe donné, si tous disent oui. Le prix que paie chacun reste celui du prorata. choisie : ceux qui paient le plus servis d'abord, null si elle ne vaut pas son travail. */
   function comparer(M, c, g, x) {
     const l = [...g.l].sort((a, b) => b.haut[1] - a.haut[1]), marge = (v, par) => par[v.cle] / 1000 * (v.haut[1] - x.bas) - v.gestion, dit = r => ({ total_kwh: r.total_kwh, valeur: somme(l, v => marge(v, r.par)) - x.frais });
     const prorata = dit(g), fixe = dit(M.fixe(c, l, Object.fromEntries(l.map(v => [v.cle, g.total_kwh ? g.par[v.cle] / g.total_kwh : 0])))), seuil = Math.max(x.gain_cle, x.part_cle * Math.max(0, prorata.valeur)); let choisie = null;
@@ -49,17 +50,19 @@ const Optimum = ((K, A, B, P) => {
   function chercher(M, c, e, base, seuils, actuel = e) {
     if (!e.plancher) return { etat: "inconnu" }; c = e.centrale || c;
     /* Dans une boucle, chaque propriétaire doit avoir son minimum. */
-    const x = { ...lireSeuils(seuils, e.prix_donnes), bas: e.plancher[1], frais: e.frais[1] }, min_seul = x.min_prod, n = e.proprietaires?.length || 1; x.min_prod *= n;
+    const ecos = e.cas[0].ecos, parts = ecos.length > 1 ? e.producteurs.map(p => p.part) : [1], pese = f => somme(ecos, (y, i) => parts[i] * f(y)), rend = pese(y => y.prix);
+    /* bas : le prix sous lequel le producteur perd à vendre à un voisin, commission et impayés compris. */
+    const x = { ...lireSeuils(seuils, e.prix_donnes), base, part: ecos[0].part, rend, bas: pese(y => y.renonce) / rend, frais: pese(y => y.gestion) + somme(ecos, y => y.reseau) }, min_seul = x.min_prod, n = e.proprietaires?.length || 1; x.min_prod *= n;
     const aujourdhui = new Map(actuel.gardes.map(v => [v.cle, v.prix])),
-      candidats = [...e.gardes, ...e.hors.filter(v => v.etat === "prix")].filter(v => acquis(v) || v.haut[1] > x.bas).map(v => acquis(v) ? { ...v, fige: aujourdhui.get(v.cle) ?? v.prix } : v);
+      candidats = [...e.gardes, ...e.hors.filter(v => v.etat === "prix" && !v.convenu).map(v => ({ ...v, etat: "recruter" }))].filter(v => acquis(v) || v.haut[1] > x.bas).map(v => acquis(v) ? { ...v, fige: aujourdhui.get(v.cle) ?? v.prix } : v);
     if (!candidats.length) return { etat: "rien", raison: "prix" };
     const g = grouper(M, c, candidats, x); if (!g.l.length) return { etat: "rien", raison: "voisin" }; if (g.reste < x.min_prod) return { etat: "rien", raison: "seuil", manque: x.min_prod - g.reste };
     /* Au-dessus des minimums, la marge se partage selon le réglage général, sans jamais priver le producteur du sien. */
-    const large = somme(g.l, (v, i) => acquis(v) ? 0 : g.marge[i] - g.du[i]), part = large > 0 ? Math.min(1 - base.part_producteur, (g.reste - x.min_prod) / large) : 0;
+    const large = x.rend * somme(g.l, (v, i) => acquis(v) ? 0 : g.poids[i] * (g.marge[i] - g.du[i])), part = large > 0 ? Math.min(1 - base.part_producteur, (g.reste - x.min_prod) / large) : 0;
     const partager = part => g.l.map((v, i) => { const recu = g.par[v.cle], voulu = g.du[i] + part * (g.marge[i] - g.du[i]), prix = acquis(v) ? v.fige : recu ? Math.round(Math.min(v.haut[1], Math.max(x.bas, v.haut[1] - (voulu + v.gestion) * 1000 / recu)) * 1e4) / 1e4 : x.bas; return { ...v, recu_kwh: recu, prix, gain: recu / 1000 * (v.haut[1] - prix) - v.gestion }; }).sort((a, b) => b.recu_kwh - a.recu_kwh);
     let groupe = partager(part), chacun = null;
     if (c.producteurs) {
-      const planchers = e.producteurs.map(p => p.plancher), voir = l => { const r = A.compter(M, c, l, g.par, e.plancher, e.frais, planchers), qui = B.parProprietaire(r.producteurs).sort((a, b) => a.euros[1] - b.euros[1]); return { l, qui, gain: r.euros.prod[1], bon: qui[0].euros[1] >= min_seul }; };
+      const planchers = e.producteurs.map(p => p.plancher), voir = l => { const r = A.compter(M, c, l, g.par, e.plancher, ecos, planchers), qui = B.parProprietaire(r.producteurs).sort((a, b) => a.euros[1] - b.euros[1]); return { l, qui, gain: r.euros.prod[1], bon: qui[0].euros[1] >= min_seul }; };
       /* Celui qui gagne le moins fixe la limite : on laisse aux voisins ce qu'on peut sans le priver. */
       let r = voir(groupe); if (!r.bon) {
         const plein = voir(partager(0)); if (!plein.bon) return { etat: "rien", raison: "producteur", qui: plein.qui[0].nom, manque: min_seul - plein.qui[0].euros[1] };
@@ -67,7 +70,7 @@ const Optimum = ((K, A, B, P) => {
       }
       groupe = r.l; chacun = { gain_prod: r.gain, proprietaires: e.proprietaires.map(p => r.qui.find(q => q.id === p.id)) };
     }
-    return { etat: "trouve", groupe, dehors: candidats.filter(v => !g.l.includes(v)).map(v => v.cle), total_kwh: g.total_kwh, autoconsommation: c.kwh_an ? g.total_kwh / c.kwh_an : 0, gain_prod: chacun ? chacun.gain_prod : somme(groupe, v => v.recu_kwh / 1000 * (v.prix - x.bas)) - x.frais, ...(chacun ? { proprietaires: chacun.proprietaires } : {}), gain_voisins: somme(groupe, v => v.gain), cles: comparer(M, c, g, x), cas: e.cas[0].quoi,
+    return { etat: "trouve", groupe, dehors: sans(candidats, g.l).map(v => v.cle), total_kwh: g.total_kwh, autoconsommation: c.kwh_an ? g.total_kwh / c.kwh_an : 0, gain_prod: chacun ? chacun.gain_prod : A.compter(M, c, groupe, g.par, e.plancher, ecos).euros.prod[1], ...(chacun ? { proprietaires: chacun.proprietaires } : {}), gain_voisins: somme(groupe, v => v.gain), cles: comparer(M, c, g, x), cas: e.cas[0].quoi,
       avant: { cles: actuel.gardes.map(v => v.cle), tient: !tenir(actuel, x), total_kwh: actuel.total_kwh, nombre: actuel.nombre, gain_prod: actuel.euros.prod?.[1] ?? 0, gain_voisins: actuel.euros.conso?.[1] ?? 0 } };
   }
 

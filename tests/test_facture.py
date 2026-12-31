@@ -54,7 +54,8 @@ def test_creuses_l_apres_midi_font_baisser_le_prix(brut):
 
 
 def test_un_seul_prix_rendu_tel_quel(brut):
-    assert soleil(brut, {"unique": 112.34}) == {"paye": 112.34, "parts": {"unique": 1}}
+    r = soleil(brut, {"unique": 112.34})
+    assert r["paye"] == 112.34 and r["parts"] == {"unique": 1} and r["saisons"] == pytest.approx([112.34] * 2) and 0 < r["hiver"] < 1
 
 
 def test_pleines_et_creuses_sans_saison(brut):

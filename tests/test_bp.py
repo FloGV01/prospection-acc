@@ -36,28 +36,27 @@ def simuler(d, **h):
 # Le calcul
 
 def test_l_exemple_de_la_recherche():
-    r = simuler(dossier(), montage=8000, actualisation=5.5)
-    assert r["annees"][0]["gain"] == pytest.approx(6780) and len(r["annees"]) == 10
-    assert r["van"]["ferme"] == pytest.approx(15_765, abs=1) and r["van"]["dix"] == pytest.approx(43_105, abs=1)
-    assert r["retour_ans"] == pytest.approx(8000 / 6780, abs=.01) and r["cumul"] == pytest.approx(59_800)
+    r = simuler(dossier(), actualisation=5.5)
+    assert r["annees"][0]["gain"] == pytest.approx(6780) and len(r["annees"]) == 4      # la durée du contrat, rien après
+    assert r["van"] == pytest.approx(23_765, abs=1) and r["cumul"] == pytest.approx(4 * 6780)
 
 
 def test_ce_que_paient_les_voisins_est_ce_que_touche_le_producteur():
-    r = simuler(dossier(), acc_pct=2, departs=7, impayes=1.5, degradation=.5)
+    r = simuler(dossier(), acc_pct=2, impayes=1.5, degradation=.5)
     for a in r["annees"]:
         assert sum(v["verse"] for v in a["voisins"].values()) == pytest.approx(a["ventes"])
         assert a["gain"] == pytest.approx(a["ventes"] - a["perdu"] - a["impayes"] - a["frais"])
 
 
 def test_les_evolutions_partent_de_la_deuxieme_annee():
-    r = simuler(dossier(), departs=10, acc_pct=2, vente_pct=1, frais_pct=3)
+    r = simuler(dossier(), degradation=10, acc_pct=2, vente_pct=1, frais_pct=3)
     a, b = r["annees"][:2]
     assert a["partage_kwh"] == 600_000 and b["partage_kwh"] == pytest.approx(540_000)
     assert b["ventes"] == pytest.approx(540 * 95 * 1.02) and b["perdu"] == pytest.approx(540 * 80 * 1.01) and b["frais"] == pytest.approx(2220 * 1.03)
 
 
 def test_le_contrat_du_producteur_finit():
-    r = simuler(dossier(fin="2031-01-01"), marche_2030=80, capture_2030=50)
+    r = simuler(dossier(fin="2031-01-01"), duree_ferme=6, marche_2030=80, capture_2030=50)
     assert [round(a["perdu"] / 600) for a in r["annees"][:6]] == [80, 80, 80, 80, 40, 40]
     moitie = simuler(dossier(fin="2027-07-02"), marche_2027=80, capture_2027=50)["annees"][0]      # à la moitié de l'année
     assert moitie["perdu"] / 600 == pytest.approx(60, abs=.2)
@@ -88,17 +87,11 @@ def test_le_contrat_du_voisin_finit():
     assert e[0] == pytest.approx(50 * 35 - 66) and e[2] == pytest.approx(50 * 35 - 66) and e[3] == pytest.approx(50 * 15 - 66)
 
 
-def test_un_voisin_qui_perdrait_s_en_va_et_le_soleil_va_aux_autres():
-    d = dossier([voisin("a", 60_000, fin="2028-01-01"), voisin("b", 60_000)], soleil=80_000)
-    r = simuler(d, marche_2028=50, marge=10)
-    assert r["annees"][0]["partage_kwh"] == 80_000 and r["annees"][1]["partage_kwh"] == 60_000 and r["partis"] == [{"cle": "a", "annee": 2028}]
-    assert "a" not in r["annees"][5]["voisins"]
-
-
-def test_le_plus_gros_part_l_annee_2():
-    d = dossier([voisin("a", 60_000), voisin("b", 40_000)], soleil=80_000)
-    r = js("return B.simuler(d, v.h, { part: 'a' });", d=d, h=ZERO)
-    assert [round(a["partage_kwh"]) for a in r["annees"][:2]] == [80_000, 40_000]
+def test_un_voisin_signe_pour_la_duree_du_contrat():
+    """Même si le marché passe sous son prix : personne ne part en cours de route, et sa perte se voit."""
+    r = simuler(dossier([voisin("a", 60_000, fin="2028-01-01"), voisin("b", 60_000)], soleil=80_000), marche_2028=50, marge=10)
+    assert [a["partage_kwh"] for a in r["annees"]] == [80_000] * 4 and "partis" not in r
+    assert r["annees"][1]["voisins"]["a"]["economie"] < 0 < r["annees"][1]["voisins"]["b"]["economie"]
 
 
 def test_la_taxe_et_le_reseau_changent_le_voisin_pas_le_producteur():
@@ -125,22 +118,9 @@ def test_l_impot_ne_touche_que_les_gains():
     assert simuler(dossier(frais_an=20_000), impot=25)["annees"][0]["gain"] == pytest.approx(-11_000)
 
 
-def test_jamais_rembourse():
-    r = simuler(dossier(), montage=1e6)
-    assert r["retour_ans"] is None
-
-
-def test_sans_voisin_plus_de_frais():
-    r = simuler(dossier([voisin(fin="2028-01-01")]), marche_2028=50)
-    assert r["annees"][0]["frais"] == 2220 and r["annees"][1]["frais"] == 0 and r["annees"][1]["gain"] == 0
-
-
-def test_revoir_le_prix_garde_le_voisin_si_le_producteur_y_gagne_encore():
-    d = dossier([voisin(fin="2028-01-01", gestion=50)], vente=60, frais_an=0)
-    essai = lambda marche: js("return B.simuler(d, v.h, { revoir: true });", d=d, h=ZERO | {"marche_2028": marche, "marche_2029": marche, "marche_2030": marche})
-    r = essai(90)
-    assert r["partis"] == [] and r["annees"][1]["voisins"]["a"]["prix"] == pytest.approx(90 * .9 - 1) and r["annees"][1]["gain"] == pytest.approx(50 * 20)
-    assert essai(65)["partis"] == [{"cle": "a", "annee": 2028}]      # à 57,5 €/MWh, le producteur gagnerait moins qu'avec son contrat
+def test_sans_voisin_pas_de_frais():
+    a = simuler(dossier() | {"voisins": []})["annees"][0]
+    assert a["frais"] == 0 and a["gain"] == 0
 
 
 # La fourchette et ce qui change tout
@@ -153,21 +133,21 @@ def test_la_fourchette_encadre_le_central():
     r = etudier(dossier())
     for a in r["annees"]:
         assert a["cumul"][0] <= a["cumul"][1] <= a["cumul"][2]
-    assert r["gain_an"][1] == pytest.approx(r["cumul"][1] / 10)      # montage compris : la phrase et la courbe disent la même chose
+    assert r["gain_an"][1] == pytest.approx(r["cumul"][1] / r["duree"])      # la phrase et la courbe disent la même chose
     assert r["gain_an"][0] < r["gain_an"][1] < r["gain_an"][2]
 
 
 def test_ce_qui_change_tout_est_trie():
     b = etudier(dossier())["bascules"]
     assert [abs(x["haut"] - x["bas"]) for x in b] == sorted((abs(x["haut"] - x["bas"]) for x in b), reverse=True)
-    m = next(x for x in b if x["cle"] == "montage")
+    m = next(x for x in b if x["cle"] == "vente_pct")
     assert m["bas"] < 0 < m["haut"]          # le mauvais côté coûte, le bon rapporte
     assert "actualisation" not in {x["cle"] for x in b}
 
 
 def test_une_valeur_de_florent_n_est_plus_incertaine():
-    r = etudier(dossier(), {"x": {"montage": 2000}})
-    assert "montage" not in {x["cle"] for x in r["bascules"]}
+    r = etudier(dossier(), {"x": {"vente_pct": .5}})
+    assert "vente_pct" not in {x["cle"] for x in r["bascules"]}
 
 
 def test_le_nombre_minimal_de_voisins():
@@ -176,13 +156,13 @@ def test_le_nombre_minimal_de_voisins():
 
 
 def test_plancher_prix_plafond():
-    r = etudier(dossier(), {"tous": {r["cle"]: ZERO[r["cle"]] for r in LISTE} | {"montage": 8000}})
-    assert r["plancher"] == pytest.approx(80 + (2220 + 2000) / 600) and r["prix"] == pytest.approx(95) and r["plafond"] == pytest.approx(130)
+    r = etudier(dossier(), {"tous": {r["cle"]: ZERO[r["cle"]] for r in LISTE}})
+    assert r["plancher"] == pytest.approx(80 + 2220 / 600) and r["prix"] == pytest.approx(95) and r["plafond"] == pytest.approx(130)
 
 
 def test_les_scenarios():
     s = {x["cle"]: x for x in etudier(dossier([voisin(accise=26, kwh=300_000), voisin("b")]))["scenarios"]}
-    assert set(s) == {"plus_gros", "marche_bas", "taxe"} and s["plus_gros"]["cumul"] < s["plus_gros"]["base"]
+    assert set(s) == {"marche_bas", "taxe"}
     assert s["taxe"]["voisin"] == pytest.approx(-26 * 300 / 2)      # la centrale ne perd rien, le voisin si
     assert "taxe" not in {x["cle"] for x in etudier(dossier())["scenarios"]}
 
@@ -192,14 +172,14 @@ def test_les_scenarios():
 def test_chaque_reglage_a_sa_source():
     assert len({r["cle"] for r in LISTE}) == len(LISTE)
     for r in LISTE:
-        assert r["bas"] <= r["central"] <= r["haut"] and r["source"] and r["preuve"] in ("texte", "vendeur", "supposé") and r["mauvais"] in ("bas", "haut", ""), r["cle"]
+        assert r["bas"] <= r["central"] <= r["haut"] and r["source"] and r["preuve"] in ("texte", "vendeur", "supposé", "toi") and r["mauvais"] in ("bas", "haut", ""), r["cle"]
 
 
 def test_la_centrale_puis_le_commun_puis_la_source():
-    lire = lambda c: js("return B.lire(v.l, v.c, 'x').montage;", l=LISTE, c=c)
-    source = next([r["bas"], r["central"], r["haut"]] for r in LISTE if r["cle"] == "montage")
-    assert lire({}) == source and lire({"tous": {"montage": 3000}}) == [3000] * 3 and lire({"tous": {"montage": 3000}, "x": {"montage": 0}}) == [0] * 3
-    assert lire({"x": {"montage": -5}}) == source and lire({"x": {"montage": "3000"}}) == source
+    lire = lambda c: js("return B.lire(v.l, v.c, 'x').impayes;", l=LISTE, c=c)
+    source = next([r["bas"], r["central"], r["haut"]] for r in LISTE if r["cle"] == "impayes")
+    assert lire({}) == source and lire({"tous": {"impayes": 3}}) == [3] * 3 and lire({"tous": {"impayes": 3}, "x": {"impayes": 0}}) == [0] * 3
+    assert lire({"x": {"impayes": -5}}) == source and lire({"x": {"impayes": "3"}}) == source
 
 
 # Il manque
@@ -326,7 +306,7 @@ def essayer(d, essai, **h):
 
 def test_curseurs_a_zero_on_retrouve_l_etude():
     etude, r, _ = essayer(dossier(), {"prix": 0, "marche": 0})
-    assert r["gain_an"] == pytest.approx(etude["gain_an"][1]) and r["economie_an"] == pytest.approx(etude["economie_an"]) and r["restent"] == 12 - len(etude["partis"])
+    assert r["gain_an"] == pytest.approx(etude["gain_an"][1]) and r["economie_an"] == pytest.approx(etude["economie_an"])
 
 
 def test_vendre_plus_cher_profite_a_la_centrale_et_coute_aux_voisins():
@@ -336,12 +316,17 @@ def test_vendre_plus_cher_profite_a_la_centrale_et_coute_aux_voisins():
     assert json.loads(prix) == [95] * 4      # l'étude garde ses prix
 
 
-def test_un_marche_plus_haut_garde_les_voisins_apres_leur_contrat():
-    d = dossier([voisin(f"v{i}", fin="2028-01-01") for i in range(4)])
+def test_un_marche_plus_haut_reduit_le_gain_d_un_producteur_sans_contrat():
+    d = dossier([voisin(f"v{i}") for i in range(4)], fin="2027-01-01")
     _, bas, _ = essayer(d, {"prix": 0, "marche": -30}); _, haut, _ = essayer(d, {"prix": 0, "marche": 30})
-    assert haut["cumul"] != bas["cumul"] and haut["restent"] >= bas["restent"]
+    assert haut["cumul"] < bas["cumul"]
 
 
 def test_un_prix_ne_devient_jamais_negatif():
     _, r, _ = essayer(dossier([voisin(prix=10)]), {"prix": -20, "marche": 0})
     assert r["annees"][0]["ventes"] == 0
+
+
+def test_une_duree_hors_des_choix_est_ignoree():
+    lire = lambda n: js("return B.lire(v.l, { tous: { duree_ferme: v.n } }, 'x').duree_ferme;", l=LISTE, n=n)
+    assert lire(7) == [3, 3, 3] and lire(2) == [3, 3, 3] and lire(5) == [5, 5, 5] and lire(1) == [1, 1, 1]

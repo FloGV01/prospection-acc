@@ -35,7 +35,7 @@ CHAMPS = ("recettes", "charges", "ebe", "flux", "impot")
 def test_un_seul_producteur_donne_le_plan_d_avant():
     """La boucle à un producteur et le plan complet d'une centrale : les mêmes comptes."""
     a, b = js("const d = ex('A', true, 1000), [w] = boucle([d], () => 1), { x, e } = etudier([w]), l = [...v.bp, ...F.liste(v.fin, d)], h = B.lire(l, {}, 'A'), t = F.etudier(d, h, l, v.fin);"
-              "return [t.central, e.proprietaires[0].central].map(r => [r.avec.van, r.sans.van, r.gain_van, r.avec.tri_apport, r.avec.dscr_min, r.operation.tri, r.prix_min, r.cout_kwh, r.avec.annees.map(y => y.flux)]);")
+              "return [t.normal, e.proprietaires[0].normal].map(r => [r.avec.van, r.sans.van, r.gain_van, r.avec.tri_apport, r.avec.dscr_min, r.prix_min, r.cout_kwh, r.avec.annees.map(y => y.flux)]);")
     assert a == b
 
 
@@ -45,24 +45,23 @@ def deux(plus="{}", part="i ? .3 : .7", proprietaire="'B'", neuves=("true", "tru
 
 def test_deux_proprietaires_deux_plans():
     e = deux()
-    a, b = (p["central"] for p in e["proprietaires"])
+    a, b = (p["normal"] for p in e["proprietaires"])
     assert [p["nom"] for p in e["proprietaires"]] == ["Centrale A", "Centrale B"]
-    for x, y, t in zip(a["avec"]["annees"], b["avec"]["annees"], e["total"]["central"]["avec"]["annees"]):
+    for x, y, t in zip(a["avec"]["annees"], b["avec"]["annees"], e["total"]["normal"]["avec"]["annees"]):
         assert x["partage_kwh"] == pytest.approx(.7 * (x["partage_kwh"] + y["partage_kwh"]))
         for k in CHAMPS:
             assert x[k] + y[k] == pytest.approx(t[k])
-    assert e["total"]["central"]["gain_van"] == pytest.approx(a["gain_van"] + b["gain_van"])
+    assert e["total"]["normal"]["gain_van"] == pytest.approx(a["gain_van"] + b["gain_van"])
 
 
 def test_les_frais_de_l_operation_ne_comptent_qu_une_fois():
-    """Devis de gestion, organisateur et montage se partagent selon l'énergie ; la gestion réseau se paie pour chaque centrale."""
+    """La gestion se partage selon l'énergie, la commission suit les MWh de chacun ; la gestion réseau se paie pour chaque centrale."""
     e = deux()
-    a, b = (p["central"] for p in e["proprietaires"])
+    a, b = (p["normal"] for p in e["proprietaires"])
     h = e["h"][0]
     x, y = a["avec"]["annees"][0], b["avec"]["annees"][0]
-    assert x["pmo"]["contribution"] + y["pmo"]["contribution"] == pytest.approx(3000 + h["pmo_fixe"])
+    assert x["pmo"]["contribution"] + y["pmo"]["contribution"] == pytest.approx(3000 + 15 * (x["partage_kwh"] + y["partage_kwh"]) / 1000)
     assert x["pmo"]["contribution"] / y["pmo"]["contribution"] == pytest.approx(7 / 3)
-    assert a["montage"] + b["montage"] == pytest.approx(h["montage"])
     assert x["gestion_reseau"] == y["gestion_reseau"] == pytest.approx(h["gestion_centrale"])
 
 
@@ -70,8 +69,8 @@ def test_deux_centrales_du_meme_proprietaire_un_seul_impot():
     """Leurs comptes s'additionnent, puis l'impôt se calcule une fois : le taux réduit ne sert pas deux fois."""
     un, separes = deux(proprietaire="'A'"), deux()
     assert len(un["proprietaires"]) == 1 and un["proprietaires"][0]["ids"] == ["A", "B"]
-    r, h = un["proprietaires"][0]["central"], un["h"][0]
-    a, b = (p["central"] for p in separes["proprietaires"])
+    r, h = un["proprietaires"][0]["normal"], un["h"][0]
+    a, b = (p["normal"] for p in separes["proprietaires"])
     report = 0
     for t, (z, x, y) in enumerate(zip(r["avec"]["annees"], a["avec"]["annees"], b["avec"]["annees"])):
         assert z["ebe"] == pytest.approx(x["ebe"] + y["ebe"]) and z["annuite"] == pytest.approx(x["annuite"] + y["annuite"])
@@ -88,15 +87,15 @@ def test_deux_centrales_du_meme_proprietaire_un_seul_impot():
 def test_une_neuve_et_une_en_service_du_meme_proprietaire():
     """L'une est déjà payée : pas de TRI d'ensemble, mais les deux comptes et l'opération restent."""
     e = deux(proprietaire="'A'", neuves=("false", "true"))
-    r = e["proprietaires"][0]["central"]
-    assert r["avec"]["tri_projet"] is None and r["avec"]["investissement"] > 0 and r["operation"]["gain"] == pytest.approx(sum(r["operation"]["flux"]))
+    r = e["proprietaires"][0]["normal"]
+    assert r["avec"]["tri_projet"] is None and r["avec"]["investissement"] > 0 and r["gain_van"] == pytest.approx(r["avec"]["van"] - r["sans"]["van"])
 
 
 def test_le_prix_auquel_on_renonce_est_celui_de_chacun():
     """A vend déjà 88 €/MWh, B seulement 40 : au même prix partagé, l'un y perd et l'autre y gagne. Le prix de B ne change rien pour A."""
     e, f = (deux("{ vente: %d }" % v, neuves=("false", "false")) for v in (40, 140))
-    a, b = (p["central"]["gain_van"] for p in e["proprietaires"])
-    assert b > 0 > a and f["proprietaires"][0]["central"]["gain_van"] == pytest.approx(a)
+    a, b = (p["normal"]["gain_van"] for p in e["proprietaires"])
+    assert b > 0 > a and f["proprietaires"][0]["normal"]["gain_van"] == pytest.approx(a)
 
 
 def test_les_reglages_du_marche_sont_communs_les_charges_propres():
@@ -107,7 +106,7 @@ def test_les_reglages_du_marche_sont_communs_les_charges_propres():
 
 
 def test_ce_qui_change_tout_porte_sur_toute_la_boucle():
-    r = js("const l = boucle([ex('A', false, 1000), ex('B', false, 500)], i => i ? .3 : .7), { x, e } = etudier(l), f = F.effetsBoucle(l, x, v.fin, 'B'); return { f, van: e.proprietaires[1].central.avec.van };")
+    r = js("const l = boucle([ex('A', false, 1000), ex('B', false, 500)], i => i ? .3 : .7), { x, e } = etudier(l), f = F.effetsBoucle(l, x, v.fin, 'B'); return { f, van: e.proprietaires[1].normal.avec.van };")
     assert r["f"]["base"] == pytest.approx(r["van"]) and any(s["cle"] == "marche_bas" for s in r["f"]["scenarios"]) and len(r["f"]["bascules"]) > 3
 
 
@@ -119,7 +118,7 @@ def test_le_plan_simple_partage_le_gain_entre_producteurs():
     h, a = r["h"], r["s"]["annees"][0]
     ventes, kwh = a["ventes"], a["partage_kwh"]
     for i, part, vente in (("A", .6, 55), ("B", .4, 95)):
-        attendu = part * (ventes * (1 - h["impayes"] / 100) - kwh / 1000 * vente - 2220) - h["gestion_centrale"]
+        attendu = part * (ventes * (1 - h["impayes"] / 100) - kwh / 1000 * (vente + h["commission"]) - 3000) - h["gestion_centrale"]
         assert a["producteurs"][i] == pytest.approx(attendu)
     assert a["gain"] == pytest.approx(sum(a["producteurs"].values()))
     assert [p["nom"] for p in r["e"]] == ["Un", "Deux"] and sum(p["cumul"][1] for p in r["e"]) == pytest.approx(r["total"][1])
@@ -136,11 +135,11 @@ def tableur_de(proprietaire="'B'", neuves=("true", "true"), qui="B", c="{}"):
     """Le fichier du propriétaire « qui », et ce que l'app calcule pour lui."""
     r = js(f"const X = require({json.dumps(str(APP / 'bp-excel.js'))}); const l = boucle([ex('A', {neuves[0]}, 1000), ex('B', {neuves[1]}, 500, {{ proprietaire: {proprietaire} }})], i => i ? .3 : .7), {{ x, e }} = etudier(l, {c}), p = e.proprietaires.find(p => p.id === '{qui}');"
            "const centrales = p.ids.map(id => { const i = l.findIndex(d => d.id === id); return { nom: l[i].nom, d: l[i], hyp: x[i].hyp, liste: x[i].liste, corrections: {} }; });"
-           "return { o: Buffer.from(X.classeur({ nom: p.nom, centrales, cfg: v.fin, etude: p, effets: F.effetsBoucle(l, x, v.fin, p.id), boucle: e, date: '2026-12-29', exemple: true })).toString('base64'), van: p.central.avec.van, gain: p.central.gain_van };")
+           "return { o: Buffer.from(X.classeur({ nom: p.nom, centrales, cfg: v.fin, etude: p, effets: F.effetsBoucle(l, x, v.fin, p.id), boucle: e, date: '2026-12-29', exemple: true })).toString('base64'), van: p.normal.avec.van, gain: p.normal.gain_van };")
     return base64.b64decode(r["o"]), r
 
 
-EXCELS = [dict(), dict(qui="A"), dict(proprietaire="'A'", qui="A"), dict(proprietaire="'A'", qui="A", neuves=("false", "true")), dict(neuves=("false", "false"), c="{ A: { cotisation: 40 } }")]
+EXCELS = [dict(), dict(qui="A"), dict(proprietaire="'A'", qui="A"), dict(proprietaire="'A'", qui="A", neuves=("false", "true")), dict(neuves=("false", "false"), c="{ A: { commission: 8 } }")]
 
 
 @pytest.mark.parametrize("o", EXCELS)
@@ -173,7 +172,7 @@ def test_un_reglage_commun_ne_se_change_qu_une_fois():
 
 def test_le_plan_simple_compense_les_pertes_d_un_meme_proprietaire():
     """L'impôt porte sur le gain du propriétaire, pas sur chaque centrale."""
-    corps = ("const f = (qui, impot) => { const d = { ...B.exemple(), producteurs: [{ id: 'A', nom: 'Un', proprietaire: 'A', vente: 40, fin: null, garde: false }, { id: 'B', nom: 'Deux', proprietaire: qui, vente: 400, fin: '2040-01-01', garde: false }], fractions: cles => ({ A: Object.fromEntries(cles.map(k => [k, .9])), B: Object.fromEntries(cles.map(k => [k, .1])) }) };"
+    corps = ("const f = (qui, impot) => { const d = { ...B.exemple(), producteurs: [{ id: 'A', nom: 'Un', proprietaire: 'A', vente: 40, fin: null, garde: false }, { id: 'B', nom: 'Deux', proprietaire: qui, vente: 200, fin: '2040-01-01', garde: false }], fractions: cles => ({ A: Object.fromEntries(cles.map(k => [k, .9])), B: Object.fromEntries(cles.map(k => [k, .1])) }) };"
              "  const h = { ...B.cote(B.lire(v.bp, {}, 'x'), v.bp, 1), impot }; return B.simuler(d, h).annees[0]; }; return [f('A', 0), f('A', 25), f('B', 25)];")
     brut, meme, separes = js(corps)
     a, b = brut["producteurs"]["A"], brut["producteurs"]["B"]

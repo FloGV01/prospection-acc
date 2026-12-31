@@ -24,7 +24,7 @@ def fabriquer(neuve, corr=None, d="{}"):
     return base64.b64decode(r.stdout)
 
 
-CAS = [(True, None, "{}"), (False, {"pret_reste": 400_000, "pret_ans": 6, "valeur_nette": 300_000, "cotisation": 50, "turpe_marche": 10}, "{}"),
+CAS = [(True, None, "{}"), (False, {"pret_reste": 400_000, "pret_ans": 6, "valeur_nette": 300_000, "commission": 8, "turpe_marche": 10}, "{}"),
        (False, {"duree": 25}, "{ garde: true, complement: true, debut: '2027-07', fin: '2033-03-15', age: 14 }"), (True, {"duree": 12, "taux": 0}, "{ voisins: [], partage: () => ({}) }"), (True, {"pret": 0}, "{}")]
 
 
@@ -37,7 +37,7 @@ def test_le_fichier_est_bien_forme(neuve, corr, d):
     o = fabriquer(neuve, corr, d)
     assert zipfile.ZipFile(io.BytesIO(o)).testzip() is None
     w = lire(o)
-    assert w.sheetnames == ["Synthèse", "Hypothèses", "Voisins", "Exploitation", "Organisateur", "Prêt", "Sans opération", "Avec opération", "Risques"]
+    assert w.sheetnames == ["Synthèse", "Hypothèses", "Voisins", "Exploitation", "Frais", "Prêt", "Sans opération", "Avec opération", "Risques"]
     formules = sum(isinstance(c.value, str) and c.value.startswith("=") for f in w for r in f.iter_rows() for c in r)
     assert formules > 400
     textes = [c.value for f in w for r in f.iter_rows() for c in r if isinstance(c.value, str)]
@@ -60,7 +60,7 @@ def test_les_formules_retrouvent_les_chiffres_de_l_app(neuve, corr, d):
 
 def test_changer_des_cases_bleues_change_tout():
     """Le même changement, fait dans le tableur et dans l'app, donne la même synthèse."""
-    neuf = {"Construction, hors raccordement": 1000, "Taux du prêt": 4.2, "Hausse des charges": 3, "Énergie des voisins estimés qui signent": 75, "Impayés": 2, "Durée du prêt": 11}
+    neuf = {"Construction, hors raccordement": 1000, "Taux du prêt": 4.2, "Hausse des charges": 3, "Énergie comptée pour un voisin pas encore d'accord": 75, "Impayés": 2, "Durée du prêt": 11}
     w = lire(fabriquer(True))
     for nom, case in w["Hypothèses"].iter_rows(min_col=1, max_col=2):
         if nom.value in neuf:
@@ -109,7 +109,12 @@ def test_le_calculateur_des_tests_sait_se_tromper():
     assert any(isinstance(v, (int, float)) and abs(v - attendu[c].value) > 100 for (f, c), v in vu.items() if f == "Synthèse")
 
 
-def test_l_excel_donne_les_indicateurs_de_l_operation():
-    s = lire(fabriquer(False), data_only=True)["Synthèse"]
-    noms = [r[0].value for r in s.iter_rows() if r[0].value]
-    assert "Rendement de l'opération seule (TRI)" in noms and "Montage de l'opération remboursé en" in noms
+def test_l_excel_dit_les_trois_scenarios():
+    w = lire(fabriquer(False), data_only=True)
+    s, k = ([[c.value for c in r] for r in w[n].iter_rows()] for n in ("Synthèse", "Risques"))
+    pendant = next(r for r in s if str(r[0]).startswith("Pendant le contrat, 3 ans"))
+    trois = next(r for r in k if str(r[0]).startswith("Pendant le contrat, 3 ans"))
+    assert ["", "Sans ACC", "Normal", "Optimiste"] in [[x or "" for x in r[:4]] for r in k]
+    assert pendant[1:3] == pytest.approx(trois[1:3]) and trois[3] != trois[2]
+    noms = [r[0] for r in s if r[0]]
+    assert not any("TRI" in str(n) or "Montage" in str(n) for n in noms)      # déjà construite : aucune mise au départ
