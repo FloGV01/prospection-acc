@@ -4,6 +4,8 @@ const Calculs = (() => {
   const placee = c => c.localisation !== "à localiser", probablePlace = c => c.localisation === "position probable";
   /* Tout ce qui n'est ni mesuré ni confirmé est estimé : dans le doute, l'app ne promet rien. */
   const production = c => ({ registre: "mesurée", "confirmée par toi": "confirmée par toi", "mesurée sur sa courbe": "mesurée sur sa courbe" })[c.origine_production] || "estimée", estimee = c => production(c) === "estimée";
+  /* Un voisin dont la consommation n'est ni mesurée, ni donnée par Florent. */
+  const suppose = v => !v.courbe && !v.ajoute && v.confiance !== "A" && v.source !== "confirmé par toi";
   /* Un exploitant lu au cadastre n'est jamais sûr : le locataire d'un terrain, ou son propriétaire. */
   /* Un nom tout en capitales se lit mal. Les sigles (4 lettres au plus), les références et ce qui est entre parenthèses ne bougent pas. */
   const PETITS = new Set(["DE", "DU", "DES", "LA", "LE", "LES", "ET", "EN", "SUR", "AU", "AUX"]), COURTS = new Set(["AIN", "RAIL", "PARC", "ZONE", "BOIS", "GARE", "SITE", "TOIT", "FINE", "NORD", "SUD", "EST"]);
@@ -54,9 +56,10 @@ const Calculs = (() => {
   /* Le producteur a-t-il son minimum ? À 50 centimes près : un prix arrondi ne change pas un verdict. Sans minimum, il lui faut un gain. */
   const assez = (gain, minimum = 0) => minimum ? gain >= minimum - .5 : gain > 0;
   /* e : le calcul de la fiche (affinage.js), dont on lit le verdict, le nombre de voisins et les cas de prix. */
-  function prochaineAction(c, { verdict, nombre, cas = [], euros, hors = [], producteurs, proprietaires, minimums = {}, prix_donnes = {} }) {
+  function prochaineAction(c, { verdict, nombre, cas = [], euros, hors = [], producteurs, proprietaires, minimums = {}, prix_donnes = {}, petite }) {
     const mini = minimums.prod || 0;
     if (!placee(c)) return "Placer la centrale sur la photo : le calcul se refait tout seul.";
+    if (petite && nombre) return "Ne pas appeler le producteur : aucun prix de vente ne rendrait cette centrale intéressante.";
     const muet = producteurs?.find(p => !p.plancher), perd = nombre && euros?.prod?.[1] > 0 && proprietaires?.find(p => p.euros && !assez(p.euros[1], mini));
     if (muet) return `Demander son prix de vente actuel à ${muet.nom} : il n'est dans aucun barème connu.`;
     if (perd) return `Vérifier le prix de vente ${de(perd.nom)} : c'est lui qui bloque la boucle.`;
@@ -109,6 +112,6 @@ const Calculs = (() => {
   const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
 
   const de = nom => (/^[aeiouyàâéèêîôû]/i.test(nom) ? "d'" : "de ") + nom;
-  return { assez, de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, production, nom, titre, lieu, minus, casse, MOTS };
+  return { assez, de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, placee, probablePlace, estimee, suppose, production, nom, titre, lieu, minus, casse, MOTS };
 })();
 if (typeof module !== "undefined") module.exports = Calculs;

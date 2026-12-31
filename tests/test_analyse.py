@@ -235,3 +235,9 @@ def test_claude_recoit_les_totaux_du_business_plan():
     f = js("A.faits(v.c)", c=centrale(bp=bp)).replace("\u202f", " ").replace("\xa0", " ")
     assert "Business plan sur 3 ans" in f and "gain de 2 300 €" in f and "Frais de gestion, Impayés" in f and "3 voisins" in f
     assert "Business plan" not in js("A.faits(v.c)", c=centrale())
+
+
+def test_une_centrale_trop_petite_ne_fait_pas_demander_son_prix():
+    inconnu = {"prix_plancher": None, "cas": [{"quoi": "seul"}], "euros": {"prod": None, "conso": None}, "plancher": {"prix": None, "source": "Tarif inconnu : à demander au producteur", "complement": False}}
+    faits = lambda **p: js("A.faits(v.c)", c=centrale(**inconnu, **p))
+    assert "à demander au producteur" in faits() and "à demander" not in faits(petite=True) and "ne pas le demander" in faits(petite=True)

@@ -44,6 +44,8 @@ Trouvé par une relecture indépendante, puis corrigé, un test par défaut sauf
 
 ## Lot 2. Les textes de la fiche se contredisent
 
+Corrigé le 31/12/2026, avec 1.13 (`app/decision.js`, `tests/test_decision.py`). Le haut de l'Analyse montre une question ou une raison, et des barres d'une seule forme. Une centrale au prix inconnu qu'aucun prix de vente ne sauve passe en « Pas intéressant » (accord de Florent, 31/12/2026).
+
 | | Défaut | Ampleur | Preuve |
 |---|---|---|---|
 | 2.1 | L'en-tête dit « 0 MWh, aucun voisin » alors que tout dépend du complément de rémunération (`onglets.js:9`) | 14 centrales | Vu |

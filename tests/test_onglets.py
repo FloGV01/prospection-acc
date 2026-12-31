@@ -26,14 +26,11 @@ def texte(**plus):
     return re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", js("return O.bref(v.e);", e=e(**plus))))
 
 
-def test_l_en_tete_dit_l_essentiel():
-    t = texte()
-    assert "Intéressant" in t and "2 607 MWh" in t and "0 sur 16" in t and "estimé" in t
-
-
-@pytest.mark.parametrize("plus, mot", [({"verdict": "creuser"}, "À creuser"), ({"verdict": "non"}, "Pas intéressant"), ({"accords": 3}, "3 sur 16"), ({"rangs": [], "total_kwh": 0}, "Aucun voisin")])
-def test_l_en_tete_suit_la_fiche(plus, mot):
-    assert mot in texte(**plus)
+@pytest.mark.parametrize("verdict, mot", [("interessant", "Intéressant"), ("creuser", "À creuser"), ("non", "Pas intéressant")])
+def test_l_en_tete_ne_dit_que_le_verdict(verdict, mot):
+    """L'énergie et les voisins sont dans l'Analyse, avec la question : « 0 MWh, aucun voisin » contredisait le reste."""
+    t = texte(verdict=verdict)
+    assert mot in t and "estimé" in t and "MWh" not in t and "voisin" not in t
 
 
 def test_chaque_onglet_a_son_panneau():

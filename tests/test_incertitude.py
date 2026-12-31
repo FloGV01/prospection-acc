@@ -41,3 +41,20 @@ def test_prix_inconnu_c_est_la_question_a_poser(brut):
 
 def test_sans_voisin_rien_a_demander(brut):
     assert peser(brut, affinage={"choix": {k: {"etat": "refus"} for k in "abc"}})["l"] == []
+
+
+CHER = {"kw": 3000, "plancher": PLANCHER | {"complement": True, "prix": [130, 140, 150]}}
+
+
+def test_le_complement_se_demande_meme_si_personne_n_y_gagne_sans_lui(brut):
+    """18 centrales disaient « à creuser » sans dire quoi demander."""
+    l = peser(brut, **CHER)["l"]
+    assert l[0]["quoi"] == "complement" and l[0]["gain"][0] == 0 and l[0]["gain"][1] > 100
+
+
+def test_le_complement_passe_avant_une_facture_s_il_decide(brut):
+    code = (f"const X = require({json.dumps(str(APP / 'incertitude.js'))}), e = A.calculer(M, v.c, v.par, {{}}, {{}}, v.prix);"
+            "e.verdict = 'creuser'; e.cas[0].euros = { ...e.cas[0].euros, prod: [-900, -190, -100] }; e.euros = e.cas[0].euros; e.cas[1] = { ...e.cas[1], euros: { ...e.cas[1].euros, prod: [-90, -80, 6400] } };"
+            "return X.peser(M, v.c, v.par, {}, {}, v.prix, {}, e).map(x => x.quoi);")
+    l = js(code, brut, c=CENTRALE | {"kw": 600, "plancher": PLANCHER | {"complement": True}}, par=PAR, prix=CHERS)
+    assert l[0] == "complement"

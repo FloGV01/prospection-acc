@@ -16,6 +16,14 @@ const Schemas = ((K, F, T) => {
 <span class="g-piste"${x.avant === undefined ? "" : ` title="Seule : ${mwh(x.avant)}"`}>${x.avant === undefined ? "" : `<i class="pale" style="width:${pc(x.avant, max)}%"></i>`}<i style="width:${pc(x.kwh, max)}%"></i></span></li>`).join("")}</ul>` : "";
   }
 
+  /* [{ nom, val, cap?, ton?, de, a? }] : la valeur écrite en face du nom, sa barre dessous. de : plein ; a : pâle, jusqu'où ça peut aller. Une perte part du zéro vers la gauche.
+     max : le bout de l'échelle, sinon la plus grande valeur du groupe. */
+  function mesures(l, max) {
+    const bas = Math.min(0, ...l.flatMap(x => [x.de, x.a ?? 0])), haut = max ?? Math.max(0, ...l.flatMap(x => [x.de, x.a ?? 0])), large = haut - bas, x0 = pc(-bas, large);
+    const trait = (v, c) => !v ? "" : `<i${c ? ` class="${c}"` : ""} style="left:${v < 0 ? pc(v - bas, large) : x0}%;width:${pc(Math.abs(v), large)}%"></i>`;
+    return l.length ? `<ul class="g-barres g-mesures">${l.map(x => `<li><span class="g-nom"><span>${esc(x.nom)}</span></span><span class="g-val"><b class="nb${x.ton ? " " + x.ton : ""}">${esc(x.val)}</b>${cap(x.cap)}</span><span class="g-piste">${x.a > 0 && x.a > x.de ? trait(x.a, "pale") : ""}${trait(x.de, x.de < 0 ? "perte" : "")}${bas < 0 ? `<u style="left:${x0}%"></u>` : ""}</span></li>`).join("")}</ul>` : "";
+  }
+
   /* La part du solaire dans chaque tranche d'une facture, et le prix de la tranche. */
   const tranches = (parts, prix) => Object.keys(parts).length < 2 ? "" : `<ul class="g-barres">${Object.entries(parts).map(([k, p]) => `<li><span class="g-nom"><span>${F.TRANCHES[k]}</span></span><span class="g-val"><b class="nb">${nb(p * 100)} %</b><span class="cap nb">${nb(prix[k])} €/MWh</span></span><span class="g-piste"><i style="width:${pc(p, 1)}%"></i></span></li>`).join("")}</ul>`;
 
@@ -78,6 +86,6 @@ const Schemas = ((K, F, T) => {
   const suite = a => `<span class="g-suite" aria-hidden="true">${SUITE.slice(0, 3).filter(([k]) => a[k] > 0).map(([k, , c]) => `<i class="${c}" style="width:${pc(a[k], a.total)}%"></i>`).join("")}</span>`;
   const avancement = a => !a.total ? "" : `${suite(a)}<p class="leg">${SUITE.filter(([k]) => a[k] > 0).map(([k, t, c]) => `<span><i class="pt ${c}"></i>${t} <b class="nb">${mwh(a[k])}</b></span>`).join("")}</p>`;
 
-  return { suite, avancement, barres, annees, contrat, journees, engagement, tranches, prix, escalier, liens, avantApres, points };
+  return { esc, suite, avancement, barres, mesures, annees, contrat, journees, engagement, tranches, prix, escalier, liens, avantApres, points };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./facture.js"), require("./contrat.js")] : [Calculs, Facture, Contrat]));
 if (typeof module !== "undefined") module.exports = Schemas;

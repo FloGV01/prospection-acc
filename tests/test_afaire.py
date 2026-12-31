@@ -44,3 +44,15 @@ def test_sans_centrale_interessante_on_regarde_la_meilleure_a_creuser():
     r = js([c("1", "non"), c("2", "creuser"), c("3", "creuser")])
     assert [(x["sorte"], x["id"]) for x in r["l"]] == [("Regarder", "2")]
     assert js([c("1", "creuser"), c("2")])["l"][0]["id"] == "2"
+
+
+def test_une_centrale_en_projet_ouvre_son_projet():
+    code = f"""const X = require({json.dumps(str(FICHIER))}), l = X.choisir({{ rappels: [], centrales: [{{ id: 'c1', verdict: 'creuser' }}], suivie: () => true, ecartee: () => false, contactee: () => false, question: () => 'Q ?', nom: () => 'N', quand: () => '', projet: id => id === 'c1' ? 'Pabc' : null }});
+    process.stdout.write(X.html(l, {{ esc: String, detail: () => '' }}))"""
+    assert 'data-id="c1" data-projet="Pabc"' in subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20).stdout
+
+
+def test_un_projet_a_creuser_est_propose_meme_si_la_centrale_ne_l_est_pas():
+    code = f"""const X = require({json.dumps(str(FICHIER))}), l = X.choisir({{ rappels: [], centrales: [{{ id: 'c1', verdict: 'non' }}, {{ id: 'c2', verdict: 'non' }}], suivie: () => true, ecartee: () => false, contactee: () => false, question: () => 'Q ?', nom: () => 'N', quand: () => '', projet: id => id === 'c2' ? 'P' : null }});
+    process.stdout.write(l.map(x => x.id).join())"""
+    assert subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20).stdout == "c2"

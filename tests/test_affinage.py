@@ -681,3 +681,34 @@ def test_le_cercle_s_enregistre_par_centrale_ou_par_projet_et_part_avec_une_cent
 def test_un_voisin_entre_par_le_cercle_choisi_compte_toutes_les_autres_centrales(brut):
     vue = js("const e = A.calculer(M, v.c, v.par, {}, {}, v.prix); return A.vue({ ...v.c, voisins: v.c.voisins.slice(1) }, e, new Map([['a', 1], ['b', 2], ['c', 1]])).rangs.map(r => [r.cle, r.autres]);", brut, c=CENTRALE, par=PAR, prix=CHERS)
     assert dict(vue) == {"a": 1, "b": 1, "c": 0}
+
+
+# Une centrale au prix inconnu qu'aucun prix de vente ne rendrait intéressante
+
+SANS_PRIX = {"plancher": PLANCHER | {"prix": None}}
+
+
+def test_trop_petite_quel_que_soit_le_prix(brut):
+    e = etat(brut, prix=PRIX | {"frais_an": [90_000] * 3}, **SANS_PRIX)
+    assert e["petite"] and e["verdict"] == "non" and e["euros"]["prod"] is None
+    dit = js("return [A.phrase(v.e), K.prochaineAction(v.c, v.e)];", e=e, c=CENTRALE | {"localisation": "placée"})
+    assert "quel que soit son prix de vente" in dit[0] and dit[1].startswith("Ne pas appeler")
+    e = etat(brut, **SANS_PRIX)
+    assert not e["petite"] and e["verdict"] == "creuser" and not etat(brut)["petite"]
+
+
+def test_trop_petite_se_voit_aussi_dans_la_liste(brut):
+    v = js("return A.calculer(M, v.c, v.par, {}, {}, v.prix, false).verdict;", brut, c=CENTRALE | SANS_PRIX, par=PAR, prix=PRIX | {"frais_an": [90_000] * 3})
+    assert v == "non"
+
+
+def test_les_deux_seuils_du_prix_de_vente(brut):
+    s = js("return A.seuils(M, v.c, v.par, {}, {}, v.prix);", brut, c=CENTRALE | SANS_PRIX, par=PAR, prix=PRIX)
+    verdict = lambda v: etat(brut, affinage={"prix": {"vente": v}}, **SANS_PRIX)["verdict"]
+    assert s["bon"] and s["possible"] >= s["bon"] and verdict(s["bon"]) == "interessant" and verdict(s["possible"]) != "non" and verdict(s["possible"] + 1) == "non"
+
+
+def test_le_gain_au_mieux_avant_les_frais(brut):
+    m = js("return A.mieux(M, v.c, v.par, {}, {}, v.prix);", brut, c=CENTRALE | SANS_PRIX, par=PAR, prix=PRIX)
+    sans = etat(brut, affinage={"prix": {"vente": js("return A.PRIX_MIN;"), "frais_an": 0}}, **SANS_PRIX)
+    assert m == {"frais": PRIX["frais_an"][1], "gain": pytest.approx(sans["euros"]["prod"][2])}

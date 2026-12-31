@@ -64,7 +64,7 @@ def test_les_centrales_proposees():
 
 def test_les_reglages_d_un_producteur_ajoute():
     h = js("return V.reglages(v.p, v.l, v.o);", p=P[1], l=P, o={"vente": 82.5, "complement": None, "concerne": True, "indice": "environ 90"})
-    assert 'data-boucle="vente"' in h and 'value="82,5"' in h and h.count('data-fiche="boucleComplement"') == 2 and "Pas confirmé" in h
+    assert 'data-boucle="vente"' in h and 'value="82,5"' in h and h.count('data-fiche="boucleComplement"') == 3 and "Pas confirmé" in h and "Perdu" in h
     assert '<option value="B">À part' in h and "Même que Hangar &lt;Un&gt;" in h
     assert "boucleComplement" not in js("return V.reglages(v.p, v.l, v.o);", p=P[1], l=P, o={"concerne": False, "indice": ""})
 

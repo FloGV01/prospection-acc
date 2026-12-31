@@ -146,3 +146,10 @@ def test_l_avancement_dit_chaque_part_en_mwh():
 
 def test_l_avancement_sans_energie_ne_dessine_rien():
     assert js("S.avancement({ total: 0, accord: 0, discussion: 0, relancer: 0, refus: 0, reste: 0 })") == ""
+
+
+def test_mesures_meme_echelle_et_perte_a_gauche_du_zero():
+    h = js("S.mesures([{ nom: 'Oui', val: '+10', de: 10, a: 30 }, { nom: 'Non', val: '−10', de: -10 }])")
+    assert largeurs(h) == [75, 25, 25] and h.count("left:25%") == 4 and h.count('class="perte"') == 1
+    assert largeurs(js("S.mesures([{ nom: 'Part', val: '71 %', de: 71 }], 100)")) == [71]
+    assert "<i" not in js("S.mesures([{ nom: 'Rien', val: '0', de: 0 }], 10)")

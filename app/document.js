@@ -35,9 +35,11 @@ const Fiches = ((K, A, P, L, Px) => {
 
     y += 6; trait(y); y += 20;
     const col = LARGE / 3, deux = e.cas.length > 1;
+    /* Le complément change les voisins retenus : l'énergie se lit alors comme le gain, d'un cas à l'autre. */
+    const entre = (lire, dire) => { const l = deux ? e.cas.map(lire).sort((a, b) => a - b).map(dire) : [dire(lire(e))]; return [...new Set(l)].join(" à "); };
     const vert = v => ({ pos: VERT, neg: ROUGE })[K.couleur(v)] || ENCRE;
-    case_(y, 0, "Énergie vendue aux voisins", mwh(e.total_kwh), ["par an", `${nb(e.autoconsommation * 100)} % de votre production`]);
-    case_(y, 1, "Voisins à contacter", nb(e.nombre), ["dans un périmètre de " + (c.perimetre || 2) + " km", "un par un, dans l'ordre"]);
+    case_(y, 0, "Énergie vendue aux voisins", entre(x => x.total_kwh, v => nb(v / 1000, v < 9950 ? 1 : 0)) + " MWh", ["par an", `${entre(x => x.autoconsommation, v => nb(v * 100))} % de votre production`]);
+    case_(y, 1, "Voisins à contacter", entre(x => x.nombre, v => nb(v)), ["dans un périmètre de " + (c.perimetre || 2) + " km", "un par un, dans l'ordre"]);
     if (!e.euros.prod) case_(y, 2, "Votre gain", "À calculer", ["À calculer avec votre prix de vente"]);
     else if (deux) { t(MARGE + 2 * col, y, "Votre gain par an", { couleur: GRIS }); e.cas.forEach((x, i) => { const g = x.euros.prod[1]; t(MARGE + 2 * col, y + 18 + i * 28, euro(g), { taille: 14, gras: true, couleur: vert(g) }); t(MARGE + 2 * col, y + 29 + i * 28, COMPLEMENT[x.quoi], { taille: 9, couleur: GRIS }); }); }
     else case_(y, 2, "Votre gain par an", euro(e.euros.prod[1]), [...(e.euros.prod[2] - e.euros.prod[1] < 50 ? [] : [`jusqu'à ${euro(e.euros.prod[2]).replace("+", "")} si tous disent oui`]), "par rapport à votre contrat actuel"], vert(e.euros.prod[1]));

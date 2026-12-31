@@ -275,6 +275,8 @@ def test_prix_dits_voisin_par_voisin(brut):
 def test_zone_avec_une_centrale_au_tarif_inconnu(brut):
     seule = centrale("s", 4, voisins=[["c", 100]], plancher={"prix": None, "origine": "inconnu", "source": "à demander", "complement": False})
     z, f = monde(brut, "const z = await S.zone(etat, pause); return [z, S.faitsZone(z, etat, refs)];", centrales=[CENTRALES[0], seule, GROSSE | {"id": "g", "rang": 5}])
+    assert {l["id"]: l["verdict"] for l in z["lignes"]}["s"] == "non" and "quel que soit son prix de vente" in f and "à demander" not in next(x for x in f.split("\n") if "quel que soit" in x)
+    z, f = monde(brut, "const z = await S.zone(etat, pause); return [z, S.faitsZone(z, etat, refs)];", centrales=[CENTRALES[0], seule, GROSSE | {"id": "g", "rang": 5}], prix=PRIX | {"frais_an": [0, 0, 0]})
     assert {l["id"]: l["verdict"] for l in z["lignes"]}["s"] == "creuser" and "gain inconnu" in f and "S'il garde son complément" in f and "NaN" not in f
 
 
