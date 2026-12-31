@@ -161,7 +161,7 @@ def test_la_saisie_permet_de_supprimer():
 def test_sans_connexion_la_liste_dit_que_rien_ne_part_en_ligne():
     """Page ouverte sans être connecté à Claude : les projets restent sur l'appareil, et cela se voit dès l'accueil."""
     for projets in ({}, {"p1": PROJET}):
-        assert "sur cet appareil seulement" in texte(liste(projets, {}, etat="navigateur")) and "Connecte-toi" not in liste(projets, {}, etat="ok")
+        assert "Tes projets restent dans ce navigateur. Ouvre l'app sur claude.ai pour les retrouver sur tous tes appareils." in texte(liste(projets, {}, etat="navigateur")) and "claude.ai" not in liste(projets, {}, etat="ok")
 
 
 # Un projet d'une autre zone : son dernier repère, et un clic qui l'ouvre là-bas

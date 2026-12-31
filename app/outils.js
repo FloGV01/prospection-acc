@@ -69,7 +69,7 @@ function enPlace(el, faire) {
   if (defile) defile.scrollTop += n.getBoundingClientRect().top - haut;
 }
 /* Où en est l'enregistrement, dit partout de la même façon. */
-const ENREGISTRE = { visiteur: "Gardé sur cet appareil seulement : la base de l'app est réservée à son propriétaire.", navigateur: "Gardé sur cet appareil seulement. Connecte-toi à Claude pour le retrouver partout.", panne: "Gardé ici, pas encore enregistré. Nouvel essai à ton retour sur la page.", envoi: "Enregistrement…", ok: "Enregistré sur tous tes appareils.", attente: "", copie: "Enregistrements injoignables : ces corrections peuvent être anciennes.", volatil: "Pas enregistré : tes changements seront perdus si tu fermes la page." };
+const ENREGISTRE = { visiteur: "Gardé dans ce navigateur : la base de l'app est réservée à son propriétaire.", navigateur: "Gardé dans ce navigateur. Ouvre l'app sur claude.ai pour le retrouver sur tous tes appareils.", panne: "Gardé ici, pas encore enregistré. Nouvel essai à ton retour sur la page.", envoi: "Enregistrement…", ok: "Enregistré sur tous tes appareils.", attente: "", copie: "Enregistrements injoignables : ces corrections peuvent être anciennes.", volatil: "Pas enregistré : tes changements seront perdus si tu fermes la page." };
 return { ENREGISTRE, $, $$, esc, ico, mobile, calme, borne, lire, garder, Ressort, elan, animer, vitesse, segments, remplacer, enPlace, patienter };
 })();
 if (typeof module !== "undefined") module.exports = Outils;
