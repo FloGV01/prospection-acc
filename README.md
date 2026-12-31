@@ -15,7 +15,7 @@ uv run python -m prospection.run france
 ```
 Environ 21 Mo au premier lancement (registre, communes, contours, consommations par commune), puis 10 secondes. Écrit `app/donnees/france/` : un sommaire et un fichier par département. Tri grossier, aucun euro : potentiel = le plus petit de la production et de la consommation des entreprises de la commune et de ses voisines à 3 km. Pour rafraîchir le registre, mettre `donnees/brut/france/` à la Corbeille et relancer.
 
-« Créer un projet » marche sur toute centrale étudiable. Si sa zone n'est pas prête, le projet attend dans l'onglet « Projets » : son intercommunalité est dans la ligne `j_<projet>_zone` de la base. La zone se prépare à la main, avec la partie suivante.
+« Créer un projet » marche sur toute centrale étudiable. Si sa zone n'est pas prête, le projet attend dans « Mes projets » : son intercommunalité est dans la ligne `j_<projet>_zone` de la base. La zone se prépare à la main, avec la partie suivante.
 
 ## Ajouter une zone
 1. Dans `config.toml`, ajouter un bloc `[[zones]]` : code, nom, département, lignes de repère de la carte.

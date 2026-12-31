@@ -1,28 +1,41 @@
-/* « Mes projets » : la liste par étape à l'accueil, et le projet ouvert dans la fiche. Du HTML, rien d'autre : les règles sont dans projets.js. Testé par tests/test_classeur.py. */
+/* « Mes projets » : la section en haut de l'accueil, et le projet ouvert dans la fiche. Du HTML, rien d'autre : les règles sont dans projets.js. Testé par tests/test_classeur.py. */
 const Classeur = ((K, J, S) => {
   const { nb, euro, couleur } = K, POINT = { interessant: "bon", creuser: "moyen", non: "" };
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const jma = d => d.split("-").reverse().join("/"), pluriel = (n, un, des) => `${nb(n)} ${n > 1 ? des : un}`;
   const options = (l, choisi) => l.map(([v, t]) => `<option value="${esc(v)}"${v === choisi ? " selected" : ""}>${esc(t)}</option>`).join("");
 
-  /* i : { centrale, commune, verdict, gain, kwh, avancement, ecart }, { ailleurs, verdict, gain, le } si le projet est dans une autre zone, { attente } si sa zone n'est pas prête, ou rien si la centrale a disparu. */
-  const gestes = p => `<p class="liens"><button class="lien" data-act="projet-archiver" data-projet="${esc(p.id)}" data-f="arch-${esc(p.id)}" aria-label="${p.archive ? "Désarchiver" : "Archiver"} ${esc(p.nom)}">${p.archive ? "Désarchiver" : "Archiver"}</button><button class="lien" data-act="projet-supprimer" data-projet="${esc(p.id)}" data-f="suppr-${esc(p.id)}" aria-label="Supprimer ${esc(p.nom)}">Supprimer</button></p>`;
-  function rang(p, i) {
-    if (!i) return `<li><div class="rang"><span class="pt"></span><span><strong><span>${esc(p.nom)}</span></strong><span class="cap">Sa centrale n'existe plus dans les données. Le projet est gardé.</span></span><span></span></div>${gestes(p)}</li>`;
-    if (i.attente !== undefined) return `<li><div class="rang"><span class="pt"></span><span><strong><span>${esc(p.nom)}</span></strong>${i.attente ? `<span class="cap">${esc(i.attente)}</span>` : ""}<span class="cap">Zone à préparer avec Claude</span></span><span></span></div>${gestes(p)}</li>`;
-    if (i.ailleurs !== undefined) return `<li><button class="rang" data-id="${esc(p.centrale)}" data-projet="${esc(p.id)}"><span class="pt ${POINT[i.verdict] || ""}"></span><span><strong><span>${esc(p.nom)}</span></strong><span class="cap">${esc(i.ailleurs || "Autre zone")}</span><span class="cap">${i.le ? `${J.VERDICT[i.verdict]}. Chiffres du ${jma(i.le)}` : "Ouvre-le pour le calculer"}</span></span><span>${typeof i.gain === "number" ? `<em class="nb ${couleur(i.gain)}">${euro(i.gain)}</em><span class="cap">par an</span>` : ""}</span></button>${gestes(p)}</li>`;
-    const a = i.avancement, mot = J.VERDICT[i.verdict] || "Calcul en cours";
-    return `<li><button class="rang" data-id="${esc(p.centrale)}" data-projet="${esc(p.id)}"><span class="pt ${POINT[i.verdict] || ""}"></span><span><strong><span>${esc(p.nom)}</span></strong><span class="cap">${esc(i.centrale)}, ${esc(i.commune)}</span><span class="cap">${mot}${a?.total ? `. <span class="nb">${nb(a.accord / 1000)} MWh d'accord sur ${nb(a.total / 1000)}</span>` : ""}</span>${i.ecart ? '<span class="cap">Chiffres changés depuis l\'enregistrement</span>' : ""}</span><span>${typeof i.gain === "number" ? `<em class="nb ${couleur(i.gain)}">${euro(i.gain)}</em><span class="cap">par an</span>` : `<span class="cap">${i.verdict ? "Prix à demander" : "Calcul…"}</span>`}</span>${a?.total ? S.suite(a) : ""}</button>${gestes(p)}</li>`;
+  const ORDRE = ["pret", "qualification", "contact", "idee", "abandonne"];      // le plus avancé d'abord
+  /* « … » cache Archiver et Supprimer, pour un projet à la fois. */
+  function gestes(p, menu) {
+    const b = (quoi, f, t) => `<button class="pilule" data-act="projet-${quoi}" data-projet="${esc(p.id)}" data-f="${f}-${esc(p.id)}" aria-label="${t} ${esc(p.nom)}">${t}</button>`;
+    return `<button class="menu-p" data-act="projet-menu" data-projet="${esc(p.id)}" data-f="menu-${esc(p.id)}" aria-expanded="${menu === p.id}" aria-label="Archiver ou supprimer ${esc(p.nom)}"><svg class="i"><use href="#trois"/></svg></button>${menu === p.id ? `<div class="gestes">${b("archiver", "arch", p.archive ? "Désarchiver" : "Archiver")}${b("supprimer", "suppr", "Supprimer")}</div>` : ""}`;
   }
-  /* infos : id du projet -> i. archives : dépliées ou non. */
-  function liste(projets, infos, { archives = false, etat = "ok", dit = "" } = {}) {
-    if (dit) return `<p class="depart" role="status"><span>${esc(dit)}</span><button class="lien" data-act="projet-annuler" data-f="projet-annuler">Annuler</button></p>${liste(projets, infos, { archives, etat })}`;
-    const g = J.ranger(projets), rangs = l => `<ul>${l.map(p => rang(p, infos(p.id))).join("")}</ul>`, n = g.archives.length;
+  /* i : { centrale, commune, verdict, gain, kwh, avancement, ecart }, { ailleurs, verdict, gain, le } si le projet est dans une autre zone, { attente } si sa zone n'est pas prête, ou rien si la centrale a disparu. */
+  function rang(p, i, menu) {
+    const etape = (p.archive ? "Archivé. " : "") + J.ETAPES[p.etape], a = i?.avancement, mot = J.VERDICT[i?.verdict] || (i?.centrale ? "Calcul en cours" : "");
+    const [lignes, ouvre] = !i ? [["Sa centrale n'existe plus dans les données. Le projet est gardé.", etape], false]
+      : i.attente !== undefined ? [[esc(i.attente), "Zone à préparer avec Claude", etape], false]
+      : i.ailleurs !== undefined ? [[esc(i.ailleurs || "Autre zone"), etape, i.le ? `Chiffres du ${jma(i.le)}` : "Ouvre-le pour le calculer"], true]
+      : [[(i.centrale === p.nom ? "" : `${esc(i.centrale)}, `) + esc(i.commune), etape + (a?.accord ? `. <span class="nb">${nb(a.accord / 1000)} MWh d'accord sur ${nb(a.total / 1000)}</span>` : ""), i.ecart ? "Chiffres changés depuis l'enregistrement" : ""], true];
+    const point = `<span class="pt ${POINT[i?.verdict] || ""}"${mot ? ` title="${mot}"><span class="sr">${mot}. </span>` : ">"}</span>`;
+    const dedans = `${point}<span><strong><span>${esc(p.nom)}</span></strong>${lignes.filter(Boolean).map(l => `<span class="cap">${l}</span>`).join("")}</span><span>${ouvre && typeof i.gain === "number" ? `<em class="nb ${couleur(i.gain)}">${euro(i.gain)}</em><span class="cap">par an</span>` : ""}</span>`;
+    return `<li class="proj">${ouvre ? `<button class="rang" data-id="${esc(p.centrale)}" data-projet="${esc(p.id)}">${dedans}</button>` : `<div class="rang">${dedans}</div>`}${gestes(p, menu)}</li>`;
+  }
+  /* « Mes projets », en haut de la liste des centrales. infos : id du projet -> i. archives : dépliées ou non. plie : le titre seul. menu : le projet dont « … » est ouvert.
+     garde : les projets trouvés par la recherche, archivés compris. Rien trouvé : pas de section, sauf si la base ne répond pas. */
+  function liste(projets, infos, { archives = false, etat = "ok", dit = "", plie = false, menu = null, garde = null } = {}) {
+    const g = J.ranger(projets), vifs = ORDRE.flatMap(e => g.etapes.find(x => x.cle === e)?.projets || []), vus = garde ? [...vifs, ...g.archives].filter(p => garde.includes(p.id)) : vifs, n = g.archives.length, ouvert = !!garde || !plie;
+    const rangs = l => l.length ? `<ul>${l.map(p => rang(p, infos(p.id), menu)).join("")}</ul>` : "", rien = !vifs.length && !n, dire = t => `<p class="cap" role="status">${t}</p>`;
     /* Sans la base, une liste vide ne veut pas dire « aucun projet ». */
-    const coupe = etat === "copie" || etat === "panne"; if (!g.etapes.length && !n && etat === "attente") return '<div class="vide" role="status"><b>Chargement de tes projets…</b></div>'; if (!g.etapes.length && !n && coupe) return '<div class="vide" role="status"><b>Projets injoignables</b>Vérifie ta connexion, puis reviens sur la page.</div>';
-    const seul = ["navigateur", "volatil", "visiteur"].includes(etat) ? `<div class="avis" role="status"><div>Enregistré sur cet appareil seulement. ${etat === "visiteur" ? "La base de l'app est réservée à son propriétaire." : "Connecte-toi à Claude pour retrouver tes projets partout."}</div></div>` : "";
-    if (!g.etapes.length && !n) return `${seul}<div class="vide"><b>Aucun projet</b>Choisis une centrale, puis touche « Créer un projet ».</div>`;
-    return `${seul}${coupe ? '<p class="cap" role="status">Enregistrements injoignables : cette liste est peut-être ancienne.</p>' : ""}${g.etapes.map(e => `<div class="pan"><h3>${e.nom} <span class="cap nb">${nb(e.projets.length)}</span></h3>${rangs(e.projets)}</div>`).join("")}${n ? `<div class="pan"><button class="lien" data-act="projets-archives" data-f="projets-archives" aria-expanded="${archives}">${pluriel(n, "projet archivé", "projets archivés")}</button>${archives ? rangs(g.archives) : ""}</div>` : ""}`;
+    const coupe = etat === "copie" || etat === "panne", seul = ["navigateur", "volatil", "visiteur"].includes(etat);
+    const annuler = dit ? `<p class="depart" role="status"><span>${esc(dit)}</span><button class="lien" data-act="projet-annuler" data-f="projet-annuler">Annuler</button></p>` : "", panne = !coupe ? "" : dire(rien ? "Projets injoignables. Vérifie ta connexion, puis reviens sur la page." : "Enregistrements injoignables : cette liste est peut-être ancienne."), attend = rien && etat === "attente" ? dire("Chargement de tes projets…") : "";
+    if (garde && !vus.length) return annuler + (panne || attend ? `<section class="pan" aria-label="Mes projets"><h3>Mes projets</h3>${panne}${attend}</section>` : "");
+    const avis = (seul ? `<div class="avis" role="status"><div>Enregistré sur cet appareil seulement. ${etat === "visiteur" ? "La base de l'app est réservée à son propriétaire." : "Connecte-toi à Claude pour retrouver tes projets partout."}</div></div>` : "") + panne;
+    const corps = !ouvert ? "" : rien ? coupe ? "" : attend || dire("<b>Aucun projet</b>. Choisis une centrale, puis touche « Créer un projet ».")
+      : rangs(vus) + (n && !garde ? `<button class="lien" data-act="projets-archives" data-f="projets-archives" aria-expanded="${archives}">${pluriel(n, "projet archivé", "projets archivés")}</button>${archives ? rangs(g.archives) : ""}` : "");
+    const titre = `Mes projets${vus.length ? ` <span class="nb">${nb(vus.length)}</span>` : ""}`;
+    return `${annuler}<section class="pan" aria-label="Mes projets"><h3>${rien || garde ? titre : `<button class="pli" data-act="projets-plier" data-f="projets-plier" aria-expanded="${ouvert}"><span>${titre}</span><svg class="i"><use href="#chevron"/></svg></button>`}</h3>${avis}${corps}</section>`;
   }
 
   /* L'en-tête de la fiche : sur quoi on travaille. l : les projets de cette centrale. */

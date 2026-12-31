@@ -40,7 +40,7 @@ def test_un_projet_dit_son_etape_son_verdict_et_ses_accords():
 
 def test_une_centrale_disparue_se_dit_et_ne_s_ouvre_pas():
     h = liste({"P1": PROJET}, {})
-    assert "n'existe plus" in h and "data-id" not in h
+    assert "n'existe plus" in h and "data-id" not in h and "Contact pris" in h
 
 
 def test_les_archives_sont_repliees():
@@ -78,7 +78,7 @@ def test_une_base_injoignable_ne_se_lit_pas_comme_aucun_projet():
 
 
 def test_un_projet_sans_centrale_peut_etre_archive():
-    h = liste({"P1": PROJET}, {})
+    h = liste({"P1": PROJET}, {}, menu="P1")
     assert 'data-act="projet-archiver"' in h and "Archiver" in h
 
 
@@ -135,11 +135,16 @@ def test_la_proposition_offre_l_avis_de_claude_seulement_s_il_est_la():
 
 
 def test_chaque_projet_s_archive_et_se_supprime_depuis_la_liste():
-    h = liste({"P1": PROJET, "P2": PROJET | {"archive": True}, "P3": PROJET}, {"P1": INFO, "P2": INFO, "P3": None}, archives=True)
+    """Derrière « … » : un clic l'ouvre, pour ce projet seulement."""
+    tous = {"P1": PROJET, "P2": PROJET | {"archive": True}, "P3": PROJET}, {"P1": INFO, "P2": INFO, "P3": None}
+    ferme = liste(*tous, archives=True)
+    assert ferme.count('data-act="projet-menu"') == 3 and "projet-supprimer" not in ferme and 'aria-label="Archiver ou supprimer Lagnieu &lt;b&gt;"' in ferme
     for p in ("P1", "P2", "P3"):
+        h = liste(*tous, archives=True, menu=p)
+        assert h.count('data-act="projet-supprimer"') == 1 and h.count('aria-expanded="true" aria-label="Archiver ou') == 1 and ("Désarchiver" in h) == (p == "P2")
         assert re.search(rf'data-act="projet-archiver" data-projet="{p}"', h) and re.search(rf'data-act="projet-supprimer" data-projet="{p}"', h)
-    assert "Désarchiver" in h and 'aria-label="Supprimer Lagnieu &lt;b&gt;"' in h
-    assert not re.search(r"<button(?:(?!</button>).)*<button", h, re.S)      # jamais un bouton dans un bouton
+        assert 'aria-label="Supprimer Lagnieu &lt;b&gt;"' in h
+        assert not re.search(r"<button(?:(?!</button>).)*<button", h, re.S)      # jamais un bouton dans un bouton
 
 
 def test_la_liste_propose_d_annuler():
@@ -177,7 +182,7 @@ def test_un_projet_dont_la_zone_n_est_pas_prete():
     """Il se voit, se range et se supprime, mais ne s'ouvre pas encore : pas de bouton muet."""
     h = liste({"Pabcd1234": PROJET}, {"Pabcd1234": {"attente": "Genas, CC de l'Est <i>"}}); t = texte(h)
     assert "Zone à préparer avec Claude" in t and "Genas, CC de l&#39;Est &lt;i&gt;" in h and "data-id" not in h and "n'existe plus" not in h and "Ouvre-le" not in h
-    assert 'data-act="projet-archiver"' in h and 'data-act="projet-supprimer"' in h
+    assert 'data-act="projet-menu"' in h
     assert "Zone à préparer avec Claude" in texte(liste({"Pabcd1234": PROJET}, {"Pabcd1234": {"attente": ""}}))
 
 
@@ -190,16 +195,55 @@ def test_une_ligne_sans_chiffre_garde_ses_trois_colonnes():
 def test_mes_projets_separe_les_zones_pretes_des_autres():
     projet = lambda nom, zone: PROJET | {"nom": nom, "zone": zone, "producteurs": {}}
     code = f"const APP = {json.dumps(str(APP) + '/')}, v = JSON.parse(require('fs').readFileSync(0)), el = {{}};" + """
-const M = Object.fromEntries([['Calculs', 'calculs'], ['Projets', 'projets'], ['Classeur', 'classeur'], ['Affinage', 'affinage'], ['Suivi', 'suivi']].map(([n, f]) => [n, require(APP + f + '.js')]));
-const Outils = { $: s => el[s] ||= {}, remplacer: (e, h) => { e.h = h; } };
+const M = Object.fromEntries([['Calculs', 'calculs'], ['Projets', 'projets'], ['Classeur', 'classeur'], ['Accueil', 'accueil'], ['Affinage', 'affinage'], ['Suivi', 'suivi']].map(([n, f]) => [n, require(APP + f + '.js')]));
+const Outils = { lire: (k, d) => d, garder() {}, $: s => el[s] ||= {}, remplacer: (e, h) => { e.h = h; } };
 const app = { projets: v.projets, zoneOuverte: '240100883', zonesEtudiees: v.zones, nomZone: e => v.zones.find(z => z.epci === e)?.nom || '', centrales: [{ id: 'c1', nom: 'Mairie', kw: 100, commune: 'Blyes' }], moteur: null, corrections: { etat: () => 'ok', tout: () => ({}) } };
-const m = new Function('Outils', ...Object.keys(M), require('fs').readFileSync(APP + 'mesprojets.js', 'utf8') + ';return MesProjets')(Outils, ...Object.values(M))(app); m.montrer(true);
-process.stdout.write(JSON.stringify([el['#projets'].h, m.nombre()]));"""
+const m = new Function('Outils', ...Object.keys(M), require('fs').readFileSync(APP + 'mesprojets.js', 'utf8') + ';return MesProjets')(Outils, ...Object.values(M))(app); m.dessiner();
+process.stdout.write(JSON.stringify([el['#projets'].h, m.trouve(app.projets.P3, 'GENAS')]));"""
     v = {"projets": {"P1": projet("Ici", "240100883"), "P2": projet("Là", "240100610"), "P3": projet("Attend", "246900575") | {"lieu": "Genas, CC de l'Est"}}, "zones": [{"epci": "240100883", "nom": "Plaine"}, {"epci": "240100610", "nom": "Côtière"}]}
     r = subprocess.run(["node", "-e", code], input=json.dumps(v), capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
-    h, n = json.loads(r.stdout)
-    ligne = {nom: next(x for x in h.split("<li>") if f"<span>{nom}</span>" in x) for nom in ("Ici", "Là", "Attend")}
+    h, trouve = json.loads(r.stdout)
+    ligne = {nom: next(x for x in h.split("<li ") if f"<span>{nom}</span>" in x) for nom in ("Ici", "Là", "Attend")}
     assert "Mairie, Blyes" in ligne["Ici"] and "Côtière" in ligne["Là"] and "data-id" in ligne["Là"]
     assert "Zone à préparer avec Claude" in ligne["Attend"] and "Genas" in ligne["Attend"] and "data-id" not in ligne["Attend"]
-    assert h.count("Zone à préparer") == 1 and n == 3
+    assert h.count("Zone à préparer") == 1 and trouve and ">3</span>" in h
+
+
+# La section repliable, en haut de la liste des centrales
+
+def test_les_projets_les_plus_avances_d_abord():
+    noms = {"idee": "Un", "pret": "Deux", "abandonne": "Trois", "qualification": "Quatre", "contact": "Cinq"}
+    h = texte(liste({f"P{i}": PROJET | {"nom": n, "etape": e} for i, (e, n) in enumerate(noms.items())}, {f"P{i}": INFO for i in range(5)}))
+    assert sorted(noms.values(), key=h.index) == ["Deux", "Quatre", "Cinq", "Un", "Trois"]
+
+
+def test_replier_garde_le_titre_le_nombre_et_l_annulation():
+    h = liste({"P1": PROJET, "P2": PROJET | {"archive": True}}, {"P1": INFO, "P2": INFO}, plie=True, dit="Projet archivé.", etat="copie")
+    assert 'data-act="projets-plier"' in h and 'aria-expanded="false"' in h and "Mes projets 1" in texte(h) and "Lagnieu" not in h
+    assert "projet-annuler" in h and "injoignables" in h
+    assert 'aria-expanded="true"' in liste({"P1": PROJET}, {"P1": INFO})
+
+
+def test_la_recherche_ouvre_la_section_et_cache_ce_qui_ne_va_pas():
+    p, i = {"P1": PROJET, "P2": PROJET | {"nom": "Autre"}, "P3": PROJET | {"nom": "Vieux", "archive": True}}, {"P1": INFO, "P2": INFO, "P3": INFO}
+    h = liste(p, i, plie=True, garde=["P1"])
+    assert "Lagnieu" in h and "Autre" not in h and "Mes projets 1" in texte(h) and "archivé" not in texte(h)
+    assert "Vieux" in liste(p, i, garde=["P3"])                              # un projet archivé se retrouve en le cherchant
+    assert liste(p, i, garde=[]) == ""
+
+
+def test_une_recherche_sans_projet_garde_l_annulation_et_les_avis():
+    """Supprimer le seul projet trouvé ne doit pas emporter « Annuler », ni une base coupée se lire « aucun projet »."""
+    h = liste({}, {}, garde=[], dit="« Lagnieu » supprimé.")
+    assert 'data-act="projet-annuler"' in h and "Mes projets" not in h
+    assert "injoignables" in liste({}, {}, garde=[], etat="panne") and "Chargement" in liste({}, {}, garde=[], etat="attente")
+    assert "Aucun projet" not in liste({}, {}, garde=[], etat="panne")
+
+
+def test_replie_ne_calcule_aucun_projet():
+    assert js("(() => { let n = 0; C.liste(v.p, () => { n++; return v.i; }, { plie: true }); C.liste(v.p, () => { n += 10; return v.i; }, {}); return n; })()", p={"P1": PROJET}, i=INFO) == "10"
+
+
+def test_le_nom_de_la_centrale_ne_se_repete_pas():
+    assert texte(liste({"P1": PROJET | {"nom": "Mairie, 250 kW"}}, {"P1": INFO})).count("Mairie") == 1

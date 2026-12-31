@@ -37,9 +37,10 @@ Trouvé par une relecture indépendante, puis corrigé, un test par défaut sauf
 
 | | Reste | Effet |
 |---|---|---|
-| 1.10 | Le prix « moitié-moitié » ne compte pas les 5 €/MWh de vente au marché que le producteur évite (`prix.js`, `proposer`) | Au-dessus de 500 kW, le producteur garde un peu plus que sa moitié. Le gain affiché, lui, est juste. Décision de Florent |
+| 1.10 | Le prix proposé laisse d'abord 10 % au voisin, puis coupe le reste en deux (`prix.js`, `proposer`), sans compter les 5 €/MWh de vente au marché que le producteur évite | Le voisin garde un peu plus que sa moitié : 57 % du gain, avant frais fixes. Une première note disait l'inverse, à tort. Florent, 31/12/2026 : le prix reste comme il est, il se règle voisin par voisin |
 | 1.11 | « Un même prix pour tous » reste dans Paramètres, et l'optimiste le dépasse | Décision de Florent |
 | 1.12 | Une centrale en service marquée « Neuve » : son prix de vente tapé est ignoré dans le gain (`finance.js`, `conditions`) | Cas rare, à voir avec 4.3 |
+| 1.13 | « À faire maintenant » lit la version de travail d'une centrale : il peut demander ce qu'un projet de cette centrale dit déjà, et ouvre la version de travail (`app.js`, `aFaire`) | Vu le 31/12/2026, à voir avec le lot 2 |
 
 ## Lot 2. Les textes de la fiche se contredisent
 

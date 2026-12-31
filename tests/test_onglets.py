@@ -51,7 +51,7 @@ def test_un_onglet_inconnu_ouvre_le_premier():
 
 def test_un_texte_ne_cite_que_des_onglets_qui_existent():
     """Un onglet renommé laisse sinon des phrases et des liens vers rien."""
-    noms = {t for _, t in json.loads(js("return JSON.stringify(O.NOMS);"))} | {re.sub("<[^>]+>", "", t) for _, t in json.loads(js("return JSON.stringify(O.vues({ projets: 0, appels: 0 }));"))}
+    noms = {t for _, t in json.loads(js("return JSON.stringify(O.NOMS);"))} | {re.sub("<[^>]+>", "", t) for _, t in json.loads(js("return JSON.stringify(O.vues({ appels: 0 }));"))}
     cles = {k for k, _ in json.loads(js("return JSON.stringify(O.NOMS);"))}
     code = "".join((APP / f).read_text() for f in ("fiche.js", "plan.js", "plan-complet.js", "classeur.js", "afaire.js"))
     assert set(re.findall(r"l'onglet ([A-ZÀ-Ý]\w+)", code)) <= noms and not re.search("Prix et BP|onglet Centrale|onglet Recruter", code)
@@ -87,11 +87,11 @@ def test_les_onglets_ne_prennent_le_nom_de_rien_d_autre():
 
 # L'accueil
 
-def test_l_accueil_a_quatre_onglets_qui_gardent_leur_nom_et_leur_place():
-    vues = json.loads(js("return JSON.stringify([O.vues({ projets: 0, appels: 0 }), O.vues({ projets: 3, appels: 2 })]);"))
-    assert [k for k, _ in vues[0]] == [k for k, _ in vues[1]] == ["centrales", "projets", "agenda", "zone"]
-    assert [t for _, t in vues[0]] == ["Centrales", "Projets", "Appels", "Zone"]
-    assert [re.sub("<[^>]+>", "", t) for _, t in vues[1]] == ["Centrales", "Projets 3", "Appels 2", "Zone"]
+def test_l_accueil_a_trois_onglets_qui_gardent_leur_nom_et_leur_place():
+    vues = json.loads(js("return JSON.stringify([O.vues({ appels: 0 }), O.vues({ appels: 2 })]);"))
+    assert [k for k, _ in vues[0]] == [k for k, _ in vues[1]] == ["centrales", "agenda", "zone"]
+    assert [t for _, t in vues[0]] == ["Centrales", "Appels", "Zone"]
+    assert [re.sub("<[^>]+>", "", t) for _, t in vues[1]] == ["Centrales", "Appels 2", "Zone"]
 
 
 def test_aucun_bouton_de_l_accueil_ne_change_de_nom():
