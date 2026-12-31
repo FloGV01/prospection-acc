@@ -59,12 +59,20 @@ def test_moins_de_cinq_megawatts(kw, permis):      # la règle dit « inférieur
 
 
 def test_l_intercommunalite_demande_une_commune_et_que_des_publics():
-    ville, ecole = voisin(5, statut="commune"), voisin(6, statut="public")
-    c = cas(centrale(kw=9999, statut="public"), ville, ecole)["epci"]
+    ville, ecole = voisin(5, statut="commune", epci="A"), voisin(6, statut="public", epci="A")
+    c = cas(centrale(kw=9999, statut="public", epci="A"), ville, ecole)["epci"]
     assert c["permis"] == "oui" and c["derogation"] and c["max_kw"] == 10000
     assert cas(centrale(kw=10000, statut="public"), ville)["epci"]["permis"] == "non"
     assert cas(centrale(statut="public"), ecole)["epci"]["permis"] == "non"      # aucune commune
     assert cas(centrale(statut="public"), ville, voisin(1, statut="prive"))["epci"]["permis"] == "non"
+
+
+def test_l_intercommunalite_garde_tout_le_monde_sur_son_territoire():
+    """Article 1 bis : les points sont « exclusivement » dans l'intercommunalité de la commune qui participe."""
+    ville = voisin(5, statut="commune", epci="A")
+    c = cas(centrale(statut="public", epci="A"), ville, voisin(6, statut="public", epci="B"))["epci"]
+    assert c["permis"] == "non" and "hors" in c["raison"]
+    assert cas(centrale(statut="public"), ville)["epci"]["permis"] == "à confirmer"      # territoire inconnu
 
 
 def test_un_statut_inconnu_reste_a_confirmer():

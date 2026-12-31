@@ -712,3 +712,9 @@ def test_le_gain_au_mieux_avant_les_frais(brut):
     m = js("return A.mieux(M, v.c, v.par, {}, {}, v.prix);", brut, c=CENTRALE | SANS_PRIX, par=PAR, prix=PRIX)
     sans = etat(brut, affinage={"prix": {"vente": js("return A.PRIX_MIN;"), "frais_an": 0}}, **SANS_PRIX)
     assert m == {"frais": PRIX["frais_an"][1], "gain": pytest.approx(sans["euros"]["prod"][2])}
+
+
+def test_la_taxe_ne_se_dit_que_pour_une_centrale_concernee(brut):
+    """1 MW ou plus : elle n'a jamais eu l'avantage, la loi de finances ne lui retire rien."""
+    vue = lambda kw: js("const P = require(%s); return A.vue(v.c, A.calculer(M, v.c, v.par, {}, {}, { ...P.avecTaxe(v.p, v.p, true), accise_seuil_kw: v.p.accise_max_kw })).taxe ?? null;" % json.dumps(str(APP / "prix.js")), brut, c=CENTRALE | {"kw": kw}, par=PAR, p=PRIX | {"accise_max_kw": 1000})
+    assert [vue(999), vue(1000)] == ["due", None]

@@ -4,11 +4,12 @@
 const Prix = (K => {
   const trois = v => [v, v, v];
 
-  /* La taxe que le voisin ne paie plus sur l'électricité partagée : seulement si la centrale fait moins de 1 MW. */
+  /* La taxe que le voisin ne paie plus sur l'électricité partagée : seulement si le site fait moins de 1 MW en puissance crête (CIBS, L. 312-87). Crête inconnue : le raccordement. */
   const accise = (c, p, contrat) => { const f = petites(c, p.accise_max_kw); return f === 1 ? contrat.taxe : contrat.taxe.map(t => t * f); };
   /* La part de l'énergie partagée qui vient de centrales de moins de `max` kW. Dans une boucle, chaque producteur compte pour ce qu'il partage. */
+  const taille = c => c.kwc ?? c.kw;
   function petites(c, max) {
-    if (!c.producteurs) return c.kw < max ? 1 : 0; const somme = l => l.reduce((s, x) => s + x.poids, 0), l = c.producteurs.filter(x => x.kw < max);
+    if (!c.producteurs) return taille(c) < max ? 1 : 0; const somme = l => l.reduce((s, x) => s + x.poids, 0), l = c.producteurs.filter(x => taille(x) < max);
     return l.length === c.producteurs.length ? 1 : l.length ? somme(l) / somme(c.producteurs) : 0;
   }
   /* L'avantage tombe avec l'article 68 de la loi n° 2026-1330 du 30/12/2026 (finances 2027). Le réglage vaut pour toutes les centrales. */

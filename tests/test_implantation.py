@@ -383,3 +383,68 @@ def test_position_probable_plafonne_la_note_recalculee():
     code = """const M = { partage: (c, v) => ({ total_kwh: 10, autoconsommation: 1, par: { a: 10 } }) }, par = { a: { cle: 'a', confiance: 'A', precision: 'numéro' } };
     return ['position probable', 'placée par toi', 'à localiser'].map(localisation => I.completer(M, { a_recalculer: true, voisins: [['a', 10]], alertes: [], localisation }, par).confiance);"""
     assert js(code) == ["C", "A", "D"]
+
+
+# ---------- 20 km avec un service d'incendie et de secours, sans dérogation (L. 315-2 du code de l'énergie) ----------
+
+SDIS = RURAL | {"casernes": [{"nom": "Centre de Secours de Lagnieu", "x": 3, "y": 0}, {"nom": "Loin", "x": 10.2, "y": 0}], "regles": {"perimetre": {"diametre_km": 2, "puissance_kw": 5000, "pompiers_km": 20}}}
+
+
+def test_un_sdis_ouvre_vingt_kilometres_dans_toute_commune():
+    """Sans condition de commune : même les voisins d'une commune trop urbaine entrent."""
+    c = js("return I.elargir(v.c, 'sdis', v.x);", c=BASE | {"commune": "Lagnieu"}, x=SDIS)
+    assert c["perimetre"] == 20 and c["rayon"] == 10 and c["sdis"]["nom"] == "Centre de Secours de Lagnieu" and c["sdis"]["km"] == 3
+    assert {v[0] for v in c["voisins"]} == {"pres", "ville", "bourg", "loin"}
+
+
+def test_sans_sdis_assez_proche_on_reste_a_deux_kilometres():
+    """Les participants les plus éloignés : 20 km. Une caserne à plus de 10 km de la centrale sort du cercle."""
+    for casernes in ([], [SDIS["casernes"][1]], None):
+        assert js("return I.elargir(v.c, 'sdis', v.x);", c=BASE, x=SDIS | {"casernes": casernes}) == BASE
+
+
+def test_une_derogation_ne_porte_pas_de_sdis():
+    assert "sdis" not in js("return I.elargir(v.c, 20, v.x);", c=BASE, x=SDIS)
+
+
+def test_dans_une_boucle_le_sdis_vaut_pour_tous_les_producteurs():
+    a, b = BASE | {"commune": "Lagnieu", "localisation": "confirmée"}, BASE | {"id": "C2", "commune": "Lagnieu", "localisation": "confirmée", "x": 4}
+    f = "const c = I.elargir(v.a, v.km, v.x), r = I.former(c, [v.b], {}, v.x); return [r.producteurs.length, r.hors.map(h => h.raison), (r.voisins || []).map(l => l[0]).sort()];"
+    assert js(f, a=a, b=b, km="sdis", x=SDIS) == [2, [], ["bourg", "loin", "pres", "ville"]]
+    assert js(f, a=a, b=b, km=None, x=SDIS)[0] == 1      # à 2 km, le second est trop loin
+    loin = SDIS | {"casernes": [{"nom": "Ouest", "x": -9.5, "y": 0}]}      # la caserne doit tenir dans le cercle de la boucle
+    assert js(f, a=a, b=b | {"x": 12}, km="sdis", x=loin)[0] == 1
+
+
+def test_le_perimetre_se_dit_sans_derogation_avec_un_sdis():
+    assert js("const K = require('%s'); return [K.droit({ perimetre: 20, sdis: { nom: 'X' } }), K.droit({ perimetre: 10 }), K.droit({})];" % (APP / "calculs.js")) == [
+        "avec un service d'incendie et de secours, sans dérogation", "sur dérogation", ""]
+
+
+BOUCLE_SDIS = "const c = I.elargir(v.a, 'sdis', v.x), r = I.former(c, [v.b], {}, v.x); return { n: r.producteurs.length, raison: r.hors.map(h => h.raison), sdis: r.sdis?.nom, km: r.sdis?.km, centre: r.centre };"
+
+
+def en_boucle(xb, *casernes):
+    a, b = (BASE | {"id": i, "commune": "Lagnieu", "localisation": "confirmée", "x": x} for i, x in (("C1", 0), ("C2", xb)))
+    return js(BOUCLE_SDIS, a=a, b=b, x=SDIS | {"casernes": [{"nom": n, "x": x, "y": 0} for n, x in casernes]})
+
+
+def test_la_caserne_nommee_est_dans_le_cercle_de_la_boucle():
+    """La plus proche de la première centrale peut sortir du cercle quand la boucle le décale."""
+    r = en_boucle(16, ("Ouest", -4), ("Est", 9))
+    assert (r["n"], r["sdis"], r["km"]) == (2, "Est", 9) and abs(r["centre"]["x"] - 8) < .1
+
+
+def test_le_cercle_se_decale_pour_prendre_la_caserne():
+    r = en_boucle(12, ("Ouest", -7))      # 19 km entre les deux plus éloignés : permis
+    assert (r["n"], r["sdis"]) == (2, "Ouest") and abs(r["centre"]["x"] - 2.5) < .1
+
+
+def test_une_boucle_trop_large_pour_les_pompiers_le_dit():
+    assert en_boucle(12, ("Ouest", -9))["raison"] == ["Trop loin des pompiers : 20 km au plus entre tous"]
+    assert en_boucle(21, ("Est", 5))["raison"] == ["Trop loin : 21 km"]
+
+
+def test_la_boucle_porte_sa_caserne():
+    r = js("const B = require('%s'); const p = { ...v.a, plancher: {}, production: 1 }; return B.assembler({ reunir: () => 1 }, { ...p, sdis: { nom: 'Ouest' } }, { producteurs: [p, { ...p, id: 'C2' }], voisins: [], centre: {}, rayon: 10, sdis: { nom: 'Est' } }).sdis.nom;" % (APP / "boucle.js"), a=BASE)
+    assert r == "Est"

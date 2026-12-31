@@ -32,7 +32,7 @@ const Contacts = ((K, A) => {
     `- Autoconsommation collective : ${c.acc === "oui" ? "possible" : c.acc} avec le contrat ${c.origines?.contrat ? "confirmé par le prospecteur" : "supposé, à confirmer"}`,
     `- Énergie que des voisins à ${K.km(c)} km pourraient absorber : ${K.nb(c.potentiel.kwh / 1000)} MWh par an, ordre de grandeur calculé sur ${c.courbe ? "la vraie courbe de la centrale et des courbes de consommation en partie types" : "des courbes types"}${K.estimee(c) ? ", à partir d'une production estimée" : ""}`,
     `- Sites professionnels repérés à ${K.km(c)} km : ${c.potentiel.nombre}`,
-    ...(c.perimetre ? ["- Périmètre élargi : il faudra une dérogation du ministère, pas encore demandée"] : []),
+    ...(c.perimetre ? [c.sdis ? "- Périmètre élargi à 20 km : sans dérogation, mais un service d'incendie et de secours doit participer, pas encore contacté" : "- Périmètre élargi : il faudra une dérogation du ministère, pas encore demandée"] : []),
   ].join("\n");
 
   const consigne = (c, d, contact) => `Tu rédiges ${contact.mail ? "un premier e-mail" : "la trame d'un premier appel"} pour Florent, de GREEN'01, bureau d'études en énergie.

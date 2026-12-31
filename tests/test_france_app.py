@@ -173,3 +173,10 @@ def test_ouvrir_une_centrale_introuvable_le_dit():
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == ["Centrale introuvable dans les données de Ain.", ""]      # effacé dès qu'une centrale s'ouvre, une seule fois
     assert "retrouver();" in a.split("function ouvrir(c, projet = null) {", 1)[1].split("\n}", 1)[0]
+
+
+def test_la_liste_dit_ce_que_son_nombre_compte():
+    """Titre : le réseau Enedis. Liste : une puissance, tous réseaux. Deux nombres différents, chacun avec ses mots."""
+    dit = lambda etats, taille: js("F.compte(v.l, v.t)", l=[{"etat": e} for e in etats], t=taille)
+    assert dit(["ok", "ok", "hors_enedis", "rte"], "plafond") == "de moins de 5 MW, dont 2 hors réseau Enedis"
+    assert dit(["ok"], "plafond") == "de moins de 5 MW" and dit(["ok"], "toutes") == "" and dit(["hors_enedis"], "toutes") == "dont 1 hors réseau Enedis"

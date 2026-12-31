@@ -158,8 +158,9 @@ def _voisines(points: dict[str, tuple[float, float]], rayon_km: float) -> dict[s
 
 
 def _rendements(lignes: list[dict], registre: date, cfg: dict) -> dict[str, float]:
-    """kWh par kW et par an, par département : la médiane des centrales qui injectent tout depuis plus d'un an."""
-    par, bas, haut = {}, cfg["regles"]["surplus_kwh_par_kw"], cfg["regles"]["rendement_max_kwh_par_kw"]
+    """kWh par kW et par an, par département : la médiane des centrales qui injectent tout depuis plus d'un an.
+    Le haut reste dedans, sauf l'impossible : l'écarter seul tirait la médiane vers le bas, 1 146 au lieu de 1 245 dans l'Ain."""
+    par, bas, haut = {}, cfg["regles"]["surplus_kwh_par_kw"], cfg["france"]["kwh_par_kw_max"]
     for l in lignes:
         jour, kwh = l["datemiseenservice_date"], float(l["energieannuelleglissanteinjectee"] or 0)
         r = kwh / float(l["puismaxinstallee"])

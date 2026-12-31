@@ -18,7 +18,7 @@ def js(corps):
 
 def test_au_depart_les_futures_centrales_sont_masquees():
     vues = js("const c = neuf(); return Object.fromEntries(c.liste().map(x => [x.nom, c.visible(x.nom)]));")
-    assert vues == {"photo": True, "centrales": True, "localiser": True, "voisins": True, "cercle": True,
+    assert vues == {"photo": True, "centrales": True, "localiser": True, "voisins": True, "cercle": True, "sdis": True,
                     "indice": False, "cadre": False, "friche": False, "parking": False, "immeuble": False, "borne": False}
 
 

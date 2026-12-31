@@ -47,7 +47,7 @@ const PlanPdf = ((K, P, F, B, L) => {
       const barres = [["Il vous faut au moins", e.plancher, "#b9c2d0"], ["Prix prévu, en moyenne", e.prix, BLEU], ...(discret ? [] : [["Ils n'y gagnent plus au-dessus de", e.plafond, "#b9c2d0"]])], plus = Math.max(1, ...barres.map(b => b[1]));
       y += 2; for (const [nom, prix, couleur] of barres) { t(MARGE, y, nom, { taille: 9.5 }); d.rect(MARGE + 178, y - 8, Math.max(1, Math.max(0, prix) / plus * (LARGE - 250)), 10, couleur); droite(DROITE, y, `${nb(prix)} €/MWh`, { taille: 9.5, gras: true }); y += 17; }
     }
-    y += 14; const reste = [v.avis.complement && "La prime des heures négatives : une clause de votre contrat peut la faire perdre", v.avis.taxe && "La taxe sur l'électricité partagée : comptée comme évitée. La loi de finances 2027, promulguée le 30/12/2026, y met fin", "La TVA sur la vente aux voisins, avec votre comptable"].filter(Boolean);
+    y += 14; const reste = [!v.exemple && c.perimetre && (c.sdis ? `La distance, ${c.perimetre} km au plus : un service d'incendie et de secours doit participer` : `La distance, ${c.perimetre} km au plus : une dérogation du ministère est à obtenir`), v.avis.complement && "La prime des heures négatives : une clause de votre contrat peut la faire perdre", v.avis.taxe && "La taxe sur l'électricité partagée : comptée comme évitée. La loi de finances 2027, promulguée le 30/12/2026, y met fin", "La TVA sur la vente aux voisins, avec votre comptable"].filter(Boolean);
     place(30 + reste.length * 15); y = points(MARGE, y, "Ce qui reste à confirmer", reste, LARGE);
 
     /* 2. Les valeurs et leur origine */

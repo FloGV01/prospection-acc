@@ -53,7 +53,7 @@ const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir, ouvrir
   function dessinerDepartement(d) {
     const L = choix(), vus = L.slice(0, combien);
     $("#fr-tri").hidden = false; $("#fr-taille").value = taille; points(vus);
-    return `<p class="cap fr-note"><b class="nb">${nb(L.length)}</b> ${L.length > 1 ? "centrales, triées" : "centrale, triée"} par énergie partageable : le plus petit de la production et de la consommation des entreprises autour.</p>`
+    return `<p class="cap fr-note"><b class="nb">${nb(L.length)}</b> ${L.length > 1 ? "centrales" : "centrale"}${(t => t && (t.startsWith("dont") ? ", " : " ") + t)(France.compte(L, taille))}. ${L.length > 1 ? "Triées" : "Triée"} par énergie partageable : le plus petit de la production et de la consommation des entreprises autour.</p>`
       + (vus.length ? `<ul class="fr-liste">${vus.map(rang).join("")}</ul>${L.length > combien ? `<button class="deplier" data-act="france-plus" data-f="fr-plus">Voir ${nb(Math.min(PAGE, L.length - combien))} centrales de plus</button>` : ""}` : `<p class="vide"><b>Aucune centrale</b>${q ? `Rien pour « ${esc(q)} » dans ${esc(d.nom)}, à cette puissance.` : "Change la puissance."}</p>`);
   }
   function dessinerPays() {

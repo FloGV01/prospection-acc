@@ -203,3 +203,11 @@ def test_une_ancienne_commune_prend_la_nouvelle(cfg):
     ajouter(cfg, "17WB;;01777;Vieille (commune déléguée);;01;100;2020-01-01;Enedis;90000")
     d = ecrit(cfg)[1]["01"]
     assert d["communes"]["01777"][:2] == ["Vieille", "240100883"] and next(x for x in d["lignes"] if x[0] == "17WB")[7:] == [90, "ok"]
+
+
+def test_la_mediane_garde_les_meilleures_centrales(cfg):
+    """Écarter celles au-dessus de 1 400 kWh par kW, sans écarter le bas, tirait toute la carte de France vers le bas."""
+    ligne = lambda r: {"codedepartement": "01", "datemiseenservice_date": "2020-01-01", "energieannuelleglissanteinjectee": str(r * 100), "puismaxinstallee": "100"}
+    rendement = lambda l: france._rendements([ligne(r) for r in l], date(2026, 12, 20), cfg)["01"]
+    assert rendement([1000] * 10 + [1250] + [1450] * 10) == 1250
+    assert rendement([1000] * 21 + [9000] * 30) == 1000      # une énergie impossible reste dehors

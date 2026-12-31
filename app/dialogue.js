@@ -23,23 +23,25 @@ const retires = n => n ? ` ${n === 1 ? "Une phrase retirée" : n + " phrases ret
 const fils = new Map(), fil = sujet => { const cle = sujet === "zone" ? `zone ${app.zoneOuverte}` : sujet; return fils.get(cle) || fils.set(cle, { texte: "", suite: [], reponses: new Map() }).get(cle); };
 /* zone : la même page parle de toute la zone ou d'une centrale. version : change dès qu'une correction change un chiffre ou un nom. */
 const version = () => { const p = app.projets?.[app.projet]; return JSON.stringify([app.zoneOuverte, app.faits, app.affinages, app.implantations, app.nouvelles, app.prix, Object.entries(app.questions || {}).flatMap(([k, q]) => q.ecartes ? [[k, q.ecartes]] : []), ...(p ? [app.projet, p.choix, p.prix, p.bp, p.cercle, p.optimum, p.producteurs] : [])]); };
-function echange(x, f, i) {
+/* Ce que Claude a lu : les chiffres et, pour la zone, ce que Florent a décidé de chaque centrale (« Retenue », « Écartée »). */
+const moment = sujet => version() + (sujet === "zone" ? JSON.stringify(app.tri ?? null) : "");
+function echange(x, f, i, sujet) {
   const r = f.reponses.get(x) || {}, vus = r.arret ? x.calculs : x.calculs.filter(k => k.schema), calculs = vus.length ? `<p class="cap">${r.arret ? "Calculs en cours" : "Calculs faits par l'app"} :</p><ul class="calculs">${vus.map(k => `<li>${esc(k.t)}${k.schema ? Schemas[k.schema.sorte](k.schema.lignes || k.schema) : ""}</li>`).join("")}</ul>` : "";
   return `<div class="echange"><h4>${esc(x.q)}</h4>` + (r.arret ? `<p role="status">Claude cherche la réponse…</p>${calculs}<button class="pilule" data-dialogue="arreter" data-i="${i}" data-f="arreter-${i}">Arrêter</button>`
     : r.erreur ? `<p role="status">${r.erreur}</p>${r.ferme ? "" : `<button class="pilule" data-dialogue="refaire" data-i="${i}" data-f="refaire-${i}">Réessayer</button>`}`
-    : r.reponse ? `${calculs}${points("Réponse", r.reponse) || "<p>Réponse retirée : elle ne citait que des chiffres que l'app n'a pas calculés.</p>"}${points("À vérifier", r.a_verifier, "coches")}<p class="cap">Rédigé par Claude, à relire. Rien n'est enregistré.${retires(r.retires)}${x.version !== version() ? " Réponse donnée avant ta dernière correction." : ""}</p>` : "") + "</div>";
+    : r.reponse ? `${calculs}${points("Réponse", r.reponse) || "<p>Réponse retirée : elle ne citait que des chiffres que l'app n'a pas calculés.</p>"}${points("À vérifier", r.a_verifier, "coches")}<p class="cap">Rédigé par Claude, à relire. Rien n'est enregistré.${retires(r.retires)}${x.version !== moment(sujet) ? " Réponse donnée avant ta dernière correction." : ""}</p>` : "") + "</div>";
 }
 /* Le bloc à poser dans la fiche ou dans le bilan de la zone. */
 function bloc(sujet, exemple) {
   if (!app.sample || !app.limites?.tools) return ""; const f = fil(sujet), occupe = f.suite.some(x => f.reponses.get(x)?.arret);
-  return `<div class="questions" data-sujet="${esc(sujet)}">${f.suite.map((x, i) => echange(x, f, i)).join("")}<form class="question"><label><span class="sr">Ta question à Claude</span><span class="saisie"><input name="q" autocomplete="off" maxlength="400" placeholder="${esc(exemple)}" value="${esc(f.texte)}" data-f="q-${esc(sujet)}"></span></label><button class="pilule" data-f="poser-${esc(sujet)}"${occupe ? " disabled" : ""}>Demander</button></form></div>`;
+  return `<div class="questions" data-sujet="${esc(sujet)}">${f.suite.map((x, i) => echange(x, f, i, sujet)).join("")}<form class="question"><label><span class="sr">Ta question à Claude</span><span class="saisie"><input name="q" autocomplete="off" maxlength="400" placeholder="${esc(exemple)}" value="${esc(f.texte)}" data-f="q-${esc(sujet)}"></span></label><button class="pilule" data-f="poser-${esc(sujet)}"${occupe ? " disabled" : ""}>Demander</button></form></div>`;
 }
 const afficher = sujet => sujet === "zone" ? app.zone.dessiner() : app.fiche.direAnalyse();
 function poser(sujet, x) {
-  const f = fil(sujet), etat = Assistant.figer(app, sujet), refs = Assistant.references(etat), lu = [], v = version(), bilan = () => app.zone.bilan(etat, v); Object.assign(x, { calculs: [], version: v });      // un chiffre tapé dans la question n'est pas un chiffre de l'app
+  const f = fil(sujet), etat = Assistant.figer(app, sujet), refs = Assistant.references(etat), lu = [], v = version(), m = moment(sujet), bilan = () => app.zone.bilan(etat, v); Object.assign(x, { calculs: [], version: m });      // un chiffre tapé dans la question n'est pas un chiffre de l'app
   return demander(f.reponses, x, async signal => {
     const faits = sujet === "zone" ? Assistant.faitsZone(await bilan(), etat, refs) : Assistant.faitsCentrale(etat, refs, sujet) + (x.faits ? `\n\n${x.faits}` : ""); lu.push(faits);
-    const avant = f.suite.slice(0, f.suite.indexOf(x)).filter(y => y.version === v).map(y => ({ q: y.q, r: f.reponses.get(y)?.reponse?.join(" ") })).filter(y => y.r).slice(-3); lu.push(...avant.map(y => y.r));
+    const avant = f.suite.slice(0, f.suite.indexOf(x)).filter(y => y.version === m).map(y => ({ q: y.q, r: f.reponses.get(y)?.reponse?.join(" ") })).filter(y => y.r).slice(-3); lu.push(...avant.map(y => y.r));
     /* Tout ce que l'app répond à Claude est noté : ce sont les seuls chiffres qu'il pourra citer. */
     const tools = Assistant.outils(etat, refs, { zone: bilan, noter: (t, schema) => { x.calculs.push({ t, schema }); afficher(sujet); } })
       .map(t => ({ ...t, async execute(e) { const r = await t.execute(e); lu.push(r); return r; } }));

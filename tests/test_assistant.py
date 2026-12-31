@@ -424,3 +424,24 @@ def test_le_bilan_dit_la_meme_chose_que_la_fiche(brut):
     p = next(x for x in z["lignes"] if x["id"] == "p")
     assert p["seule"]["verdict"] == p["verdict"] == "creuser"
     assert "gain inconnu, puissance crête à demander" in f
+
+
+# ---------- Lot 5 du 31/12/2026 : ce que Claude lisait de travers ----------
+
+def test_une_position_probable_n_est_pas_dite_connue(brut):
+    assert "Position probable, à confirmer" in comparees(brut, localisation="position probable")
+
+
+def test_un_seul_nombre_de_proprietaires_inconnus(brut):
+    """Une centrale ajoutée a un nom, celui que le prospecteur lui a donné, mais pas de propriétaire : le compte en tête la disait connue."""
+    z, f = monde(brut, "const z = await S.zone(etat, pause); return [z, S.faitsZone(z, etat, refs)];", prix=PRIX | {"frais_an": [0, 0, 0]},
+                 centrales=[CENTRALES[0], GROSSE | {"id": "g", "rang": 5, "nom": "Ma centrale", "ajoutee": True}])
+    assert {l["id"]: l["verdict"] for l in z["lignes"]}["g"] != "non"
+    assert "Propriétaire inconnu" in next(l for l in f.splitlines() if "Ma centrale" in l) and "propriétaire est inconnu : 1" in f
+
+
+def test_claude_sait_qu_un_sdis_dispense_de_derogation(brut):
+    large = [CENTRALES[0] | {"perimetre": 20, "sdis": {"nom": "Centre de Secours", "km": 3}}, *CENTRALES[1:]]
+    zone = monde(brut, "return S.faitsZone(await S.zone(etat, pause), etat, refs);", centrales=large)
+    assert "périmètre de 20 km, avec un service d'incendie et de secours, sans dérogation" in zone and "sur dérogation" not in zone
+    assert "- Centrales comptées à 20 km avec un service d'incendie et de secours : 1" in zone

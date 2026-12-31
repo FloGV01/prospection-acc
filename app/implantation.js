@@ -78,11 +78,14 @@ const Implantation = ((A, K, Cb, P) => {
 
   /* Portage de perimetre.cercle_derogation : 10 ou 20 km de diamètre autour de la centrale, dans les seules communes admises.
      Il faut une dérogation du ministère (arrêté du 21/11/2019 modifié). Sans droit, la centrale reste à 2 km. */
-  function elargir(c, km, contexte) {
-    if (!POUR_KM.includes(km) || jusqua(c, contexte.communes) < km) return c;
+  /* « sdis » : 20 km sans dérogation ni condition de commune, si un service d'incendie et de secours participe (L. 315-2 du code de l'énergie). Il doit tenir dans le cercle. */
+  const caserne = (c, contexte) => (contexte.casernes || []).map(s => ({ ...s, km: Math.hypot(s.x - c.x, s.y - c.y) })).filter(s => s.km <= (contexte.regles?.perimetre?.pompiers_km ?? 20) / 2).sort((a, b) => a.km - b.km)[0] || null;
+  function elargir(c, voulu, contexte) {
+    const sdis = voulu === "sdis" ? caserne(c, contexte) : null, km = sdis ? contexte.regles?.perimetre?.pompiers_km ?? 20 : voulu;
+    if (!sdis && (!POUR_KM.includes(km) || jusqua(c, contexte.communes) < km)) return c;
     const ici = l93(...degres(c.x, c.y, contexte.origine)), l = [];
-    for (const v of contexte.voisins) if (v.jusqua >= km && Math.hypot(v.x - c.x, v.y - c.y) < km / 2 + .1) { const [a, b] = l93(...degres(v.x, v.y, contexte.origine)), d = Math.hypot(a - ici[0], b - ici[1]); if (d <= km * 500) l.push([v.cle, Math.round(d)]); }
-    return { ...c, voisins: l, proches: c.voisins, perimetre: km, rayon: km / 2, centre: { x: c.x, y: c.y }, origines: { ...c.origines, perimetre: TOI }, depart: c.depart || c, partage_kwh: null, derogations: {}, a_recalculer: true };
+    for (const v of contexte.voisins) if ((sdis || v.jusqua >= km) && Math.hypot(v.x - c.x, v.y - c.y) < km / 2 + .1) { const [a, b] = l93(...degres(v.x, v.y, contexte.origine)), d = Math.hypot(a - ici[0], b - ici[1]); if (d <= km * 500) l.push([v.cle, Math.round(d)]); }
+    return { ...c, voisins: l, proches: c.voisins, perimetre: km, ...(sdis && { sdis }), rayon: km / 2, centre: { x: c.x, y: c.y }, origines: { ...c.origines, perimetre: TOI }, depart: c.depart || c, partage_kwh: null, derogations: {}, a_recalculer: true };
   }
 
   /* Le cercle à dessiner : celui qui contient vraiment les voisins retenus. */
@@ -114,18 +117,20 @@ const Implantation = ((A, K, Cb, P) => {
      Les distances se lisent jusqu'au producteur le plus proche. */
   function entourer(ps, contexte, accords, kwh) {
     const c = ps[0], loin = c.perimetre || 2, R = loin * 500, ici = l93(...degres(c.x, c.y, contexte.origine)), ecart = v => { const [a, b] = l93(...degres(v.x, v.y, contexte.origine)); return [a - ici[0], b - ici[1]]; }, points = ps.map(ecart), tient = ([x, y]) => points.every(([a, b]) => Math.hypot(a - x, b - y) <= R + 2);
-    const milieu = centreDe(points);
-    const essais = (loin === 2 ? [...CENTRES, milieu] : [[0, 0], milieu]).filter(tient); if (!essais.length) return null;
-    const proches = contexte.voisins.filter(v => (loin === 2 || v.jusqua >= loin) && Math.hypot(v.x - c.x, v.y - c.y) < loin + .1).map(v => { const [dx, dy] = ecart(v), k = kwh[v.cle] ?? v.kwh_an; return { cle: v.cle, dx, dy, kwh: k, acquis: accords.has(v.cle) ? k : 0 }; }), somme = (l, k) => l.reduce((s, v) => s + v[k], 0);
+    /* Avec des pompiers : une caserne doit tenir dans le cercle, qui se décale au besoin. La plus proche de la première centrale est nommée. */
+    const milieu = centreDe(points), casernes = c.sdis ? (contexte.casernes || []).map(s => ({ ...s, km: Math.hypot(s.x - c.x, s.y - c.y), la: ecart(s) })).sort((a, b) => a.km - b.km) : [], celle = ([x, y]) => casernes.find(({ la: [a, b] }) => Math.hypot(a - x, b - y) <= R + 2);
+    const essais = (loin === 2 ? [...CENTRES, milieu] : [[0, 0], milieu, ...casernes.map(s => centreDe([...points, s.la]))]).filter(tient).filter(o => !c.sdis || celle(o)); if (!essais.length) return null;
+    const proches = contexte.voisins.filter(v => (loin === 2 || c.sdis || v.jusqua >= loin) && Math.hypot(v.x - c.x, v.y - c.y) < loin + .1).map(v => { const [dx, dy] = ecart(v), k = kwh[v.cle] ?? v.kwh_an; return { cle: v.cle, dx, dy, kwh: k, acquis: accords.has(v.cle) ? k : 0 }; }), somme = (l, k) => l.reduce((s, v) => s + v[k], 0);
     let mieux = null; for (const [cx, cy] of loin === 2 ? essais : essais.slice(0, 1)) { const dedans = proches.filter(v => (v.dx - cx) ** 2 + (v.dy - cy) ** 2 <= R * R), x = { dedans, cx, cy, acquis: somme(dedans, "acquis"), kwh: somme(dedans, "kwh") }; if (!mieux || x.acquis > mieux.acquis + 1e-6 || x.acquis > mieux.acquis - 1e-6 && x.kwh > mieux.kwh + 1e-6) mieux = x; }
-    return { voisins: mieux.dedans.map(v => [v.cle, Math.round(Math.min(...points.map(([a, b]) => Math.hypot(v.dx - a, v.dy - b))))]), centre: versEcran(c.x, c.y, mieux.cx, mieux.cy, contexte.origine), rayon: loin / 2 };
+    return { voisins: mieux.dedans.map(v => [v.cle, Math.round(Math.min(...points.map(([a, b]) => Math.hypot(v.dx - a, v.dy - b))))]), centre: versEcran(c.x, c.y, mieux.cx, mieux.cy, contexte.origine), rayon: loin / 2, ...(c.sdis && { sdis: (({ la, ...s }) => s)(celle([mieux.cx, mieux.cy])) }) };
   }
   const enProducteur = (c, communes) => ({ x: c.x, y: c.y, kw: c.dedie_kw ?? c.kwc ?? c.kw, jusqua: jusqua(c, communes), perdue: c.localisation === "à localiser" || !!c.commune_seule });
   /* Pourquoi cette centrale ne peut pas rejoindre la boucle : null si elle le peut. ps : les producteurs déjà dedans. */
   function refuser(ps, x, contexte) {
-    const loin = ps[0].perimetre || 2, f = c => enProducteur(c, contexte.communes); if (f(ps[0]).perdue) return "Place d'abord la centrale du projet";
+    const loin = ps[0].perimetre || 2, f = c => ({ ...enProducteur(c, contexte.communes), ...(ps[0].sdis && { jusqua: loin }) }); if (f(ps[0]).perdue) return "Place d'abord la centrale du projet";
     if (ps[0].crete_inconnue) return "Donne d'abord la puissance crête de la centrale du projet"; if (x.crete_inconnue) return "Sa puissance crête manque";
-    return P.peut(ps.map(f), f(x), loin, contexte.regles.perimetre) || (entourer([...ps, x], { ...contexte, voisins: [] }, new Set(), {}) ? null : "Trop loin des autres producteurs");
+    const tient = l => entourer(l, { ...contexte, voisins: [] }, new Set(), {}), sans = l => l.map(({ sdis, ...p }) => p);
+    return P.peut(ps.map(f), f(x), loin, contexte.regles.perimetre) || (tient([...ps, x]) ? null : ps[0].sdis && tient(sans([...ps, x])) ? `Trop loin des pompiers : ${loin} km au plus entre tous` : "Trop loin des autres producteurs");
   }
   /* La boucle d'un projet : sa centrale, puis chaque producteur que le périmètre permet encore. Les autres restent dans le projet, hors du calcul, avec la raison. */
   function former(c, autres, reglages, contexte, accords = new Set(), kwh = {}) {
@@ -286,6 +291,6 @@ const Implantation = ((A, K, Cb, P) => {
   /* L'exploitant probable vient du terrain : il change avec la position. Posée à moins de 150 m d'un terrain loué connu, elle prend son locataire. Remise à sa place, elle retrouve le sien. */
   const exploitant = (c, propositions) => !c.deplacee ? c.exploitant : [c.depart, ...(propositions || [])].find(p => p?.exploitant && Math.hypot(p.x - c.x, p.y - c.y) < .15)?.exploitant ?? null;
 
-  return { former, refuser, exploitant, mesurer, enKm, enDegres, voisins, cercle, optimiser, recercler, rond, jusqua, elargir, portee, garderAccords, commune, position, bareme, valable, appliquer, nouvelle, aRanger, identifiant, lirePuissance, lireCrete, lireDedie, lireProduction, finir, CONTRATS, confiance, completer };
+  return { former, refuser, exploitant, mesurer, enKm, enDegres, voisins, cercle, optimiser, recercler, rond, jusqua, caserne, elargir, portee, garderAccords, commune, position, bareme, valable, appliquer, nouvelle, aRanger, identifiant, lirePuissance, lireCrete, lireDedie, lireProduction, finir, CONTRATS, confiance, completer };
 })(...(typeof module !== "undefined" ? [require("./affinage.js"), require("./calculs.js"), require("./courbe.js"), require("./perimetre.js")] : [Affinage, Calculs, Courbe, Perimetre]));
 if (typeof module !== "undefined") module.exports = Implantation;

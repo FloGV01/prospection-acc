@@ -18,6 +18,9 @@ const France = (() => {
   }
 
   /* Ce qu'il faut savoir avant de créer un projet. Hors Enedis n'est pas inéligible : la loi vise tout réseau public de distribution. */
+  /* Ce que compte le nombre de la liste : le titre, lui, ne compte que le réseau Enedis. */
+  const DITES = { plafond: "de moins de 5 MW", petites: "de 36 à 500 kW", moyennes: "de 500 kW à 5 MW", grandes: "de 5 MW et plus", toutes: "" };
+  const compte = (l, taille) => { const n = l.filter(x => ["hors_enedis", "rte"].includes(x.etat)).length; return [DITES[taille], n && `dont ${n.toLocaleString("fr-FR")} hors réseau Enedis`].filter(Boolean).join(", "); };
   const mention = (l, plafond) => l.etat === "rte" ? "Réseau de transport : inéligible" : l.etat === "hors_enedis" ? "Hors Enedis, non étudiée" : l.kw >= plafond ? "5 MW ou plus : une part seulement" : l.etat === "sans_injection" ? "Aucune injection au registre : peut-être tout consommé sur place" : l.etat === "inconnu" ? "Consommation autour inconnue" : "";
   /* Un seul geste par centrale. zone : son intercommunalité est prête. connue : la centrale est dans les données de cette zone. projet : il existe déjà. */
   const enedis = l => ["ok", "sans_injection", "inconnu"].includes(l.etat);
@@ -30,6 +33,6 @@ const France = (() => {
   /* Cinq teintes, autant de départements dans chacune : la borne haute de chaque classe. */
   function classes(nombres) { const t = [...nombres].sort((a, b) => a - b); return t.length ? [...new Set([1, 2, 3, 4, 5].map(i => t[Math.ceil(t.length * i / 5) - 1]))] : []; }
   const classe = (n, bornes) => { const i = bornes.findIndex(b => n <= b); return i < 0 ? bornes.length - 1 : i; };
-  return { TAILLES, simple, lire, trier, mention, geste, auMoins, surplus, classes, classe };
+  return { compte, TAILLES, simple, lire, trier, mention, geste, auMoins, surplus, classes, classe };
 })();
 if (typeof module !== "undefined") module.exports = France;

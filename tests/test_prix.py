@@ -153,3 +153,16 @@ def test_au_depart_la_taxe_est_comptee_comme_payee():
 def test_un_gain_arrondi_au_minimum_suffit():
     """L'optimum vise le minimum pile : un prix arrondi le met un centime dessous."""
     assert js("[P.juger([{ euros: { prod: [999.97, 999.97, 999.97] } }], 1000), P.juger([{ euros: { prod: [999.4, 999.4, 999.4] } }], 1000)]") == ["interessant", "non"]
+
+
+def test_le_seuil_de_1_mw_se_lit_en_puissance_crete():
+    """CIBS, L. 312-87 : la puissance crête du site de production, pas son raccordement."""
+    assert js("[P.petites({ kw: 900, kwc: 1100 }, 1000), P.petites({ kw: 1200, kwc: 990 }, 1000), P.petites({ kw: 900 }, 1000)]") == [0, 1, 1]
+    assert js("P.petites({ kw: 1800, producteurs: [{ kw: 900, kwc: 1100, poids: 1 }, { kw: 900, kwc: 950, poids: 3 }] }, 1000)") == .75
+
+
+def test_les_prix_regles_d_avant_reviennent():
+    """Ce qui est gardé dans le navigateur se compare mot pour mot : une clé de plus dans la base, et les réglages seraient perdus."""
+    r = js("[Object.keys(P.depart(v.p)), Object.keys(v.p)]", p=PRIX)
+    assert r[0] == r[1]
+    assert "accise_seuil_kw: base.accise_max_kw" in (APP / "app.js").read_text(), "le seuil se donne au calcul, sans être gardé"

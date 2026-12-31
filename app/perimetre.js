@@ -1,5 +1,5 @@
 /* Jusqu'où une boucle peut aller : les cinq cas de l'arrêté du 21/11/2019 modifié le 21/02/2025. Aucun écran ici. Testé par tests/test_perimetre_app.py.
-   regles : [perimetre] de config.toml. Un participant : { x, y (km), kw (producteur seulement), jusqua (2, 10 ou 20 : le plus grand périmètre de sa commune), statut, perdue (à localiser) }.
+   regles : [perimetre] de config.toml. Un participant : { x, y (km), kw (producteur seulement), jusqua (2, 10 ou 20 : le plus grand périmètre de sa commune), epci, statut, perdue (à localiser) }.
    statut : commune (ou intercommunalité), public (école, hôpital, SEML…), pompiers, prive, ou rien si on ne sait pas. */
 const Perimetre = (() => {
   const STATUTS = { commune: "Commune ou intercommunalité", public: "Autre organisme public", pompiers: "Pompiers", prive: "Privé" };
@@ -13,11 +13,12 @@ const Perimetre = (() => {
     const un = (cle, nom, loin, max_kw, derogation, refus) => { const raison = refus || (loin && d > loin + 1e-9 ? `${km(d)} entre les plus éloignés` : kw >= max_kw ? `${mw(kw)} : il faut moins de ${mw(max_kw)}` : ""); return { cle, nom, km: loin, max_kw, derogation, permis: raison ? "non" : "oui", raison }; };
     const dense = loin => participants.some(p => p.jusqua < loin) ? "Une commune est trop urbaine" : "";
     const prives = participants.filter(p => p.statut === "prive").length, flous = participants.filter(p => !public_(p) && p.statut !== "prive").length;
-    const epci = un("epci", "Toute l'intercommunalité, entre publics", null, r.puissance_epci_kw, true, !participants.some(p => p.statut === "commune") ? "Aucune commune ne participe" : prives ? "Un participant est privé" : "");
+    const chez = participants.find(p => p.statut === "commune")?.epci, dehors = chez && participants.some(p => p.epci && p.epci !== chez), perdus = participants.filter(p => !chez || !p.epci).length;
+    const epci = un("epci", "Toute l'intercommunalité, entre publics", null, r.puissance_epci_kw, true, !participants.some(p => p.statut === "commune") ? "Aucune commune ne participe" : prives ? "Un participant est privé" : dehors ? "Un participant est hors de l'intercommunalité" : "");
     return [
       un("defaut", "2 km", r.diametre_km, r.puissance_kw, false), un("periurbain", "10 km", 10, r.puissance_kw, true, dense(10)), un("rural", "20 km", 20, r.puissance_kw, true, dense(20)),
       un("pompiers", "20 km avec les pompiers", r.pompiers_km, r.puissance_kw, false, participants.some(p => p.statut === "pompiers") ? "" : "Aucun service de secours ne participe"),
-      epci.permis === "oui" && flous ? { ...epci, permis: "à confirmer", raison: `Statut de ${flous} participant${flous > 1 ? "s" : ""} à confirmer` } : epci,
+      epci.permis === "oui" && flous ? { ...epci, permis: "à confirmer", raison: `Statut de ${flous} participant${flous > 1 ? "s" : ""} à confirmer` } : epci.permis === "oui" && perdus ? { ...epci, permis: "à confirmer", raison: "Territoire à confirmer" } : epci,
     ];
   }
 

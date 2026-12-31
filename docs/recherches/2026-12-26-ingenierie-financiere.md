@@ -286,7 +286,7 @@ Source : note d'un courtier du 21/12/2026 [AC]. À recouper avec EEX avant tout 
 
 - **Prix observés** : 8 à 11 c€/kWh HT sur une centaine de projets en 2026 (un acteur du marché) [AC]. Un autre cas va de 6 à 12 c€ selon la saison, après une révision due à la baisse du marché (un acteur du marché, six retours) [AC].
 - **Durées** : 1 à 15 ans (un acteur du marché) [AC] ; 5 à 10 ans pour une opération de 20 industriels et 6 MWc [AC].
-- **Contrat public type** : 12 mois, trois reconductions, 4 ans au plus, préavis de 180 jours, sortie libre dans le mois suivant un changement de prix ([SEM Albret, 2025, projet annexé à une délibération](https://www.albretcommunaute.fr/images/2-Collectivite/Les_decisions/Les_deliberations/DE_005_2025_Autoconso_Elec_SEM_ALBRET_Contrat_CGV_20250129_20241231_PROJETDELIB_annexe_3.pdf)).
+- **Contrat public type** (un exemple, pas la règle : l'article L. 331-5 du code de l'énergie permet un contrat plus long en ACC, selon l'amortissement ; 4 ans ne limite que les accords-cadres, L. 2125-1 de la commande publique, lus le 31/12/2026) : 12 mois, trois reconductions, 4 ans au plus, préavis de 180 jours, sortie libre dans le mois suivant un changement de prix ([SEM Albret, 2025, projet annexé à une délibération](https://www.albretcommunaute.fr/images/2-Collectivite/Les_decisions/Les_deliberations/DE_005_2025_Autoconso_Elec_SEM_ALBRET_Contrat_CGV_20250129_20241231_PROJETDELIB_annexe_3.pdf)).
 
 **Horizon recommandé [REC]** : VAN principale sur la durée ferme des contrats, VAN secondaire sur 10 ans ou jusqu'à la fin du soutien. Toujours afficher les deux.
 

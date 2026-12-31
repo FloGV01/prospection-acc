@@ -30,7 +30,7 @@ function dessiner() {
 <div class="g-piste gros" title="Somme des centrales une par une : ${mwh(z.somme_kwh)}"><i class="pale" style="width:100%"></i><i style="width:${z.somme_kwh ? z.total_kwh / z.somme_kwh * 100 : 0}%"></i></div>
 <p class="leg"><span><i class="pt bleu"></i>Vraiment partageable</span><span><i class="pt pale"></i>Compté en double : <b class="nb">${mwh(z.somme_kwh - z.total_kwh)}</b></span></p>
 ${vieux ? '<p class="cap" role="status">Nouveau calcul en cours…</p>' : `<div class="trois"><div><b class="nb">${nb(z.disputes.length)}</b><span class="cap">voisins disputés, sur ${nb(z.voisins)}</span></div><div><b class="nb">${nb(z.libres.nombre)}</b><span class="cap">voisins sans place : centrales pleines</span></div><div><b class="nb">${nb(z.localiser.nombre)}</b><span class="cap">centrales à localiser, hors calcul</span></div></div>`}</div>
-${app.centrales.some(c => c.perimetre) ? `<div class="avis"><div>À 10 ou 20 km, sur dérogation : ${app.centrales.filter(c => c.perimetre).map(c => esc(app.nomDe(c.id))).join(", ")}. Les autres centrales sont comptées à 2 km.</div></div>` : ""}
+${app.centrales.some(c => c.perimetre) ? `<div class="avis"><div>À 10 ou 20 km, sur dérogation ou avec les pompiers : ${app.centrales.filter(c => c.perimetre).map(c => esc(app.nomDe(c.id))).join(", ")}. Les autres centrales sont comptées à 2 km.</div></div>` : ""}
 ${z.doubles.length ? `<div class="avis"><div>${z.doubles.map(d => `${esc(d.voisin.nom || Calculs.minus(d.voisin.adresse || "Un voisin"))} a dit oui à ${d.centrales.map(app.nomDe).map(esc).join(" et ")} : il doit choisir.`).join("<br>")}</div></div>` : ""}
 <div class="pan" aria-live="polite">${claude()}</div>
 <div class="pan"><h3>Les meilleures centrales</h3>${LEGENDE}${Schemas.barres(bonnes.map(l => barre(l))) || '<p class="cap">Aucune centrale intéressante à ces prix.</p>'}<p class="cap">En euros : gain du producteur par an, estimé, à confirmer.</p></div>
@@ -38,10 +38,10 @@ ${schema ? `<div class="pan"><h3>Qui se dispute qui</h3><p class="leg"><span><i 
 }
 /* Claude choisit les centrales, l'app dessine leurs vrais chiffres. */
 const choisies = l => { const L = new Map(dernier.z.lignes.map(x => [x.id, x])), vues = l.filter(c => L.has(c.id)); return vues.length ? `<h4>À travailler d'abord</h4>${LEGENDE}${Schemas.barres(vues.map(c => barre(L.get(c.id), c.pourquoi)))}` : ""; };
-const ici = v => JSON.parse(v)[0] === app.zoneOuverte, enCours = () => [...analyses].find(([v, a]) => a.arret && ici(v))?.[1];      // une correction pendant l'analyse ne doit pas cacher « Arrêter »
+const cle = () => JSON.stringify([app.zoneOuverte, app.dialogue.version(), app.tri ?? null]), ici = v => JSON.parse(v)[0] === app.zoneOuverte, enCours = () => [...analyses].find(([v, a]) => a.arret && ici(v))?.[1];      // une correction pendant l'analyse ne doit pas cacher « Arrêter »
 function claude() {
   if (!app.sample) return '<h3>Analyse par Claude</h3><p class="cap">Disponible dans la page publiée sur claude.ai.</p>';
-  const a = analyses.get(app.dialogue.version()) || enCours(), { retires, bloc } = app.dialogue, bouton = (act, t) => `<button class="pilule" data-act="${act}" data-f="${act}">${t}</button>`;
+  const a = analyses.get(cle()) || enCours(), { retires, bloc } = app.dialogue, bouton = (act, t) => `<button class="pilule" data-act="${act}" data-f="${act}">${t}</button>`;
   return "<h3>Analyse par Claude</h3>" + (!a ? `<p class="cap">Par où commencer et ce qui manque. Compte dans ton forfait Claude.</p>${bouton("analyser-zone", "Analyser la zone")}`
     : a.arret ? `<p role="status">Claude lit toute la zone…</p>${bouton("arreter-zone", "Arrêter")}`
     : a.erreur ? `<p role="status">${a.erreur}</p>${a.ferme ? "" : bouton("analyser-zone", "Réessayer")}`
@@ -49,7 +49,7 @@ function claude() {
 }
 function analyser() {
   const etat = Assistant.figer(app), v = app.dialogue.version(), refs = Assistant.references(etat); let faits;
-  return app.dialogue.demander(analyses, v, async signal => { faits = Assistant.faitsZone(await bilan(etat, v), etat, refs); return app.sample.json(Assistant.consigneZone(faits), { signal }); }, r => Assistant.nettoyerZone(r, faits, refs), dessiner);
+  return app.dialogue.demander(analyses, cle(), async signal => { faits = Assistant.faitsZone(await bilan(etat, v), etat, refs); return app.sample.json(Assistant.consigneZone(faits), { signal }); }, r => Assistant.nettoyerZone(r, faits, refs), dessiner);
 }
 /* On change de zone : ces chiffres ne sont plus ceux de la page. */
 function oublier() { calcul = dernier = null; clearTimeout(minuteur); }

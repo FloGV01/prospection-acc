@@ -94,6 +94,8 @@ const Calculs = (() => {
 
   /* Distance maximale entre deux participants : 2 km, ou 10 ou 20 km quand Florent l'a choisi, sur dérogation. */
   const km = c => c.perimetre || 2;
+  /* À quel titre une centrale dépasse 2 km. */
+  const droit = c => c.sdis ? "avec un service d'incendie et de secours, sans dérogation" : c.perimetre ? "sur dérogation" : "";
 
   /* Une position prise au milieu d'une rue, d'une zone ou d'une commune ne donne qu'une distance approchée. */
   const distance = (v, c) => typeof v.distance_m !== "number" ? "" : `${v.precision === "numéro" && placee(c) ? "" : "environ "}${nb(v.distance_m / 1000, 1)} km`;
@@ -118,6 +120,6 @@ const Calculs = (() => {
   const peutEtre = v => v.mention_nom === "inconnue" ? (v.pistes || []).find(p => p.forte && !(v.ecartes || []).some(n => n.toLowerCase() === p.nom.toLowerCase()))?.nom : undefined;
 
   const de = nom => (/^[aeiouyàâéèêîôû]/i.test(nom) ? "d'" : "de ") + nom;
-  return { assez, de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, ancienne, placee, probablePlace, estimee, suppose, production, nom, titre, lieu, minus, casse, MOTS };
+  return { assez, droit, de, possibles, peutEtre, courbes, km, nb, euro, couleur, decaler, prixAGarder, prixGardes, TRIS, trier, classer, prochaineAction, distance, origine, tendance, periode, finContrat, ancienne, placee, probablePlace, estimee, suppose, production, nom, titre, lieu, minus, casse, MOTS };
 })();
 if (typeof module !== "undefined") module.exports = Calculs;

@@ -118,6 +118,29 @@ Un propriétaire avec une centrale neuve et une en service : le BP de la boucle 
 | 5.10 | Trois documents périmés : `operations.py:4`, spec optimum ligne 56, `prix-2026-12.md:11` | | Lu |
 | 5.11 | La taxe évitée « sous 1 MW » se lit sur le raccordement, pas sur la crête (`prix.js`, `petites`). Règle exacte à chercher | Aucun effet au départ : la taxe est comptée payée | Reproduit |
 
+### Ce qui a été corrigé (31/12/2026)
+
+- **5.1 à 5.4** : corrigés, un test chacun. Une réponse de Claude vieillit aussi quand une centrale est retenue ou écartée.
+- **5.5** : les deux nombres comptent deux choses. La liste dit maintenant ce qu'elle compte, par exemple « de moins de 5 MW, dont 55 hors réseau Enedis ».
+- **5.6** : la médiane par département écartait les meilleures centrales. Ain : 1 146 devient 1 245 kWh par kW. Écart médian avec la zone : de 16 % à 7 % (Plaine de l'Ain), de 11 % à 2 % (Côtière). Le reste vient du modèle solaire de la zone, plus précis.
+- **5.7** : pompiers à l'écran (ci-dessous). « 10 MW public » : pas à l'écran, à décider avec Florent.
+- **5.8** : pas de plafond de 4 ans en ACC (code de l'énergie, L. 331-5). Les 4 ans limitent les accords-cadres. Recherche corrigée.
+- **5.9** : 4,45 % partout. 5,25 % est le plafond de la seule année 2027.
+- **5.10** : documents mis à jour.
+- **5.11** : le seuil se lit sur la puissance crête du site (CIBS, L. 312-87). Crête inconnue : sur le raccordement.
+
+### Règles de périmètre relues dans les textes (31/12/2026)
+
+| Cas | Distance | Puissance | Dans l'app |
+|---|---|---|---|
+| Normal | 2 km | moins de 5 MWc | oui |
+| Rural et périurbain, sur dérogation | 10 km | moins de 5 MWc | oui |
+| Rural, sur dérogation | 20 km | moins de 5 MWc | oui |
+| Un service d'incendie et de secours participe | 20 km, sans dérogation | moins de 5 MWc | oui, bouton « SDIS » |
+| Tous publics, dans la même intercommunalité, sur dérogation | celle de l'intercommunalité | moins de 10 MWc | calculé, pas à l'écran |
+
+Sources : code de l'énergie, L. 315-2 (en vigueur depuis le 03/05/2025) ; arrêté du 21/11/2019 modifié le 21/02/2025 ; code de la sécurité intérieure, L. 722-1. Écart trouvé et corrigé : l'app ne vérifiait pas « dans la même intercommunalité ».
+
 ## Vérifié juste
 
 - 106 calculs refaits à part, sans l'app : énergie partagée, gains, VAN, TRI, DSCR et prix minimum identiques.
@@ -128,8 +151,12 @@ Un propriétaire avec une centrale neuve et une en service : le BP de la boucle 
 
 - L'enregistrement (projets, archives, annuler), l'import de factures et de courbes, les vraies réponses de Claude.
 - Le CSV, et le PDF ou l'Excel d'une boucle.
-- Le texte officiel de l'arrêté de 2019 et du décret 2026-561 : lus par d'autres sources seulement.
+- Le texte officiel du décret 2026-561 : lu par d'autres sources seulement.
 
 ## À la toute fin, après le lot 5 et les bricoles
 
 - **Ajouter une batterie (BESS)**, demandé par Florent le 31/12/2026. À cadrer avant tout code : où elle est (chez le producteur ou chez un voisin), ce qu'elle rapporte (soleil du midi vendu le soir aux voisins, ou marché), son prix, et ce que les règles de l'ACC permettent. L'optimum l'avait laissée hors périmètre le 30/12/2026.
+
+## Relecture du lot 5 et des SDIS (31/12/2026)
+
+Relu par un agent neuf : 6 défauts, tous corrigés avec un test ou à l'écran. Le plus grave : les prix réglés à la main auraient été perdus à la mise à jour. Les autres : une caserne nommée hors du cercle d'une boucle, une boucle permise refusée, la condition du périmètre absente des PDF, un texte faux sur la fiche d'une caserne, des réponses de Claude périmées à tort.

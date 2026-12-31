@@ -270,7 +270,7 @@ def exporter(cfg: dict) -> None:
     points = [(p["lon"], p["lat"]) for l in contenus["indices"]["propositions"].values() for p in l]
     contenus["detail"], manque = fonds.exporter_detail(cfg, [c for c in communes if c["nom"] in perdues], points, centre, dossier / "detail")
     contenus["cles"] = cles(contenus)
-    ecrire(dossier, contenus | {"carte": carte(communes, traces, centre, densite)})
+    ecrire(dossier, contenus | {"carte": carte(communes, traces, centre, densite) | {"casernes": lieux.casernes(objets, centre)}})
     ecrire(dossier.parent.parent, {"zones": sommaire(dossier.parent, cfg["zones"])})
     print(f"{len(contenus['voisins'])} voisins, dont {sum(bool(v['lieux']) for v in contenus['voisins'])} avec un nom proposé par l'IGN")
     sortes = Counter(o["type"] for o in contenus["terrains"]["objets"])

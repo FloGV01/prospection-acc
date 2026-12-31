@@ -15,9 +15,9 @@ const Assistant = ((K, A, An, P, O) => {
   /* L'état au moment de la demande : une correction ou un curseur de prix bougé pendant le calcul ne s'y mélange pas. */
   const figer = (e, sujet) => ({ moteur: e.moteur, centrales: e.centrales, par: e.par, portee: e.portee, dependance: e.dependance, ...structuredClone({ tri: e.tri, faits: e.faits, affinages: lus(e, sujet), engages: e.engages, prix: e.prix, seuils: e.seuils }) });
   /* D'où viennent les données derrière un résultat. Le résultat lui-même est toujours calculé par l'app. */
-  const large = c => c.perimetre ? `, périmètre de ${c.perimetre} km, sur dérogation à obtenir` : "";
+  const large = c => c.perimetre ? `, périmètre de ${c.perimetre} km, ${c.sdis ? K.droit(c) : "sur dérogation à obtenir"}` : "";
   const contrat = c => `Contrat ${c.origines?.contrat ? "confirmé par le prospecteur" : "supposé"} : ${c.contrat}`;
-  const origine = (c, n, estimes) => `${c.perimetre ? `À ${c.perimetre} km, sur dérogation. ` : ""}Production ${K.production(c)}${n ? `, ${estimes ? `${nb(estimes)} voisin${estimes > 1 ? "s" : ""} sur ${nb(n)} estimé${estimes > 1 ? "s" : ""}` : "aucun voisin estimé"}` : ""}`;
+  const origine = (c, n, estimes) => `${c.perimetre ? `À ${c.perimetre} km, ${K.droit(c)}. ` : ""}Production ${K.production(c)}${n ? `, ${estimes ? `${nb(estimes)} voisin${estimes > 1 ? "s" : ""} sur ${nb(n)} estimé${estimes > 1 ? "s" : ""}` : "aucun voisin estimé"}` : ""}`;
   const estimes = l => l.filter(v => v.source === "estimé").length;
 
   /* Claude désigne les centrales et les voisins par C12 ou V34 ; l'écran remet les noms. Un nom écrit de travers ne peut donc pas passer. */
@@ -71,9 +71,10 @@ const Assistant = ((K, A, An, P, O) => {
 
   const gain = (l, crete) => l ? An.scenarios(l) : `gain inconnu, ${crete ? "puissance crête" : "prix de vente actuel"} à demander`;
   const garde = e => e.cas[1]?.euros.prod ? `. S'il garde son complément de rémunération, à demander : ${mwh(e.cas[1].total_kwh)} par an et ${An.scenarios(e.cas[1].euros.prod)}` : "";
+  const chef = c => c.ajoutee && !c.proprietaire ? "inconnu" : c.nom && !c.ajoutee ? "au registre" : c.proprietaire ? "retrouvé" : "inconnu";
   function faitsZone(z, etat, refs) {
     const C = new Map(etat.centrales.map(c => [c.id, c])), ref = id => refs.centrale(C.get(id)), s = (n, un, des) => `${nb(n)} ${n > 1 ? des : un}`;
-    const n = v => z.lignes.filter(l => l.verdict === v).length, sans = z.lignes.filter(l => l.verdict !== "non" && K.titre(C.get(l.id)) === "Sans nom").length;
+    const n = v => z.lignes.filter(l => l.verdict === v).length, sans = z.lignes.filter(l => l.verdict !== "non" && chef(C.get(l.id)) === "inconnu").length;
     return [
       "- Règle : un site ne peut être que dans une opération d'autoconsommation collective à la fois. L'app a donc compté chaque voisin une seule fois, sur une seule centrale",
       `- Centrales placées : ${z.lignes.length}. Après répartition : ${s(n("interessant"), "intéressante", "intéressantes")}, ${n("creuser")} à creuser, ${s(n("non"), "pas intéressante", "pas intéressantes")}`,
@@ -83,11 +84,11 @@ const Assistant = ((K, A, An, P, O) => {
       `- Voisins sans place : ${nb(z.libres.nombre)}, qui consomment ${mwh(z.libres.kwh)} par an. Les centrales placées à leur portée vendent déjà tout ce qu'ils pourraient prendre. Ils peuvent servir à une centrale à localiser ou à une future centrale`,
       `- Centrales intéressantes ou à creuser dont le propriétaire est inconnu : ${sans}`,
       `- 5 centrales au plus à mettre en avant, sur les ${z.lignes.length}`,
-      ...(etat.centrales.some(c => c.perimetre) ? [`- Centrales comptées à 10 ou 20 km, sur dérogation : ${etat.centrales.filter(c => c.perimetre).length}. Les autres à 2 km`] : []),
+      ...[["10 ou 20 km, sur dérogation", c => c.perimetre && !c.sdis], ["20 km avec un service d'incendie et de secours", c => c.sdis]].map(([t, f]) => [t, etat.centrales.filter(f).length]).filter(([, n]) => n).map(([t, n]) => `- Centrales comptées à ${t} : ${n}. Les autres à 2 km, sauf mention contraire`),
       "- Tous les euros sont des ordres de grandeur, hors TVA, sur des contrats supposés, sauf ceux marqués confirmés. Rien d'autre n'est vérifié",
       "- Centrales, les meilleures d'abord après répartition :",
       ...z.lignes.map(l => { const c = C.get(l.id), avant = l.seule.verdict !== l.verdict ? ` (seule, elle serait ${VERDICT[l.seule.verdict]})` : "";
-        return `  - ${ref(l.id)}, ${K.nom(c)}, ${c.commune}, ${nb(c.kw)} kW${large(c)} : ${VERDICT[l.verdict]}${avant}, ${mwh(l.total_kwh)} par an avec ${s(l.voisins, "voisin", "voisins")}, producteur : ${l.petite ? "gain trop faible, quel que soit son prix de vente" : gain(l.euros, l.crete)}. Seule : ${mwh(l.seule.total_kwh)}${garde(l)}. ${s(l.sans_nom, "voisin sans nom", "voisins sans nom")}, ${s(l.estimes, "consommation estimée", "consommations estimées")}. Production ${K.production(c)}. ${contrat(c)}, autoconsommation collective : ${c.acc}. ${c.ajoutee ? "Ajoutée par le prospecteur, absente du registre. " : ""}Propriétaire ${c.ajoutee && !c.proprietaire ? "inconnu" : c.nom && !c.ajoutee ? "au registre" : c.proprietaire ? "retrouvé" : "inconnu"}${SUIVI[etat.tri?.[c.id]] ? `. ${SUIVI[etat.tri[c.id]][0].toUpperCase() + SUIVI[etat.tri[c.id]].slice(1)}` : ""}`; }),
+        return `  - ${ref(l.id)}, ${K.nom(c)}, ${c.commune}, ${nb(c.kw)} kW${large(c)} : ${VERDICT[l.verdict]}${avant}, ${mwh(l.total_kwh)} par an avec ${s(l.voisins, "voisin", "voisins")}, producteur : ${l.petite ? "gain trop faible, quel que soit son prix de vente" : gain(l.euros, l.crete)}. Seule : ${mwh(l.seule.total_kwh)}${garde(l)}. ${s(l.sans_nom, "voisin sans nom", "voisins sans nom")}, ${s(l.estimes, "consommation estimée", "consommations estimées")}. Production ${K.production(c)}. ${contrat(c)}, autoconsommation collective : ${c.acc}. ${c.ajoutee ? "Ajoutée par le prospecteur, absente du registre. " : ""}Propriétaire ${chef(c)}${SUIVI[etat.tri?.[c.id]] ? `. ${SUIVI[etat.tri[c.id]][0].toUpperCase() + SUIVI[etat.tri[c.id]].slice(1)}` : ""}`; }),
       z.disputes.length ? "- Plus gros voisins disputés :" : "- Aucun voisin disputé",
       ...z.disputes.slice(0, 10).map(d => `  - ${refs.voisin(d.voisin)}, ${lieu(d.voisin)}, consomme ${mwh(d.voisin.kwh_an)} par an (${d.voisin.source}) : à portée de ${d.centrales.map(ref).join(", ")} ; ${d.a ? `compté pour ${ref(d.a)}` : "sans place"}`),
       ...z.doubles.map(d => `- Attention : ${refs.voisin(d.voisin)}, ${lieu(d.voisin)}, a dit oui à plusieurs centrales, ${d.centrales.map(ref).join(" et ")}. Il doit choisir`),
@@ -161,7 +162,7 @@ const Assistant = ((K, A, An, P, O) => {
       const E = L.map(c => [c, calculer(etat, c, true)]), communs = new Map(); for (const [c, e] of E) for (const r of e.rangs) communs.set(r.cle, { v: r, chez: [...(communs.get(r.cle)?.chez || []), refs.centrale(c)] });
       const plusieurs = [...communs.values()].filter(x => x.chez.length > 1).sort((a, b) => b.v.kwh_an - a.v.kwh_an);
       noter(`Comparaison de ${L.map(c => nomSeul(c, etat.centrales)).join(", ")}`, { sorte: "barres", lignes: E.map(([c, e]) => ({ id: c.id, nom: nomSeul(c, etat.centrales), kwh: e.total_kwh, gain: e.euros.prod?.[1], origine: origine(c, e.nombre, estimes(e.gardes)) })) });
-      return [...E.map(([c, e]) => `- ${refs.centrale(c)}, ${K.nom(c)}, ${c.commune}, ${nb(c.kw)} kW${large(c)} : ${VERDICT[e.verdict]}, ${mwh(e.total_kwh)} par an avec ${e.nombre} voisins, producteur : ${gain(e.euros.prod, c.crete_inconnue)}${garde(e)}. ${contrat(c)}, autoconsommation collective : ${c.acc}. Position ${c.deplacee || c.ajoutee ? "confirmée par le prospecteur" : K.placee(c) ? "connue" : "inconnue"}`),
+      return [...E.map(([c, e]) => `- ${refs.centrale(c)}, ${K.nom(c)}, ${c.commune}, ${nb(c.kw)} kW${large(c)} : ${VERDICT[e.verdict]}, ${mwh(e.total_kwh)} par an avec ${e.nombre} voisins, producteur : ${gain(e.euros.prod, c.crete_inconnue)}${garde(e)}. ${contrat(c)}, autoconsommation collective : ${c.acc}. Position ${c.deplacee || c.ajoutee ? "confirmée par le prospecteur" : K.probablePlace(c) ? "probable, à confirmer" : K.placee(c) ? "connue" : "inconnue"}`),
         `- Chaque centrale est calculée seule : leurs énergies ne s'additionnent pas. Voisins communs : ${plusieurs.length}`,
         ...plusieurs.slice(0, 5).map(x => `  - ${refs.voisin(x.v)}, ${lieu(x.v)}, consomme ${mwh(x.v.kwh_an)} par an : ${x.chez.join(", ")}`)].join("\n");
     }

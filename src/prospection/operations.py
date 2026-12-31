@@ -1,7 +1,7 @@
 """Opérations d'autoconsommation collective déjà en service, notées à la main dans donnees/operations.csv.
 
 Leurs centrales ne sont pas des prospects. Leurs participants non plus : un point de livraison ne peut être que dans une
-opération à la fois (modèle de convention Enedis-FOR-CF_01E, version de juillet 2022, à revérifier).
+opération à la fois (convention Enedis, modèle Enedis-MOP-CF_037E, version 2 de 2026).
 """
 import csv
 import re

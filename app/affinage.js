@@ -110,7 +110,7 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
 
   /* Les voisins ajoutés à la main avant que la centrale ne change de place, ou de périmètre : l'outil ne connaît pas leur adresse. */
   function averifier(lignes, id) {
-    const large = lignes[ligne.implantation(id, "perimetre")], dates = [lignes[ligne.implantation(id, "position")], large?.valeur === 20 ? null : large].filter(Boolean).map(l => String(l.le)); if (!dates.length) return [];
+    const large = lignes[ligne.implantation(id, "perimetre")], dates = [lignes[ligne.implantation(id, "position")], [20, "sdis"].includes(large?.valeur) ? null : large].filter(Boolean).map(l => String(l.le)); if (!dates.length) return [];
     const depuis = dates.sort().at(-1);
     return Object.entries(lignes).filter(([k, d]) => k.startsWith(`a_${id}_`) && d.valeur && String(d.le) < depuis).map(([, d]) => nom(d.valeur.nom) || "voisin sans nom");
   }
@@ -255,7 +255,7 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
     const petites = P.petites(centrale, base.accise_max_kw);
     return {
       centrale, ...(boucle ? { producteurs: r.producteurs, proprietaires } : {}),
-      optimum: a.optimum || null, cercle, cercle_perdu: !!a.cercle && !cercle && !boucle && !centrale.perimetre, total_kwh: r.total_kwh, autoconsommation: r.autoconsommation, euros: r.euros, scenarios: r.scenarios, duree: r.duree, minimums: { voisin: a.prix.min_voisin ?? base.min_voisin ?? 0, prod: a.prix.min_prod ?? base.min_prod ?? 0 }, verdict, petite, douteux, estime: cas.some(x => x.gardes.some(K.suppose)), cas, taxe: petites === 1 ? "evitee" : petites ? "partie" : base.accise_max_kw ? null : "due", plancher: r.plancher, frais: r.frais, prix_donnes: a.prix, rangs, gardes: r.gardes, nombre: r.nombre,
+      optimum: a.optimum || null, cercle, cercle_perdu: !!a.cercle && !cercle && !boucle && !centrale.perimetre, total_kwh: r.total_kwh, autoconsommation: r.autoconsommation, euros: r.euros, scenarios: r.scenarios, duree: r.duree, minimums: { voisin: a.prix.min_voisin ?? base.min_voisin ?? 0, prod: a.prix.min_prod ?? base.min_prod ?? 0 }, verdict, petite, douteux, estime: cas.some(x => x.gardes.some(K.suppose)), cas, taxe: petites === 1 ? "evitee" : petites ? "partie" : base.accise_max_kw || !P.petites(centrale, base.accise_seuil_kw ?? Infinity) ? null : "due", plancher: r.plancher, frais: r.frais, prix_donnes: a.prix, rangs, gardes: r.gardes, nombre: r.nombre,
       potentiel: tous && { kwh: tous.total_kwh, nombre: dedans.length },      // sans tenir compte des prix
       si_garde: r.gardes.every(v => v.etat === "accord") && cas[1]?.nombre > r.nombre ? { nombre: cas[1].nombre, kwh: cas[1].total_kwh } : null,      // sans le complément, personne d'autre que les accords ; avec, du monde : à dire, sans le compter
       hors: [...r.chers.map(v => ({ ...v, etat: "prix" })), ...r.laisses.map(v => ({ ...v, etat: "optimum" })), ...voisins.filter(v => !dedans.includes(v)).map(v => { const contrat = T.probable(M, centrale, v, base); return { ...v, contrat, accise: P.accise(centrale, base, contrat)[1] }; })], depart: { total_kwh: d.cas[0].total_kwh, euros: d.cas[0].euros, verdict: d.verdict },

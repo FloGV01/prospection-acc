@@ -12,7 +12,7 @@ let connu, avant; global.Assistant = { references: () => ({}), figer: a => a, fa
   consigneQuestion: (f, q, a) => { avant = a; return q; }, nettoyerQuestion: (r, lu) => { connu = lu; return { reponse: r.reponse, a_verifier: [], retires: 0 }; } };
 const app = { faits: {}, affinages: {}, prix: {}, limites: { tools: true }, sample: { json: async () => ({ reponse: ['Il reste 340 MWh.'] }) }, fiche: { direAnalyse() {} }, zone: { bilan: async () => ({}), dessiner() {} } };
 const D = new Function('Outils', 'Schemas', 'Assistant', 'document', require('fs').readFileSync(APP + 'dialogue.js', 'utf8') + ';return Dialogue;')(Outils, Schemas, Assistant, document)(app);
-const poser = async q => { const champ = { value: q }; ecoute.submit({ preventDefault() {}, target: { matches: () => true, closest: () => ({ dataset: { sujet: 'p' } }), elements: { q: champ } } }); await new Promise(r => setTimeout(r, 5)); return { connu, avant }; };
+let sujet = 'p'; const poser = async q => { const champ = { value: q }; ecoute.submit({ preventDefault() {}, target: { matches: () => true, closest: () => ({ dataset: { sujet } }), elements: { q: champ } } }); await new Promise(r => setTimeout(r, 5)); return { connu, avant }; };
 """
 
 
@@ -48,3 +48,9 @@ def test_les_questions_sur_une_zone_ne_suivent_pas_dans_une_autre():
     ici, la, retour = js("const bloc = () => D.bloc('zone', 'x'), demander = async q => { const champ = { value: q }; ecoute.submit({ preventDefault() {}, target: { matches: () => true, closest: () => ({ dataset: { sujet: 'zone' } }), elements: { q: champ } } }); await new Promise(r => setTimeout(r, 5)); };"
                        "app.zoneOuverte = '240100883'; await demander('Par où commencer ?'); const ici = bloc(); app.zoneOuverte = '240100610'; const la = bloc(); app.zoneOuverte = '240100883'; return [ici, la, bloc()];")
     assert "Par où commencer" in ici and "Par où commencer" not in la and "Par où commencer" in retour
+
+
+def test_une_reponse_sur_la_zone_vieillit_quand_une_centrale_est_ecartee():
+    zone, seule = (js("sujet = '%s'; await poser('Un ?'); app.tri = { q: 'ecartee' }; return poser('Deux ?');" % s) for s in ("zone", "p"))
+    assert zone == {"connu": "FAITS", "avant": []}
+    assert "340 MWh" in seule["connu"], "une question sur une autre centrale garde sa suite"

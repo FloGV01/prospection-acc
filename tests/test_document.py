@@ -205,3 +205,8 @@ def test_l_energie_suit_le_gain_quand_le_complement_change_les_voisins():
     deux = un | {"quoi": "garde", "euros": {"prod": [-2000, -100, 6400]}, "total_kwh": 463_000, "nombre": 4, "autoconsommation": .25}
     t = pdf(e=resultat(cas=[un, deux], euros=un["euros"], nombre=2, total_kwh=428_000))[1]
     assert "428 à 463 MWh" in t and re.search(r"\b2 à 4(?![,\d])", t) and "20 à 25 %" in t
+
+
+@pytest.mark.parametrize("champs, attendu", [({"perimetre": 20, "sdis": {"nom": "X"}}, "si les pompiers participent"), ({"perimetre": 10}, "sur dérogation à obtenir")])
+def test_un_perimetre_elargi_dit_sa_condition(champs, attendu):
+    assert attendu in pdf(c=centrale(**champs))[1] and attendu not in pdf()[1]

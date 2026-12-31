@@ -149,3 +149,9 @@ def test_aucun_texte_n_en_recouvre_un_autre():
         l.sort()
         for (a0, a1, t), (b0, b1, u) in zip(l, l[1:]):
             assert a1 <= b0 + .5, (cle, t, u)
+
+
+def test_un_perimetre_elargi_reste_a_confirmer():
+    lu = lambda **c: textes(js("return lire(vue());", c=CENTRALE | c))
+    assert "service d'incendie et de secours doit participer" in lu(perimetre=20, sdis={"nom": "X"}) and "dérogation du ministère" in lu(perimetre=10)
+    assert "secours" not in lu() and "dérogation" not in lu()

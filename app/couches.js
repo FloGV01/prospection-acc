@@ -12,6 +12,7 @@ const Couches = ({ lire, garder }) => {
     { nom: "friche", groupe: "Futures centrales", titre: "Friches", depart: false },
     { nom: "parking", groupe: "Futures centrales", titre: "Grands parkings", depart: false },
     { nom: "cercle", groupe: "Règles", titre: "Périmètre", depart: true },
+    { nom: "sdis", groupe: "Règles", titre: "Pompiers (SDIS)", depart: true },
   ];
   /* La photo est affichée au départ : un ancien « masquée » ne compte plus ; le reste est repris. */
   const { photo, ...anciennes } = lire("couches", null)?.vues || {}, garde = lire("couches-2", null) || { ...(lire("couches", null) || {}), vues: anciennes }, vues = {};

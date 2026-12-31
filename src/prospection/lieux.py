@@ -1,5 +1,6 @@
 """Noms proposés pour les consommateurs sans nom : lieux nommés par l'IGN tout près. Rien n'est confirmé ici."""
 import json
+import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
@@ -8,11 +9,13 @@ import shapely
 
 from . import config, http
 from .localisation import l93
+from .trace import km
 
 RAYON_M = 40
 MAXIMUM = 2
 NON_OCCUPANTS = {"Espace public", "Quartier", "Zone industrielle", "Divers commercial"}  # un endroit, pas un occupant
 PAGE, PAGES = 1000, 8
+CASERNE = "Caserne de pompiers"
 
 
 def telecharger(cfg: dict, communes: dict[str, dict]) -> list[dict]:
@@ -54,6 +57,27 @@ def proposer(consos: list[dict], objets: list[dict]) -> dict[str, list[dict]]:
             resultat[c["id"]] = [{"nom": nommes[i]["toponyme"], "nature": nommes[i]["nature"], "distance_m": d}
                                  for d, i in proches[:MAXIMUM]]
     return resultat
+
+
+def court(nom: str) -> str:
+    """« Centre de Secours de Montluel » : Montluel."""
+    reste = re.sub(r"^(centre de (première intervention|secours)( communal| intercommunal)?|caserne de pompiers)\s*(de (?=la |l['’])|des |du |de |d['’])?", "", nom, flags=re.I)
+    return reste[:1].upper() + reste[1:]
+
+
+def casernes(objets: list[dict], origine) -> list[dict]:
+    """Services d'incendie et de secours, départementaux ou communaux : un seul dans une boucle permet 20 km sans dérogation.
+    Article L. 315-2 du code de l'énergie, et L. 722-1 du code de la sécurité intérieure pour les services locaux."""
+    trouvees = {}
+    for f in objets:
+        p = f["properties"]
+        if p.get("nature") != CASERNE:
+            continue
+        lieu = shapely.from_geojson(json.dumps(f["geometry"])).centroid
+        x, y = km(lieu.x, lieu.y, origine)
+        nom = p.get("toponyme") or CASERNE
+        trouvees[(nom, x, y)] = {"nom": nom, "court": court(nom), "x": x, "y": y, "lat": round(lieu.y, 5), "lon": round(lieu.x, 5), "approx": bool(p.get("fictif"))}
+    return list(trouvees.values())
 
 
 def _occupant(f: dict) -> bool:

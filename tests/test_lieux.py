@@ -40,3 +40,18 @@ def test_espace_public_ecarte():
 
 def test_seulement_les_consommateurs_sans_nom():
     assert lieux.proposer([conso(mention="identifiée"), conso("m-2", "probable")], [objet("A", "Mairie", 5)]) == {}
+
+
+def test_les_casernes_viennent_de_l_ign():
+    """Départementales ou communales : L. 722-1 du code de la sécurité intérieure compte aussi les services locaux."""
+    a, b, c = objet("Centre de Première Intervention Communal de Blyes", "Caserne de pompiers"), objet(None, "Caserne de pompiers", 500), objet("Gymnase", "Stade")
+    a["properties"] |= {"fictif": True, "nature_detaillee": "Centre de première intervention"}
+    l = lieux.casernes([a, b, c, a], (LON, LAT))
+    assert [(x["nom"], x["court"], x["approx"]) for x in l] == [("Centre de Première Intervention Communal de Blyes", "Blyes", True), ("Caserne de pompiers", "", False)]
+    assert abs(l[0]["x"]) < .02 and abs(l[1]["x"] - .505) < .02 and round(l[0]["lat"], 2) == 45.95
+
+
+def test_le_nom_court_d_une_caserne():
+    noms = ["Centre de Secours de Meximieux Pérouges", "Centre de Première Intervention Communal d'Ambronay", "Centre de Première Intervention Intercommunal de la Côtière",
+            "Caserne de Pompiers Pont-de-Chéruy", "Centre de Première Intervention de l'Albarine", "Centre de Secours d’Hauteville-Lompnès"]
+    assert [lieux.court(n) for n in noms] == ["Meximieux Pérouges", "Ambronay", "La Côtière", "Pont-de-Chéruy", "L'Albarine", "Hauteville-Lompnès"]

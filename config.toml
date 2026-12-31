@@ -116,15 +116,15 @@ gain_cle = 1000                       # € par an : en dessous, une clé choisi
 part_cle = 0.05                       # et au moins cette part de ce que le groupe se partage
 
 [perimetre]
-# Arrêté du 21/11/2019 modifié : distance maximale entre participants, 10 et 20 km sur dérogation.
+# Arrêté du 21/11/2019 modifié le 21/02/2025 : distance maximale entre participants, 10 et 20 km sur dérogation. Relu sur Légifrance le 31/12/2026.
 diametre_km = 2
 # Niveaux admis de la grille de densité INSEE 2024 : 3 petites villes, 4 ceintures urbaines, 5 à 7 rural.
 niveaux_10km = [3, 4, 5, 6, 7]
 niveaux_20km = [5, 6, 7]
 # Plusieurs producteurs : puissance crête cumulée, strictement inférieure. Photovoltaique.info, « Définition et périmètre », lu le 30/12/2026.
 puissance_kw = 5000
-puissance_epci_kw = 10000              # une commune ou une intercommunalité participe, et tous sont publics, sur dérogation
-pompiers_km = 20                       # un service d'incendie et de secours participe, sans dérogation
+puissance_epci_kw = 10000              # une commune ou une intercommunalité participe, tous sont publics et sur son territoire, sur dérogation (article 1 bis)
+pompiers_km = 20                       # un service d'incendie et de secours participe, sans dérogation : L. 315-2 du code de l'énergie, en vigueur depuis le 03/05/2025
 
 [sources.sirene]
 base = "https://recherche-entreprises.api.gouv.fr/search"
@@ -343,7 +343,7 @@ refus_m = 100                         # autour d'une adresse déjà regardée sa
 # Business plan. Méthode et sources : docs/bp-2026-12.md, recherche du 26/12/2026. Chaque valeur se règle dans l'app.
 # mauvais : le côté qui réduit le gain du producteur ou fait partir un voisin. preuve : texte, vendeur ou supposé.
 reglages = [
-  { cle = "turpe_pct", groupe = "Réseau et taxes", nom = "Hausse du tarif réseau (TURPE)", unite = "% par an", bas = 1.45, central = 2.8, haut = 5.25, mauvais = "haut", preuve = "texte", source = "CRE 2025-40 et 2026-105 : inflation moins 0,35, plus ou moins 3 points de rattrapage. Réel : 3,04 en août 2026. Joue sur la gestion, pas sur l'acheminement, payé pareil avec ou sans opération" },
+  { cle = "turpe_pct", groupe = "Réseau et taxes", nom = "Hausse du tarif réseau (TURPE)", unite = "% par an", bas = 1.45, central = 2.8, haut = 4.45, mauvais = "haut", preuve = "texte", source = "CRE 2025-40 et 2026-105 : inflation moins 0,35, plus ou moins 3 points de rattrapage. 5,25 est le plafond de la seule année 2027, pas d'une hausse tenue chaque année. Réel : 3,04 en août 2026. Joue sur la gestion, pas sur l'acheminement, payé pareil avec ou sans opération" },
   { cle = "turpe_marche", groupe = "Réseau et taxes", nom = "Marche du TURPE 8 en 2029", unite = "%", bas = 0, central = 0, haut = 10, mauvais = "haut", preuve = "supposé", source = "Aucun calendrier officiel. Déduit de la durée du TURPE 7" },
   { cle = "turpe_poste", groupe = "Réseau et taxes", nom = "Réseau économisé, si tous sur le même poste", unite = "€/MWh", bas = 0, central = 0, haut = 10.9, mauvais = "bas", preuve = "texte", source = "CRE 2026-105, option autoconsommation collective, calcul sur un site de plus de 36 kVA. 0 tant que rien ne le confirme" },
   { cle = "gestion_centrale", groupe = "Réseau et taxes", nom = "Gestion réseau en plus pour la centrale", unite = "€ par an", bas = 66, central = 132, haut = 132, mauvais = "haut", preuve = "texte", source = "CRE 2026-105, août 2026 : 66 jusqu'à 250 kVA, 132 en haute tension, pour chaque point qui participe" },
