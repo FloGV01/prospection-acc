@@ -411,3 +411,11 @@ def test_un_nom_tout_en_capitales_devient_lisible(brut, lisible):
 
 def test_le_titre_d_une_centrale_est_lisible():
     assert js("[K.titre(v.c), K.nom(v.c)]", c={"nom": "PARKING STVA AMBRONAY"}) == ["Parking STVA Ambronay"] * 2
+
+
+def test_sur_la_carte_etroite_les_distances_ne_couvrent_ni_les_couches_ni_le_credit():
+    """Bug vu le 31/12/2026 : le crédit photo passe sur deux ou trois lignes, et « Couches » monte à 52 px du bas."""
+    css = (APP / "index.html").read_text()
+    bas = lambda quoi: int(re.search("\n" + quoi + r"{position:absolute;[^}]*bottom:(\d+)px", css).group(1))
+    haut = int(re.search(r"\n#b-couches{[^}]*height:(\d+)px", css).group(1))
+    assert bas("#perimetre") >= max(bas("#b-couches") + haut, bas("#credit") + 3 * 16 + 6)
