@@ -1,0 +1,143 @@
+# Une batterie commune, payée par un tiers investisseur, 01/01/2027
+
+**État : à valider par Florent.** Aucun code avant. Recherche et sources : `docs/recherches/2027-01-01-batteries.md`. Écrans : maquette « Maquette batterie, Prospection ACC » (artefact privé).
+
+## Pourquoi
+Florent, 01/01/2027 : montrer ce que changent des batteries posées à la centrale et chez les voisins, en analyse et en argent. Elles servent la boucle et surtout les marchés de flexibilité.
+Mesuré : le solaire partagé ne paie pas une batterie (+144 MWh par an pour 918 000 € d'achat). Le revenu vient de la réserve de RTE et de la revente jour et nuit.
+
+## But
+Pour une centrale et ses voisins, répondre à quatre questions :
+1. Où peut-on poser une batterie, et de quelle taille ?
+2. Combien gagne l'investisseur, et qu'est-ce qui le ferait entrer ?
+3. Combien touche chaque hôte, sans rien payer ?
+4. Quel prix garanti demander à un agrégateur ?
+
+À ne jamais faire : montrer un gain sans dire qu'il dépend d'un marché instable et d'une règle provisoire ; cacher un investisseur qui perd ; additionner réserve et solaire partagé.
+
+## Décidé par Florent
+- Batteries de 100 kW à 1 MW, chez des entreprises. Étude sur 15 ans.
+- Batterie de la centrale et batteries des voisins pilotées comme une seule. Valeur partagée selon la capacité installée chez chacun.
+- **Un tiers investisseur paie.**
+- Revenu du marché réglable, énergie simulée au quart d'heure.
+
+## Approches
+| | Ce que c'est | Pour | Contre |
+|---|---|---|---|
+| **A, retenue par Florent** | L'énergie est simulée au quart d'heure, le marché est un revenu réglable par an, calculé hors de l'app | Rapide, chaque hypothèse visible et modifiable | Le revenu du marché reste une hypothèse |
+| B | Simuler aussi la réserve et les prix dans la page | Plus fin en apparence | Fausse précision : personne ne connaît les prix de 2030. Données lourdes |
+| C | Un forfait par kW, sans simulation | Très court à faire | Ne dit rien de la boucle ni de la place |
+
+## Le montage
+- L'investisseur paie **toutes** les batteries, celle de la centrale comprise, puis l'entretien et l'assurance. *Interprétation de Claude : Florent a répondu « c'est le tiers investisseur » à une question sur les voisins.*
+- La centrale et les voisins sont des **hôtes** : ils ne paient rien.
+- Recettes nettes = revenu du marché moins la part de l'agrégateur.
+- Part commune = recettes nettes × « part laissée aux hôtes ». Chaque hôte en reçoit sa part de kWh installés. Sur un même groupe, toutes les batteries durent 2 h : kW et kWh donnent le même partage.
+
+## Comment (`app/batterie.js`, aucun écran)
+
+### 1. Qui peut héberger
+| Lieu | Condition | Sinon |
+|---|---|---|
+| Voisin | Consomme au moins 100 kW pendant 90 % de l'année (10e centile de sa courbe × 4). Étudiés : tous les voisins de la centrale sauf les refus, même ceux écartés pour leur prix du solaire | « Trop petit » |
+| Centrale avec complément de rémunération, appel d'offres, vente libre, ou ancien contrat arrêté avant le début | Possible. Dire : comptage séparé, et l'énergie rendue ne compte plus dans la boucle | |
+| Centrale en obligation d'achat (S21, S17) | Exclue : charge au solaire seulement | « Hors du groupe » |
+| Centrale « Contrat antérieur au S21 » sans réponse sur son ancien contrat | Exclue, avec la raison « contrat à demander » | |
+
+Une consommation estimée (confiance B, C ou D) ou une courbe type se dit toujours à côté de la taille.
+
+### 2. Quelle taille
+- Tailles proposées : 100, 150, 250, 500, 750, 1 000 kW. La plus grande qui ne dépasse pas la limite du site : 10e centile pour un voisin, puissance de la centrale pour la centrale.
+- Groupe de départ : la centrale si elle est possible, et les trois plus grosses batteries de voisins. Les autres s'ajoutent d'un geste.
+- Chaque taille se change de 10 en 10, de 0 (hôte retiré) à la limite du site, 1 000 kW au plus.
+- Alerte si une centrale et des voisins sont réunis et que tous les sites font moins de 250 kW : la règle de RTE l'exclut.
+- Dans un projet à plusieurs producteurs, chaque centrale est un hôte possible, avec son propre contrat.
+
+### 3. L'argent
+Par an, de l'année 1 à 15, avant impôt, hors TVA, hors raccordement :
+- revenu brut (k€/MW) = plancher + (départ − plancher) × (1 − baisse)^(année − 2026) ;
+- hôte à prix fixe : plancher moins 7 k€/MW, chez lui seulement ;
+- recettes nettes = brut × MW × (1 − part de l'agrégateur) × (1 − usure × (rang de l'année − 1)) ;
+- avec une offre garantie, pendant sa durée : recettes nettes = offre × MW, sans part d'agrégateur ni usure ;
+- investisseur = recettes nettes × (1 − part des hôtes) − entretien × achat. Année 0 : − achat ;
+- achat = Σ kWh × prix au kWh. Prix selon la taille de chaque batterie, ou du groupe entier si l'achat est groupé.
+
+Rendu : solde moyen par an (somme des flux ÷ 15), rendement (`Finance.tri`), année de remboursement, part de chaque hôte. Trois scénarios : prudent, normal, optimiste.
+
+### 4. Les calculs à l'envers
+- **Part maximale pour les hôtes** au rendement visé, par scénario. « Rien » si l'investisseur n'y arrive pas même à 0 %.
+- **Revenu moyen nécessaire**, constant sur 15 ans, pour se rembourser et pour le rendement visé.
+- **Offre à demander** : le plus petit prix garanti, pendant la durée choisie, qui donne le rendement visé si le scénario prudent suit.
+
+### 5. L'énergie
+Comparaison seulement, jamais ajoutée au revenu du marché. Sur les 35 040 quarts d'heure, avec les voisins gardés dans la boucle :
+- surplus : chaque batterie charge au prorata de sa puissance ;
+- manque : elles rendent, dans la limite de la puissance, de la réserve et, chez un voisin, de sa propre consommation ;
+- rendement aller et retour 85 %, moitié à la charge, moitié à la décharge ;
+- énergie partagée en plus : ce qui est **chargé** chez un voisin, ce qui est **rendu** à la centrale ;
+- argent : seulement un plafond, MWh en plus × prix complet que paient les voisins, face au coût par an. S'il est en dessous, l'écran dit que le solaire partagé ne paie pas la batterie.
+
+## Réglages (`[batterie]` de `config.toml`, avec source et date)
+| Réglage | Prudent | Normal | Optimiste | Preuve |
+|---|---|---|---|---|
+| Départ 2026, k€/MW/an | 283 | 283 | 283 | calculé sur RTE et prix de gros, à 90 % du meilleur score, notre choix |
+| Baisse par an, % | 65 | 28 | 15 | Grande-Bretagne ; mesuré en France 2025 à 2026 ; supposé |
+| Plancher, k€/MW/an | 56 | 72 | 95 | calculé, prix 2024 à 2026 |
+| Part de l'agrégateur, % | 20 | 20 | 20 | vendeurs, 15 à 35 |
+| Part laissée aux hôtes, % | 10 | 10 | 10 | supposé, aucun chiffre publié trouvé |
+| Rendement visé, % | 8 | 8 | 8 | Capstone, lu en extrait ; à remplacer par celui de l'investisseur |
+| Entretien et assurance, % de l'achat | 2,2 | 2,2 | 2,2 | voir recherche |
+| Usure, points par an | 2,2 | 2,2 | 2,2 | voir recherche |
+| Retrait à prix fixe, k€/MW/an | 7 | 7 | 7 | calculé |
+| Première année | 2028 | 2028 | 2028 | supposé |
+| Offre garantie, k€/MW/an et durée | 0, 7 ans | 0, 7 ans | 0, 7 ans | à saisir |
+
+Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, en ligne droite entre ces points. Contrat d'un voisin inconnu : au prix du marché, avec le chiffre à prix fixe écrit dessous.
+
+## Écrans (`app/batterie-vue.js`)
+| Onglet | Blocs |
+|---|---|
+| Analyse | « Une batterie commune ? » (une phrase, trois scénarios, règle provisoire, tailles, part des hôtes), « Ce qui ferait entrer l'investisseur », « Où la règle le permet » |
+| Prospect | « Qui peut rejoindre la batterie commune », « Ce que chaque site consomme 90 % du temps », « À demander » |
+| BP | L'investisseur, les hôtes, part maximale, revenu nécessaire et offre à demander, marché 2026, première année, effet sur la boucle |
+| Paramètres | Résultat, partage, batteries, marché, offre d'agrégateur |
+
+- Les blocs viennent après ceux qui existent. Le haut de l'Analyse (`app/decision.js`) ne change pas : la batterie ne change pas le verdict de la centrale.
+- Aucun hôte possible (90 centrales sur 147) : une seule ligne dans Analyse, « Aucun site assez gros pour une batterie », et rien ailleurs.
+- Tout graphique passe par `Schemas.mesures`, avec un repère vertical en plus.
+- L'alerte « règle provisoire » reste visible tant que la date des certificats (01/10/2027, dans `config.toml`) précède la mise en service.
+- Calcul fait seulement quand l'onglet est ouvert.
+
+## Enregistrer
+- Réglages : lignes `b_<portée>_bat_<réglage>`, comme ceux du business plan, pour une centrale, un projet ou toutes.
+- Tailles et contrat par hôte : une ligne par hôte, `h_<portée>_<hôte>` = `{ kw, fixe }`. La forme des clés (`FORME` dans `app/affinage.js`) est à étendre.
+- Une offre d'agrégateur reste dans la base de la page, jamais dans git.
+
+## Contrôles
+- `tests/test_batterie.py` recalcule en Python : tailles, flux, rendements, calculs à l'envers, simulation d'énergie. `tests/test_batterie_vue.py` : textes, états vides, aucun tiret long.
+- Cas de référence, 1 000 + 250 + 150 kW, 10 % aux hôtes : achat 918 000 €. Investisseur −30 800, +4 700, +50 000 € par an ; 1,3 et 11,8 %. Hôtes en normal : 6 800, 1 700, 1 000 €. Offre 7 ans pour 8 % : 144, ou 130 en achat groupé.
+- Ces chiffres viennent de scripts jetables : ils servent de premier contrôle, pas de preuve.
+
+## Mesuré sur les 147 centrales (estimé, règle ci-dessus, chaque centrale seule)
+| Groupe | Centrales | Rendement normal, médian | Optimiste, médian |
+|---|---|---|---|
+| Centrale et voisins | 13 | 2,3 % | 13,0 % |
+| Centrale seule | 8 | 3,4 % | 14,4 % |
+| Voisins seuls | 36 | 1,4 % | 11,9 % |
+| Aucun site | 90 | | |
+
+**Aucune centrale n'atteint 8 % en normal.** L'outil sert donc d'abord à préparer deux demandes : un prix garanti à un agrégateur, un prix groupé à un vendeur de batteries.
+
+## Choix de Claude, à corriger
+1. L'investisseur paie aussi la batterie de la centrale.
+2. 10 % des recettes aux hôtes, 8 % de rendement visé.
+3. Trois voisins au plus au départ.
+4. Un voisin écarté pour son prix du solaire peut héberger.
+5. Un scénario prudent en plus des deux de l'app : ici l'investisseur peut tout perdre.
+6. L'impôt n'est pas compté : il dépend de la société de l'investisseur.
+
+## Hors de ce lot
+- Excel, PDF du producteur, carte de France, tri de l'accueil par batterie.
+- Liste des 80 sites assez gros pour une batterie, avec ou sans centrale (25 MW sur les deux zones, 54 loin de toute centrale). **Sans doute le meilleur lot suivant** : la réserve ne dépend pas de la boucle.
+- Puissance souscrite évitée, raccordement, emprunt, impôt.
+- Contrats entre investisseur et hôtes, pilotage, suivi des recettes : hors du périmètre de l'outil.

@@ -13,6 +13,7 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 6. **Le contrat d'électricité du voisin compte, moins que prévu.** À prix fixe, un opérateur d'effacement peut vendre ses décalages (NEBCO) : on perd alors environ 7 k€/MW/an, pas tout [C]. Sans opérateur, les trois scénarios perdent. Cumul avec la réserve : aucune interdiction trouvée, à confirmer.
 7. **La prévision se remplace par un prix à demander** : 146 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, suffisent pour 250 kW [C]. Voir la partie 5.
 8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale rapporte plus (6,1 % contre 3,9 %), car les petites batteries coûtent plus cher [C]. Voir la partie 6.
+9. **Avec un tiers investisseur qui paie tout, le scénario normal ne suffit pas** : 1,3 % par an s'il laisse 10 % des recettes aux hôtes, 3,9 % s'il ne laisse rien [C]. Il lui faut un prix garanti par l'agrégateur, et de préférence un achat groupé. Voir la partie 7.
 
 ## 1. Règles
 
@@ -228,16 +229,54 @@ Autres emplacements, scénario normal :
 | Voisins A et B seuls, un tiers paie, 20 % à l'hôte | -6 300 € | négatif |
 | 1 400 kW en solaire partagé seulement | -83 200 € | négatif |
 
+Effet du solaire partagé seul, batterie par batterie : +144 MWh par an, sur 172 de surplus. Une première mesure comptait une seule batterie : +137.
+
 - L'écart entre « tout à la centrale » et « sur trois sites » vient seulement du prix d'achat supposé des petites batteries. Il peut se réduire si le raccordement coûte cher à la centrale, ou si les batteries évitent de la puissance souscrite chez les voisins (0 à 36 €/kW/an).
 - **126 centrales sur 147 sont probablement en obligation d'achat : leur batterie ne peut pas entrer dans le groupe.** Il ne reste alors que les voisins.
 - Revenu moyen pour que le groupe gagne 7 % : 124 k€/MW/an. Offre garantie 7 ans, part d'agrégateur déduite : 123, ou 131 si 20 % vont aux hôtes.
 - **Réserve primaire** : 42 €/MW par tranche de 4 h en 2025, soit au plus 92 k€/MW/an [C], contre 482 pour la réserve secondaire. [CRE, surveillance 2025](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/Rapport_de_surveillance_2025.pdf), p. 100 [S]
 
-## 7. Ce qui reste incertain
+## 7. Un tiers investisseur paie tout
+Décision de Florent, 01/01/2027. Interprétation de Claude, à confirmer : il paie aussi la batterie de la centrale. La centrale et les voisins sont alors des hôtes : ils ne paient rien et se partagent une part des recettes, selon les kWh installés.
+
+### Le calcul [C]
+Même groupe qu'en partie 6 : 1 400 kW, 918 000 €. Recettes nettes de la part de l'agrégateur. Solde et rendement de l'investisseur, avant impôt, hors raccordement.
+
+| Part laissée aux hôtes | Prudent | Normal | Optimiste | Centrale, voisin A, voisin B, en normal |
+|---|---|---|---|---|
+| 0 % | -6,9 % | 3,9 % | 14,9 % | 0 |
+| 5 % | -7,8 % | 2,6 % | 13,3 % | 3 400, 900, 500 € par an |
+| 10 % | -8,9 % | 1,3 % | 11,8 % | 6 800, 1 700, 1 000 € |
+| 20 % | -11,1 % | -1,4 % | 8,6 % | 13 700, 3 400, 2 000 € |
+
+Ce qui change le résultat, 10 % laissés aux hôtes :
+
+| | Prudent | Normal | Optimiste |
+|---|---|---|---|
+| Batteries achetées une par une | -8,9 % | 1,3 % | 11,8 % |
+| Achetées ensemble, 300 €/kWh | -7,2 % | 3,4 % | 14,4 % |
+| 126 k€/MW/an garantis 7 ans | 4,8 % | 6,5 % | 9,3 % |
+| Les deux | 7,3 % | 8,8 % | 11,5 % |
+
+- **Pour 8 %** : 144 k€/MW/an garantis 7 ans, part d'agrégateur déduite, même si le marché s'effondre ensuite. 130 avec un achat groupé, 180 sans la centrale.
+- **Part la plus grande à laisser pour 8 %** : aucune en prudent et en normal, 21,5 % en optimiste. Avec les 126 garantis et l'achat groupé : 7,5, 12,5 et 22 %.
+- **Sur les 147 centrales** : 57 peuvent avoir une batterie d'au moins 100 kW (13 centrale et voisins, 8 centrale seule, 36 voisins seuls), 90 aucune. En normal, le meilleur rendement est de 3,4 %. Règle : centrale en appel d'offres, et les trois plus gros voisins qui consomment cette puissance 90 % du temps, sur courbes types.
+- **Hors des boucles** : 80 sites des deux zones consomment au moins 100 kW 90 % du temps, 25 MW au total, et 26 seulement sont voisins d'une centrale. La réserve ne dépend pas de la boucle : un investisseur peut équiper les 54 autres sans centrale.
+
+### Repères trouvés
+- **Rendement attendu** : en France, 5 % de rendement pour 8 % de coût de l'argent ([Capstone](https://capstonedc.com/insights/europes-battery-storage-edge/), données 2025) [E]. Plus récent et contraire : au-delà de 10 % pour de grands projets de 2 h ([pilotable.fr citant pv magazine](https://pilotable.fr/stockage-bess-revenus-65-t1-2026/), 04/2026) [E].
+- **Prix garanti** : 126 €/kW/an pour 7 ans en Allemagne, batterie de 2 h mise en service en 2026 ([Aurora](https://renewablestorageforum.gr/wp-content/uploads/2025/10/Gazis.pdf)) [E]. Aucun prix français trouvé ; les offres y varient de 35 k€/MW/an entre acheteurs ([Pexapark](https://pexapark.com/blog/france-bess-market-prices-point-to-falling-revenue-expectations-but-growing-consensus-on-long-term-value/)) [E]. Ce sont de grandes batteries : une offre pour des sites de 150 kW sera sans doute plus basse.
+- **Part ou loyer de l'hôte** : aucun chiffre, ni en France ni en Europe. Des offres sans achat existent ([Idex](https://www.idex.fr/le-blog/bess-stockage-denergie-par-batterie-pour-les-entreprises), [Bnewable](https://www.bnewable.com/fr-be/solutions/batterie-en-tant-que-service)) [E, vendeurs], sans leur partage. Aux États-Unis, le loyer fixe domine ([Tactical Energy](https://tac-nrg.com/blog/battery-storage-host-agreement-commercial-industrial)) [E].
+- **Propriété par un tiers** : le code (L.315-1) la prévoit pour une installation de production d'un autoproducteur, qui garde les contrats et la main sur l'installation ([photovoltaique.info, 27/11/2024](https://www.photovoltaique.info/fr/tarifs-dachat-et-autoconsommation/autoconsommation/autoconsommation-individuelle/conditions-dapplication-aux-operations-avec-tiers-investisseur/)) [S]. Le raccordement indirect est décrit pour une production de plus de 36 kVA chez un tiers, avec un compteur de décompte et une responsabilité solidaire ([photovoltaique.info, 06/01/2026](https://www.photovoltaique.info/fr/realiser-une-installation/raccordement/raccordement-36-kva/raccordement-indirect/principe-general/)) [S]. **Pour une batterie seule chez un consommateur, aucun texte lu ne le dit.**
+- **Facture de l'hôte** : la batterie passe par son compteur. L'investisseur doit compenser ce que la charge ajoute et garder ce que la décharge retire [raisonnement, aucun modèle de contrat trouvé].
+
+## 8. Ce qui reste incertain
 - Revenu réel d'une petite batterie chez une entreprise, et partage avec l'agrégateur : demander une offre.
 - Contrat d'électricité du voisin, prix fixe ou prix du marché : il change le résultat du tout au tout.
 - Cumul, sur un même site, de la réserve, de NEBCO et de l'autoconsommation collective : à faire confirmer par un agrégateur.
-- Part laissée à l'hôte d'une batterie payée par un autre : aucun chiffre français trouvé.
+- Part laissée à l'hôte d'une batterie payée par un autre : aucun chiffre trouvé.
+- Batterie d'un tiers derrière le compteur d'un voisin : régime à faire confirmer par Enedis.
+- Rendement que vise vraiment l'investisseur.
 - Suite de l'expérimentation après le 01/10/2027.
 - Date réelle de la nouvelle convention Enedis.
 - Accise et puissance souscrite d'une batterie chez un voisin.
