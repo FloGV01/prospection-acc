@@ -1,0 +1,199 @@
+/* Les écrans de la batterie commune : ses blocs dans Analyse, Prospect, BP et Paramètres. Aucun calcul ici, tout vient de batterie.js. Testé par tests/test_batterie_vue.py.
+   v : { etude, possibles, exclus, total, groupe, hyp, cfg, energie, alertes, contrats: [{ cle, contrat }], nom: cle => texte, aussi: cle => n, centrale_de: id => texte, portee, id, propres, ouvert, tout }, plus
+   etat : cle => « prix », « optimum »… ou rien, l'état du voisin dans le calcul affiché. prix_ensemble : le barème à la taille du groupe entier, en €/kWh. projet : les réglages valent pour un projet.
+   crete_inconnue : le prix de vente manque parce que la puissance crête manque. Les noms arrivent en texte, échappés ici. */
+const BatterieVue = ((K, S, P) => {
+  const { nb } = K, { esc, mesures } = S, INS = "\u00a0", euro = v => K.euro(v).replace(" €", INS + "€"), signe = v => K.euro(v).replace(" €", "");
+  /* Aucune ligne ne commence par « : », « ? » ou « % ». */
+  const colle = h => h.replace(/ ([:;?%»])/g, INS + "$1").replace(/« /g, "«" + INS);
+  const dec = v => nb(Math.round(v * 10) / 10 || 0, 1).replace(/,0$/, ""), pct = v => `${dec(v)}${INS}%`, kw = v => `${nb(v)}${INS}kW`, mwh = v => `${nb(v)}${INS}MWh`, ans = n => `${nb(n)}${INS}an${n > 1 ? "s" : ""}`;
+  /* Un achat, un coût ou une recette : à la centaine, comme un gain, sans signe ni couleur. */
+  const centaine = v => nb(Math.round(Math.abs(v) / 100) * 100), somme = v => `${centaine(v)}${INS}€`, retrait = v => Math.round(Math.abs(v) / 100) ? "−" + somme(v) : somme(v);
+  /* Un rendement juste sous celui qu'il vise ne s'arrondit pas dessus : l'écran dirait qu'il y est. */
+  const taux = (t, vise) => { const r = Math.round(t * 10) / 10; return pct(t < vise && r >= vise ? r - .1 : r); };
+  const jma = d => d.split("-").reverse().join("/"), liste = l => l.length > 1 ? `${l.slice(0, -1).join(", ")} et ${l.at(-1)}` : l.join("");
+  const MOTS = ["aucune", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix"], mot = n => MOTS[n] || nb(n), grand = t => t[0].toUpperCase() + t.slice(1), SCENARIOS = { prudent: "Prudent", normal: "Normal", optimiste: "Optimiste" };
+
+  const cap = t => t ? `<p class="cap">${t}</p>` : "", pan = (titre, ...l) => `<div class="pan"><h3>${titre}</h3>${l.join("")}</div>`, partie = (titre, ...l) => `<div class="papier"><h4>${titre}</h4>${l.join("")}</div>`;
+  const avis = t => `<div class="avis"><svg class="i" aria-hidden="true"><use href="#triangle"/></svg><div>${t}</div></div>`, orange = t => `<b class="g-ligne">Ligne orange : ${t}</b>`, point = (sorte, t, note) => `<div class="bp-depart"><i class="pt ${sorte}"></i><div><b>${t}</b>${cap(note)}</div></div>`;
+  /* [{ t, v, ton?, note? }] : trois chiffres de front. */
+  const trio = l => `<dl class="trio">${l.map(x => `<div><dt>${x.t}</dt><dd class="nb${x.ton ? " " + x.ton : ""}">${x.v}</dd>${x.note ? `<dd class="cap">${x.note}</dd>` : ""}</div>`).join("")}</dl>`;
+
+  /* ---------- Ce que les quatre écrans partagent ---------- */
+  const reg = (v, cle) => v.cfg.reglages.find(r => r.cle === cle), normal = (v, cle) => v.hyp[cle][1], depart = (v, cle) => normal(v, cle) === reg(v, cle).normal, presque = v => pct(100 - v.cfg.talon) + " du temps";
+  /* Une seule centrale n'a pas besoin de son nom : la fiche est la sienne. brut : pour un graphique, qui échappe lui-même. */
+  const brut = (v, h) => h.centrale && v.contrats.length < 2 ? "Centrale" : v.nom(h.cle), nom = (v, h) => esc(brut(v, h)), noms = (v, l) => liste(l.map(h => nom(v, h)));
+  const voisins = l => l.filter(h => !h.centrale), un = v => v.groupe.length === 1, auxHotes = v => un(v) ? "à l'hôte" : "aux hôtes", laisses = v => { const n = normal(v, "bat_hotes"); return `laissé${n >= 2 ? "s" : ""} ${auxHotes(v)}`; }, part = v => pct(normal(v, "bat_hotes"));
+  const atteint = (v, tri) => tri !== null && tri >= normal(v, "bat_rendement"), vise = v => pct(normal(v, "bat_rendement")), rend = (v, s) => s.tri === null || s.retour === null ? "Jamais remboursée" : `${taux(s.tri, normal(v, "bat_rendement"))} par an`;
+  const petits = v => v.exclus.filter(h => h.refus === "petit"), sortis = v => petits(v).filter(h => h.reduite), tropPetit = (v, h) => h.centrale ? `elle fait moins de ${kw(v.cfg.kw_min)}` : `il ne consomme plus ${kw(v.cfg.kw_min)} ${presque(v)}`;
+  const sortie = (v, h) => cap(`${nom(v, h)} : retiré${h.centrale ? "e" : ""}, ${tropPetit(v, h)}.`), AUCUNE = "<p>Aucune batterie choisie.</p>";
+  const offre = v => `${nb(v.cfg.repere.garanti)}${INS}k€`, duree = v => normal(v, "bat_garanti_duree"), versTailles = v => P.versOnglet("parametres", "Changer les tailles", "bat-h-" + esc(v.possibles[0].cle), "", "pilule"), versPart = P.versOnglet("parametres", "Changer la part", "bat-hotes", "", "pilule");
+
+  /* Une barre verte seulement quand il gagne ce qu'il vise. */
+  const scenarios = (v, retour) => mesures(v.etude.scenarios.map(s => ({ nom: SCENARIOS[s.nom], val: euro(s.solde), cap: rend(v, s) + (retour && s.tri !== null && s.retour !== null ? `, remboursée en ${s.retour}` : ""), ton: K.couleur(s.solde), de: s.solde, sorte: atteint(v, s.tri) ? "vert" : "" })));
+  const resume = (v, annee = "") => { const e = v.etude; return cap(`Solde par an pour l'investisseur, sur ${ans(v.cfg.duree)}, achat compris, ${part(v)} des recettes ${laisses(v)}. ${kw(e.kw)}, ${nb(e.kwh)}${INS}kWh, ${somme(e.achat)}${annee}. Avant impôt, hors raccordement, estimé.`); };
+  const touchent = (v, note = "") => trio(v.groupe.map((h, i) => { const x = v.etude.scenarios[1].hotes[i]; return { t: nom(v, h), v: euro(x), ton: K.couleur(x), note }; }));
+  const parts = v => trio(v.etude.scenarios.map((s, i) => { const x = v.etude.part[i]; return { t: SCENARIOS[s.nom], v: x ? pct(x) : "Rien", ton: x ? "pos" : "neg", note: x ? "des recettes" : "" }; }));
+
+  /* ---------- Analyse ---------- */
+  function provisoire(v) {
+    const { essai, certificats, petits: tous } = v.alertes, l = [essai && "Réunir une centrale et des voisins en réserve est un essai de RTE.", certificats && `La réserve est ouverte aux voisins à titre d'essai : leurs certificats s'arrêtent au ${jma(v.cfg.certificats_fin)}, ${certificats === "avant" ? "avant la mise en service" : "pendant l'étude"}.`, tous && `Tous les sites font moins de ${kw(v.cfg.groupe_min_kw)} : la règle de RTE exclut ce groupe.`].filter(Boolean);
+    return l.length ? avis(`<b>Règle provisoire.</b> ${l.join(" ")}`) : "";
+  }
+  function commune(v) {
+    const e = v.etude, s = e.scenarios[1], n = v.groupe.length, oui = atteint(v, s.tri);
+    const dit = s.tri === null || s.retour === null ? "En normal, l'investisseur ne récupère pas sa mise." : `En normal, ${rend(v, s)} pour l'investisseur${oui ? `, au-dessus des ${vise(v)} visés.` : `. Il faudrait ${vise(v)}.`}`;
+    const taille = (h, i) => [n > 1 && `${nb(e.parts[i])}${INS}%${h.centrale || h.courbe ? " du groupe" : ""}`, !h.centrale && !h.courbe && "taille estimée"].filter(Boolean).join(", ");
+    return pan("Une batterie commune ?", `<p class="phrase"><span class="pt ${oui ? "bon" : "moyen"}"></span><span>${dit}</span></p>`, scenarios(v), resume(v), provisoire(v),
+      partie(n > 1 ? `${grand(mot(n))} batteries, pilotées comme une seule` : "Une batterie", mesures(v.groupe.map((h, i) => ({ nom: brut(v, h), val: kw(h.kw), cap: taille(h, i), de: h.kw }))), n > 1 ? cap(`Une seule pour le marché. ${grand(mot(n))} pour Enedis : chacune reste derrière son compteur.`) : ""),
+      partie(n > 1 ? "Ce que touchent les hôtes, en normal" : "Ce que touche l'hôte, en normal", touchent(v), cap(`Un tiers investisseur paie tout. ${n > 1 ? `Les hôtes ne paient rien et se partagent ${part(v)} des recettes, selon les kWh installés chez chacun.` : `L'hôte ne paie rien et reçoit ${part(v)} des recettes.`}`), `<div class="gestes">${P.versOnglet("prix", "Voir le plan", "", "", "pilule pleine")}${versPart}</div>`));
+  }
+  function leviers(v) {
+    const { garanti, ans: n, source } = v.cfg.repere, but = normal(v, "bat_rendement"), dit = `${offre(v)} par MW garantis ${ans(n)}`;
+    const NOMS = un(v) ? { seules: "Batterie achetée seule", garanti: dit } : { seules: "Batteries achetées une par une", ensemble: `Achetées ensemble, à ${nb(v.prix_ensemble)}${INS}€/kWh`, garanti: dit, deux: "Les deux" };
+    return pan("Ce qui ferait entrer l'investisseur", mesures(v.etude.leviers.filter(x => NOMS[x.cle]).map(({ cle, tri }) => ({ nom: NOMS[cle], val: tri === null ? "Jamais remboursée" : taux(tri, but), ton: atteint(v, tri) ? "pos" : tri === null || tri < 0 ? "neg" : "", de: tri ?? 0, sorte: atteint(v, tri) ? "vert" : "" })), undefined, but),
+      cap(`Rendement par an, en normal, ${part(v)} ${laisses(v)}. ${orange(vise(v))}, ${depart(v, "bat_rendement") ? "notre repère de départ" : "ton rendement visé"}.`), cap(`${nb(garanti)} : ${esc(source)}. Aucun prix français trouvé : à demander à un agrégateur.`));
+  }
+  function permis(v) {
+    const seule = v.contrats.length < 2, l = x => v.contrats.filter(c => c.contrat === x).map(c => esc(v.nom(c.cle))), ici = x => { const n = l(x); return !n.length ? "" : seule ? " C'est le cas ici." : ` C'est le cas ${K.de(liste(n))}.`; }, inconnus = l("demander");
+    return pan("Où la règle le permet", point("bon", "Chez les voisins", "Elle se charge librement sur le réseau. La réserve s'ouvre par un agrégateur."),
+      point("moyen", "À la centrale, si elle vend au marché", `Complément de rémunération, vente libre ou ancien contrat arrêté. Possible avec un comptage séparé. Si elle se charge sur le réseau, ce qu'elle rend ne compte plus dans la boucle.${ici("possible")}`),
+      point("non", "À la centrale, en obligation d'achat", `Charge au solaire seulement, donc hors du groupe : il ne reste que les voisins.${ici("achat")}`),
+      inconnus.length ? `<p>${seule ? "Contrat" : `Contrat ${K.de(liste(inconnus))}`} à demander au producteur avant d'y poser une batterie.</p>` : "", cap("Sources : photovoltaique.info, 06/10/2026. CRE, 05/03/2026. Règles de RTE, 01/01/2026."));
+  }
+  function analyse(v) {
+    if (!v.cfg) return "";
+    /* Une centrale écartée par son contrat est assez grosse : on dit ce qui la bloque. */
+    const bloque = x => v.exclus.some(h => h.refus === x), raisons = [bloque("achat") && "À la centrale, en obligation d'achat : charge au solaire seulement, donc hors du groupe.", bloque("demander") && "Contrat à demander au producteur avant d'y poser une batterie."].filter(Boolean);
+    if (!v.possibles.length) return colle(pan("Une batterie commune ?", "<p>Aucun site assez gros pour une batterie.</p>", ...raisons.map(cap), ...sortis(v).map(h => sortie(v, h))));
+    return colle((v.etude ? commune(v) + leviers(v) : pan("Une batterie commune ?", AUCUNE, `<div class="gestes">${versTailles(v)}</div>`)) + permis(v));
+  }
+
+  /* ---------- Prospect ---------- */
+  const ORIGINES = { "mesuré": "mesurés", "confirmé par toi": "confirmés par toi", "mesuré sur sa courbe": "mesurés sur sa courbe", "ajouté par toi": "donnés par toi", "relevé sur un DPE": "relevés sur un DPE", "estimé": "estimés" }, CONFIANCES = { A: "mesurés", B: "relevés sur un DPE" };
+  const ACTIVITES = { INDUSTRIE: "industrie", TERTIAIRE: "tertiaire", AGRICULTURE: "agriculture" };
+  function prospect(v) {
+    if (!v.cfg || !v.possibles.length) return "";
+    const l = voisins(v.possibles), choisis = voisins(v.groupe), pris = new Set(choisis.map(h => h.cle)), libres = l.filter(h => !pris.has(h.cle)), gagne = h => v.etude.scenarios.map(s => s.hotes[v.groupe.findIndex(x => x.cle === h.cle)]);
+    const menus = voisins(petits(v)), vus = menus.filter((h, i) => v.tout || !i || h.reduite), caches = menus.length - menus.filter((h, i) => !i || h.reduite).length, centrales = sortis(v).filter(h => h.centrale); let rang = 0;
+    const conso = h => `${mwh(h.kwh_an / 1000)} par an, ${ORIGINES[h.source] || CONFIANCES[h.confiance] || "estimés"}`, compteurs = h => h.courbe ? "" : h.compteurs > 1 ? `${nb(h.compteurs)} compteurs : limite divisée` : "";
+    const ligne = (h, notes, droite, dit) => `<tr><td class="cap nb">${h.centrale ? "" : ++rang}</td><th scope="row">${nom(v, h)}${ACTIVITES[h.secteur] ? `, ${ACTIVITES[h.secteur]}` : ""}<span class="cap">${notes.filter(Boolean).join(". ")}</span></th><td class="nb">${droite}</td>${dit}</tr>`;
+    const possible = (h, droite, dit) => ligne(h, [conso(h), compteurs(h) || h.averifier && "Compteurs à vérifier", !h.boucle && "Hors de la boucle", h.pris && `Une batterie est déjà prévue chez lui pour ${esc(v.centrale_de(h.pris))}.`], droite, dit), gris = t => `<td class="cap">${t}</td>`;
+    const groupe = (titre, lignes) => lignes.length ? `<tbody>${titre ? `<tr><th colspan="4" scope="rowgroup"><span class="repere">${titre}</span></th></tr>` : ""}${lignes.join("")}</tbody>` : "";
+    const retenus = groupe("", choisis.map(h => { const x = gagne(h)[1]; return possible(h, kw(h.kw), `<td class="nb ${K.couleur(x)}">${euro(x)}</td>`); })), aussi = groupe(retenus ? "Possibles aussi" : "Possibles", libres.map(h => possible(h, kw(h.limite), gris("au plus"))));
+    const trop = groupe("Trop petits aujourd'hui", [...centrales, ...vus].map(h => ligne(h, h.centrale ? [`Retirée : ${tropPetit(v, h)}.`] : [conso(h), compteurs(h), h.reduite && `Retiré : ${tropPetit(v, h)}.`], kw(h.limite), gris(h.centrale ? "trop petite" : "trop petit"))));
+    const voir = caches ? `<button class="pilule" type="button" data-fiche="batTout" data-f="bat-tout" aria-expanded="${!!v.tout}">${v.tout ? "Replier" : caches > 1 ? `Voir les ${nb(caches)} autres` : "Voir le dernier"}</button>` : "";
+    const centrale = v.groupe.filter(h => h.centrale).map(h => `${v.contrats.length < 2 ? "La centrale" : nom(v, h)} touche ${somme(gagne(h)[1])}.`).join(" "), dehors = x => l.some(h => !h.boucle && v.etat(h.cle) === x), heberge = "Il peut quand même héberger une batterie.";
+    const autres = choisis.map(h => [h, v.aussi(h.cle)]).filter(([, n]) => n > 0).map(([h, n]) => cap(`<b>${nom(v, h)}.</b> Aussi voisin ${n > 1 ? `de ${nb(n)} autres centrales` : "d'une autre centrale"} : une seule batterie possible par site.`)).join("");
+    const qui = pan("Qui peut rejoindre la batterie commune", `<p class="phrase">${l.length ? nb(l.length) : "Aucun"} voisin${l.length > 1 ? "s" : ""} sur ${nb(v.total)}</p>`, v.groupe.length ? "" : AUCUNE, cap(`Il faut un site qui consomme au moins ${kw(v.cfg.kw_min)} presque tout le temps. Sinon la batterie renverrait du courant sur le réseau.`),
+      retenus || aussi || trop ? `<table class="bat-t"><thead><tr><th colspan="2" scope="col">Voisin</th><th scope="col">Batterie</th><th scope="col">Il touche</th></tr></thead>${retenus}${aussi}${trop}</table>` : "", `<div class="gestes">${voir}${versTailles(v)}</div>`,
+      choisis.length ? cap(`Par an, en normal, sans rien acheter : sa part des ${part(v)} ${laisses(v)}, selon les kWh posés chez lui. ${centrale ? centrale + " " : ""}Estimé.`) : "",
+      dehors("prix") ? cap(`Hors de la boucle : au prix du solaire actuel, il n'y gagne pas assez. ${heberge}`) : "", dehors("optimum") ? cap(`Hors de la boucle : l'optimum choisi ne le retient pas. ${heberge}`) : "", autres);
+    return colle(qui + consommations(v, [...l, ...vus]) + demander(v, choisis, gagne));
+  }
+  /* Une limite arrêtée à la plus grande batterie étudiée n'est pas la consommation du site. */
+  function consommations(v, l) {
+    if (!l.length) return ""; const { kw_min: mini, kw_max: maxi } = v.cfg, vraies = l.filter(h => h.courbe), n = vraies.length;
+    const courbes = n === l.length ? `D'après ${n > 1 ? "leurs vraies courbes" : "sa vraie courbe"}.` : n ? `Courbes types, sauf pour ${noms(v, vraies)} : ${n > 1 ? "leurs vraies courbes sont connues" : "sa vraie courbe est connue"}.` : l.length > 1 ? "Courbes types, pas leurs vraies courbes." : "Courbe type, pas sa vraie courbe.";
+    return pan(`Ce que chaque site consomme ${presque(v)}`, mesures(l.map(h => ({ nom: brut(v, h), val: kw(h.limite) + (h.limite >= maxi ? " ou plus" : ""), cap: !h.courbe && h.compteurs > 1 ? "par compteur" : "", de: h.limite, sorte: h.refus ? "gris" : "" })), undefined, mini), cap(`${orange(kw(mini))}, la taille minimum étudiée. ${courbes}`));
+  }
+  function demander(v, choisis, gagne) {
+    if (!choisis.length) return ""; const h = choisis.reduce((a, b) => b.kw > a.kw ? b : a), reste = choisis.filter(x => x !== h), [bas, milieu, haut] = gagne(h);
+    const l = [["S'il accepte d'héberger", `${somme(milieu)} par an en normal, de ${centaine(bas)} à ${somme(haut)} selon le marché. Il ne paie rien.`], ["Son accord écrit", "RTE le demande pour mettre son site dans un groupe de réserve."],
+      ["Qui paie l'électricité de la batterie", "La batterie passe par son compteur : sa facture change. L'investisseur doit la compenser, c'est à écrire au contrat."], ["Son contrat d'électricité", "À prix fixe, un opérateur peut quand même vendre ses décalages de consommation. À confirmer avec lui."],
+      ...(h.courbe ? [] : [["Combien de compteurs à son adresse", "La batterie se pose derrière un seul. Enedis ne publie que le total."], ["Sa vraie courbe de consommation", `Elle confirme les ${kw(h.limite)}, donc la taille de la batterie.`]]),
+      ["Sa puissance souscrite", "La recharge ne doit pas la dépasser."], ["Une place dehors", "7 m entre deux blocs dans le projet de règle, pas encore paru."], ["L'avis de son assureur", "Aucun critère français publié trouvé."]];
+    return pan(`À demander à ${nom(v, h)}`, `<div class="points coches bat-q"><ul>${l.map(([t, d]) => `<li><span>${t}</span><span class="cap">${d}</span></li>`).join("")}</ul></div>`, reste.length ? cap(`Les mêmes questions valent pour ${noms(v, reste)}.`) : "");
+  }
+
+  /* ---------- BP ---------- */
+  /* Un contrat de voisin inconnu : ce qui change s'il paie un prix fixe. */
+  function siFixe(v) {
+    if (!v.etude.fixe) return ""; const l = voisins(v.groupe), x = l.filter(h => h.fixe === null), n = x.length, qui = n < l.length ? noms(v, x) : n > 1 ? "les voisins" : "le voisin";
+    return avis(`<b>Si ${qui} paie${n > 1 ? "nt" : ""} un prix fixe</b> : ${liste(v.etude.fixe.map(signe))}${INS}€ par an. Il faut alors un opérateur qui vende ${n > 1 ? "leurs" : "ses"} décalages.`);
+  }
+  function hotesBp(v) {
+    const e = v.etude, l = v.groupe.map((h, i) => `<div${i ? ' class="papier"' : ""}><h4>${nom(v, h)}, ${kw(h.kw)}</h4>${un(v) ? "" : cap(`${nb(e.parts[i])}${INS}% de la part commune`)}${trio(e.scenarios.map(s => ({ t: SCENARIOS[s.nom], v: euro(s.hotes[i]), ton: K.couleur(s.hotes[i]) })))}</div>`);
+    return pan(un(v) ? "L'hôte, par an" : "Les hôtes, par an", cap(un(v) ? "Il ne paie rien." : "Ils ne paient rien. La part commune est divisée selon les kWh installés."), ...l, `<div class="gestes">${versPart}</div>`);
+  }
+  function laisser(v) {
+    const deux = v.etude.part_deux, dernier = deux.findLastIndex(x => x), l = liste(deux.map((x, i) => x ? i === dernier ? pct(x) : dec(x) : "rien"));
+    return pan(`Combien peut-il laisser ${auxHotes(v)} ?`, parts(v), cap(`La plus grande part qui lui laisse ${vise(v)} par an. ${v.etude.part.every(x => x) ? "" : `« Rien » : il n'atteint pas ${vise(v)}, même sans rien laisser. `}Avec ${offre(v)} garantis ${ans(v.cfg.repere.ans)}${un(v) ? "" : " et un achat groupé"} : ${l}.`));
+  }
+  function revenu(v) {
+    const e = v.etude, { rembourser, viser } = e.necessaire, n = duree(v), moyen = un(v) ? "" : " en moyenne", chiffre = (t, x, note) => ({ t, v: x === null ? "Aucun" : nb(x), ton: x === null ? "neg" : "", note: x === null ? "" : note }), moyenne = "en moyenne, avant l'agrégateur";
+    const groupe = e.offre_groupe !== null && !un(v) && !normal(v, "bat_prix") && !normal(v, "bat_groupe") ? `Avec un achat groupé : ${nb(e.offre_groupe)}.` : "", max = e.prix_max === null ? "" : `${nb(e.prix_max)}${INS}€/kWh`, paye = nb(e.prix_moyen) + moyen;
+    const voies = e.offre === null && !groupe && !max ? "Aucun prix ne suffit." : [e.offre === null ? "Aucune offre garantie ne suffit." : `${nb(e.offre)} garantis pendant ${ans(n)} suffisent, même si le marché s'effondre ensuite.`, groupe, max && (e.prix_max < e.prix_moyen ? `Autre voie, sans garantie : acheter à ${max}, au lieu de ${paye}.` : `Sans garantie, un achat jusqu'à ${max} suffit : c'est ${paye} ici.`)].filter(Boolean).join(" ");
+    const egaux = viser !== null && Math.round(viser) === e.offre ? ` Les deux ${nb(e.offre)} sont égaux par hasard : le premier sur ${ans(v.cfg.duree)}, le second sur ${nb(n)}.` : "", baisse = normal(v, "bat_baisse");
+    const marche = mesures(e.courbe.map(([an, x], i) => ({ nom: i ? String(an) : `${an}, ${depart(v, "bat_depart") ? "calculé" : "ton chiffre"}`, val: nb(x), de: x, sorte: i ? "" : "gris" })), undefined, viser);
+    return pan("Combien faut-il gagner ?", trio([chiffre("Pour se rembourser", rembourser, moyenne), chiffre(`Pour gagner ${vise(v)}`, viser, moyenne), chiffre(`À demander, garanti ${ans(n)}`, e.offre, `net de l'agrégateur, pour ${vise(v)}`)]), cap(`En k€ par MW et par an, ${part(v)} ${laisses(v)}.${egaux}`), cap(voies),
+      partie("Ce que le marché paierait, en normal", marche, cap(`k€ par MW et par an. ${viser === null ? "" : `${orange(nb(viser))}. `}${baisse ? `La réserve baisse de ${pct(baisse)} par an${depart(v, "bat_baisse") ? ", comme de 2025 à 2026" : ""}, jusqu'au plancher de ${nb(normal(v, "bat_plancher"))}` : `La réserve ne baisse pas. Plancher de ${nb(normal(v, "bat_plancher"))}`} : revente jour et nuit, plus la prime de capacité.`)));
+  }
+  const passe = v => { const { viser } = v.etude.necessaire; return pan(`Ce que le marché aurait payé en ${v.cfg.annee_prix}`, mesures(v.cfg.marche.map(([t, x]) => ({ nom: t, val: nb(x), de: x })), undefined, viser),
+    cap(`Milliers d'euros par MW et par an, avant la part de l'agrégateur.${viser === null ? "" : ` ${orange(nb(viser))}, la moyenne à tenir ${ans(v.cfg.duree)} pour que l'investisseur gagne ${vise(v)} par an.`}`), cap("Calculé sur les enchères de RTE et les prix de gros, du 01/01 au 11/12/2026. On garde 90 % du meilleur score possible : c'est notre choix.")); };
+  function premiere(v) {
+    const { un: x, courbe } = v.etude, garanti = normal(v, "bat_garanti"), usure = normal(v, "bat_usure"), moins = (t, y, note = "") => ({ nom: t, val: retrait(y), cap: note, de: Math.abs(y), sorte: "gris" });
+    const prix = garanti ? `${nb(garanti)}${INS}k€ par MW` : `${nb(courbe[1][1])}${INS}k€ par MW${v.groupe.some(h => h.fixe) ? ", moins le retrait à prix fixe" : ""}`, suite = liste([courbe.at(-1)[1] < courbe[1][1] && "le marché baisse", usure && `la batterie perd ${dec(usure)} point${usure >= 2 ? "s" : ""} de capacité par an`].filter(Boolean));
+    return pan("La première année, en normal", mesures([{ nom: garanti ? "Offre garantie" : "Réserve et marché", val: somme(x.brut), cap: prix, de: x.brut }, moins("Part de l'agrégateur", x.agregateur, garanti ? "Déjà déduite" : pct(normal(v, "bat_agregateur"))), moins(un(v) ? "Part de l'hôte" : "Part des hôtes", x.hotes, `${part(v)} du reste`),
+      moins("Entretien et assurance", x.entretien), moins(`Achat, étalé sur ${ans(v.cfg.duree)}`, x.achat), { nom: "Reste à l'investisseur", val: euro(x.reste), ton: K.couleur(x.reste), de: x.reste, sorte: "vert" }]), cap([garanti && `Garantie pendant ${ans(duree(v))}.`, suite && `Ensuite ${suite}.`].filter(Boolean).join(" ")));
+  }
+  /* Réserve et solaire partagé ne s'additionnent jamais : deux barres, et c'est dit. */
+  function boucle(v) {
+    if (!v.energie) return ""; const { gardes: g, tous: t } = v.energie, dedans = v.groupe.filter(h => h.boucle), dehors = v.groupe.filter(h => !h.boucle), plusieurs = dedans.length > 1, chez = l => liste(l.map(h => h.centrale && v.contrats.length < 2 ? "de la centrale" : K.de(nom(v, h))));
+    const toutes = un(v) ? "la batterie" : `les ${mot(v.groupe.length)} batteries`, lesquelles = !dehors.length ? un(v) ? `la batterie ${chez(dedans)}` : toutes : `${plusieurs ? "les seules batteries" : "la seule batterie"} ${chez(dedans)}`, rien = x => Math.round(x) === 0;
+    const reserve = { nom: "En réserve", val: mwh(0), cap: "L'énergie partagée ne change pas", de: 0 }, solaire = g && { nom: "En solaire partagé seulement", val: `${rien(g.plus_mwh) ? "" : "+"}${mwh(g.plus_mwh)} par an`, cap: `Sur ${nb(g.deja_mwh)} partagés aujourd'hui`, de: g.plus_mwh };
+    const argent = () => {
+      if (g.gain === null && g.prix === null) return "Gain inconnu : ses voisins ne reçoivent aucun solaire."; if (rien(g.surplus_mwh)) return "Tout le solaire est déjà partagé : une batterie n'ajouterait rien.";
+      if (g.gain === null) return `Gain inconnu : il manque ${v.crete_inconnue ? "la puissance crête de la centrale" : "son prix de vente"}.`;
+      return `Ce solaire se vendait déjà ${nb(g.vente)}${INS}€/MWh. Partagé, il rapporterait ${K.couleur(g.gain) === "neg" ? "moins que vendu." : `au plus ${somme(g.gain)} par an, pour ${somme(g.cout_an)} de coût${g.gain < g.cout_an ? ` : il ne paie pas ${plusieurs ? "les batteries" : "la batterie"}` : ""}.`}`;
+    };
+    const absent = dedans.length ? "Aucun voisin n'est dans la boucle au prix actuel : la batterie ne change rien au solaire partagé." : un(v) ? "Cette batterie n'est pas dans la boucle au prix actuel." : "Aucune de ces batteries n'est dans la boucle au prix actuel.";
+    const dit = !g ? cap(absent) : cap(`Avec ${g.nombre > 1 ? `les ${nb(g.nombre)} voisins` : "le seul voisin"} de la boucle et ${lesquelles}. ${dehors.length ? `${noms(v, dehors)} ${dehors.length > 1 ? "n'y sont" : "n'y est"} pas. ` : ""}Barre entière : ${mwh(g.surplus_mwh)} de surplus par an. Les deux usages ne s'additionnent pas.`) + cap(argent());
+    const entraient = !t || t.nombre <= (g?.nombre ?? 0) ? "" : partie(t.nombre > 1 ? `Si les ${nb(t.nombre)} voisins entraient` : "Si le seul voisin entrait", cap(`${mwh(t.deja_mwh)} partagés sans aucune batterie${rien(t.surplus_mwh) ? ", et plus rien à rattraper." : `. Il ne resterait que ${mwh(t.surplus_mwh)} de surplus : ${toutes} en rattraperai${un(v) ? "t" : "ent"} ${nb(t.plus_mwh)}.`}`));
+    return pan("Effet sur la boucle", mesures([reserve, ...(g ? [solaire] : [])], g?.surplus_mwh ?? 1), dit, entraient, cap("Estimé, année 2025."));
+  }
+  const bp = v => !v.cfg || !v.etude ? "" : colle(pan("L'investisseur, par an", scenarios(v, true), resume(v, `, départ en ${v.etude.annee}`), siFixe(v)) + hotesBp(v) + laisser(v) + revenu(v) + passe(v) + premiere(v) + boucle(v));
+
+  /* ---------- Paramètres ---------- */
+  /* La valeur écrite en face d'un curseur : celle d'un réglage, d'un hôte, ou du groupe (bat_kw, bat_achat). */
+  function lu(v, cle) {
+    if (cle === "bat_kw") return kw(v.etude?.kw ?? 0); if (cle === "bat_achat") return somme(v.etude?.achat ?? 0);
+    const r = reg(v, cle); if (!r) return kw(v.possibles.find(h => h.cle === cle)?.kw ?? 0);
+    const x = normal(v, cle); return cle === "bat_garanti" && !x ? "Aucune offre" : r.unite[0] === "%" ? pct(x) : r.unite === "ans" ? ans(x) : r.unite.startsWith("k€") ? `${nb(x)}${INS}k€ par MW` : `${dec(x)}${INS}${x < 2 ? r.unite.replace("points", "point") : r.unite}`;
+  }
+  const glissiere = (v, cle, titre, champs, f, [min, max, pas, x], note) => `<label class="regle"><span>${titre}<output class="nb" data-lu="${esc(cle)}">${lu(v, cle)}</output></span><input type="range" min="${min}" max="${max}" step="${pas}" value="${x}" ${champs} data-f="${esc(f)}" aria-valuetext="${lu(v, cle)}" style="--v:${max > min ? (x - min) / (max - min) * 100 : 0}%"></label>${note}`;
+  const curseur = (v, cle) => { const r = reg(v, cle); return glissiere(v, cle, esc(r.nom), `data-bat="${cle}"`, "bat-" + cle.slice(4), [r.min, r.max, r.pas, normal(v, cle)], cap(esc(r.source))); };
+  const choix = (id, titre, geste, l, choisi, cle = "") => `<div class="ligne-choix"><span id="t-${id}">${titre}</span><div class="seg fixe" role="radiogroup" aria-labelledby="t-${id}">${l.map(([x, t, f = x]) => { const o = x === choisi; return `<button type="button" role="radio" aria-checked="${o}" tabindex="${o ? 0 : -1}" data-fiche="${geste}"${cle ? ` data-cle="${cle}"` : ""} data-v="${esc(x)}" data-f="${id}-${f}">${t}</button>`; }).join("")}</div></div>`;
+
+  const refus = cfg => colle(`Écris un prix de ${nb(Math.max(1, reg({ cfg }, "bat_prix").min))} à ${nb(reg({ cfg }, "bat_prix").max)}${INS}€/kWh.`);
+  function resultat(v) {
+    if (!v.cfg || !v.possibles.length) return ""; const e = v.etude; if (!e) return colle(pan("L'investisseur", AUCUNE, cap("Monte un curseur dans « Les batteries » pour en poser une.")));
+    return colle(pan("L'investisseur", trio(e.scenarios.map(s => ({ t: SCENARIOS[s.nom], v: euro(s.solde), ton: K.couleur(s.solde), note: rend(v, s) }))), cap(`Son solde par an sur ${ans(v.cfg.duree)}, achat compris, part ${un(v) ? "de l'hôte" : "des hôtes"} payée.`), e.croise ? avis("Ton marché normal sort de la fourchette prudent à optimiste.") : "",
+      partie(un(v) ? "L'hôte, en normal" : "Les hôtes, en normal", touchent(v, "Sans rien acheter")), partie(`La plus grande part possible pour ${un(v) ? "l'hôte" : "les hôtes"}`, parts(v), cap(`Pour que l'investisseur garde ${vise(v)} par an. Sinon, offre à demander : ${e.offre === null ? "aucun prix ne suffit" : `${nb(e.offre)}${INS}k€ par MW et par an, garantis ${ans(duree(v))}, part déduite`}.`))));
+  }
+  function taille(v, h) {
+    const max = Math.floor(h.limite / v.cfg.pas_kw) * v.cfg.pas_kw, ou = h.centrale ? `À la centrale${v.contrats.length < 2 ? "" : `, ${nom(v, h)}`}` : `Chez ${nom(v, h)}`, moins = h.reduite ? ` Ramenée à ${kw(h.kw)} : ${h.centrale ? "la centrale est moins puissante" : "il consomme moins"} qu'avant.` : "";
+    const note = h.centrale ? `De ${nb(v.cfg.kw_min)} à ${kw(max)}. 0 : pas de batterie ici.` : `${kw(h.limite)} au plus, ${h.limite >= v.cfg.kw_max ? "la plus grande taille étudiée" : "pour ne rien renvoyer sur le réseau"}.`;
+    return glissiere(v, h.cle, ou, `data-bat="h" data-hote="${esc(h.cle)}"`, "bat-h-" + h.cle, [0, max, v.cfg.pas_kw, h.kw], cap(note + moins));
+  }
+  function batteries(v) {
+    const devis = normal(v, "bat_prix"), prix = reg(v, "bat_prix"), annee = reg(v, "bat_annee"), achat = v.etude ? `<div class="reglage bat-g"><span>${un(v) ? "Batterie" : "Groupe"} de <b data-lu="bat_kw">${lu(v, "bat_kw")}</b>, achat</span><b class="nb" data-lu="bat_achat">${lu(v, "bat_achat")}</b></div>` : "";
+    return pan("Les batteries", ...v.possibles.map(h => taille(v, h)), ...sortis(v).map(h => sortie(v, h)), achat, v.groupe.length > 1 ? choix("bat-groupe", "Prix d'achat", "batRegler", [[0, "Séparées"], [1, "Ensemble"]], normal(v, "bat_groupe"), "bat_groupe") + cap(esc(reg(v, "bat_groupe").source)) : "",
+      `<label class="reglage"><span>${esc(prix.nom)}</span><span class="saisie"><input type="text" inputmode="decimal" autocomplete="off" data-bat="bat_prix" data-f="bat-prix" value="${devis ? String(devis).replace(".", ",") : ""}" placeholder="${v.etude ? nb(v.etude.prix_moyen) : ""}"><i>${prix.unite}</i></span></label>`, '<p class="err" role="alert"></p>', cap(esc(prix.source)),
+      choix("bat-annee", esc(annee.nom), "batRegler", annee.choix.map(a => [a, a]), normal(v, "bat_annee"), "bat_annee"), cap(esc(annee.source)));
+  }
+  /* Ce qu'on sait du contrat d'électricité des hôtes, d'après les fiches des voisins. */
+  function contrats(v) {
+    const l = voisins(v.groupe); if (!l.length) return ""; const DITS = [[true, "à prix fixe"], [false, "au prix du marché"], [null, "inconnu, compté au prix du marché"]], ceux = x => l.filter(h => h.fixe === x), la = DITS.filter(([x]) => ceux(x).length);
+    const dit = la.length === 1 ? la[0][1] : liste(la.map(([x, t]) => `${t.replace(", ", " et ")} pour ${noms(v, ceux(x))}`)).replace(/ et (inconnu|au prix du marché pour)/, ", $1");
+    return point(ceux(null).length ? "moyen" : "bon", `Contrat ${l.length > 1 ? "des voisins" : "du voisin"} : ${dit}`, `Il s'écrit dans la fiche de chaque voisin, dans Prospect. À prix fixe, on retire ${nb(normal(v, "bat_fixe"))}${INS}k€ par MW chez lui.`);
+  }
+  function parametres(v) {
+    if (!v.cfg || !v.possibles.length) return ""; const ici = v.projet ? "ce projet" : "cette centrale", l = k => k.map(x => curseur(v, x)).join("");
+    return colle(`<div id="bat-resultat">${resultat(v)}</div>` + pan("Le partage", choix("bat-p", "Ces réglages valent pour", "batPortee", [[v.id, grand(ici), "ici"], ["tous", "Toutes"]], v.portee), cap(`Les tailles des batteries restent propres à ${ici}.`), v.portee === "tous" && v.propres ? cap(`${grand(ici)} a ses propres réglages : ils passent avant.`) : "", l(["bat_hotes", "bat_rendement"]))
+      + batteries(v) + pan("Le marché", contrats(v), l(["bat_baisse", "bat_plancher", "bat_agregateur"]), `<h4 class="plier"><button class="deplier" type="button" data-fiche="batOuvrir" data-f="bat-ouvrir" aria-expanded="${!!v.ouvert}">Autres hypothèses</button></h4>`, v.ouvert ? l(["bat_depart", "bat_entretien", "bat_usure", "bat_fixe"]) : "")
+      + pan("Une offre d'agrégateur ?", cap("Elle remplace l'estimation pendant la durée garantie. Laisse à 0 si tu n'en as pas."), l(["bat_garanti", "bat_garanti_duree"]), '<div class="gestes"><button class="pilule" type="button" data-fiche="batDepart" data-f="bat-retour">Revenir aux valeurs de départ</button></div>'));
+  }
+  return { analyse, prospect, bp, parametres, resultat, lu, refus };
+})(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./schemas.js"), require("./plan.js")] : [Calculs, Schemas, Plan]));
+if (typeof module !== "undefined") module.exports = BatterieVue;

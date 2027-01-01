@@ -17,11 +17,11 @@ const Schemas = ((K, F, T) => {
   }
 
   /* [{ nom, val, cap?, ton?, de, a?, sorte? }] : la valeur écrite en face du nom, sa barre dessous. de : plein ; a : pâle, jusqu'où ça peut aller. Une perte part du zéro vers la gauche.
-     max : le bout de l'échelle, sinon la plus grande valeur du groupe. */
-  function mesures(l, max) {
-    const bas = Math.min(0, ...l.flatMap(x => [x.de, x.a ?? 0])), haut = max ?? Math.max(0, ...l.flatMap(x => [x.de, x.a ?? 0])), large = haut - bas, x0 = pc(-bas, large);
+     max : le bout de l'échelle, sinon la plus grande valeur du groupe. repere : un trait orange sur chaque barre, à la valeur qu'il faut atteindre ; l'échelle va au moins jusqu'à lui. */
+  function mesures(l, max, repere) {
+    const bas = Math.min(0, ...l.flatMap(x => [x.de, x.a ?? 0])), haut = Math.max(max ?? Math.max(0, ...l.flatMap(x => [x.de, x.a ?? 0])), repere || 0), large = haut - bas, x0 = pc(-bas, large);
     const trait = (v, c) => !v ? "" : `<i${c ? ` class="${c}"` : ""} style="left:${v < 0 ? pc(v - bas, large) : x0}%;width:${pc(Math.abs(v), large)}%"></i>`;
-    return l.length ? `<ul class="g-barres g-mesures">${l.map(x => `<li><span class="g-nom"><span>${esc(x.nom)}</span></span><span class="g-val"><b class="nb${x.ton ? " " + x.ton : ""}">${esc(x.val)}</b>${cap(x.cap)}</span><span class="g-piste">${x.a > 0 && x.a > x.de ? trait(x.a, "pale") : ""}${trait(x.de, x.de < 0 ? "perte" : x.sorte)}${bas < 0 ? `<u style="left:${x0}%"></u>` : ""}</span></li>`).join("")}</ul>` : "";
+    return l.length ? `<ul class="g-barres g-mesures">${l.map(x => `<li><span class="g-nom"><span>${esc(x.nom)}</span></span><span class="g-val"><b class="nb${x.ton ? " " + x.ton : ""}">${esc(x.val)}</b>${cap(x.cap)}</span><span class="g-piste">${x.a > 0 && x.a > x.de ? trait(x.a, "pale") : ""}${trait(x.de, x.de < 0 ? "perte" : x.sorte)}${bas < 0 ? `<u style="left:${x0}%"></u>` : ""}${repere ? `<u class="repere" style="left:${pc(repere - bas, large)}%"></u>` : ""}</span></li>`).join("")}</ul>` : "";
   }
 
   /* La part du solaire dans chaque tranche d'une facture, et le prix de la tranche. */
