@@ -90,14 +90,14 @@ Règles :
 - manque : elles rendent, dans la limite de la puissance, de la réserve et, chez un voisin, de sa propre consommation ;
 - rendement aller et retour 85 %, moitié à la charge, moitié à la décharge ;
 - énergie partagée en plus : ce qui est **chargé** chez un voisin, ce qui est **rendu** à la centrale ;
-- argent : seulement un plafond, avec les voisins gardés. Énergie rendue × prix complet que paient les voisins, moins énergie chargée × prix de vente actuel du producteur : ce solaire se vendait déjà. Réseau et pertes de contrat non déduits. Face au coût par an de ces batteries (achat ÷ 15, plus l'entretien). S'il est en dessous, l'écran dit que le solaire partagé ne paie pas la batterie ;
+- argent : seulement un plafond, avec les voisins gardés. Énergie rendue × prix complet que paient les voisins, moins énergie chargée × prix de vente actuel du producteur (celui du calcul affiché, `e.plancher`) : ce solaire se vendait déjà. Ce prix ou la puissance crête manque : gain inconnu, et l'écran dit lequel. Réseau et pertes de contrat non déduits. Face au coût par an de ces batteries (achat ÷ 15, plus l'entretien). S'il est en dessous, l'écran dit que le solaire partagé ne paie pas la batterie ;
 - l'écran compare aussi aux voisins : sur la centrale d'exemple, les 17 voisins partagent 2 608 MWh sans batterie, contre 1 333 pour 5 voisins et une batterie.
 
 ## Réglages (`[batterie]` de `config.toml`, avec source et date)
 | Réglage | Prudent | Normal | Optimiste | Preuve |
 |---|---|---|---|---|
 | Départ 2026, k€/MW/an | 283 | 283 | 283 | calculé sur RTE et prix de gros, à 90 % du meilleur score, notre choix |
-| Baisse par an, % | 65 | 28 | 15 | Grande-Bretagne ; mesuré en France 2025 à 2026 ; supposé |
+| Baisse par an, % | 65 | 28 | 15 | Grande-Bretagne, 2022 à 2023 ; mesuré en France 2025 à 2026 ; supposé |
 | Plancher, k€/MW/an | 56 | 72 | 95 | calculé, prix 2024 à 2026 |
 | Part de l'agrégateur, % | 20 | 20 | 20 | vendeurs, 15 à 35 |
 | Part laissée aux hôtes, % | 10 | 10 | 10 | supposé, aucun chiffre publié trouvé |
@@ -151,7 +151,7 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 
 - **Ces groupes ne s'additionnent pas** : 49 centrales se partagent les mêmes 26 sites.
 - Contrat : 21 centrales possibles, 106 en obligation d'achat, 20 à demander.
-- Solaire partagé : avec les voisins gardés par l'app, aucune batterie ne se paie ainsi. Gain au plus de 4 700 à 8 100 € par an pour 53 200 € de coût sur 3 centrales, perte sur une autre, rien à partager sur la dernière.
+- Solaire partagé : avec les voisins gardés par l'app, aucune batterie ne se paie ainsi. Sur les 5 centrales qui en ont : gain au plus de 4 700 à 8 100 € par an pour 53 200 € de coût sur 3, gain inconnu sur une, faute de puissance crête, tout le solaire déjà partagé sur la dernière.
 - Compteurs, déduits de la classe de puissance : sur 57 gros sites des deux zones, 23 ont un seul compteur, 3 en ont plusieurs, 31 restent à vérifier. Ces chiffres baisseront sans doute.
 
 **Aucune centrale n'atteint 8 % en normal.** Le meilleur est à 3,4 %. L'outil sert donc d'abord à préparer deux demandes : un prix garanti à un agrégateur, un prix groupé à un vendeur de batteries.
