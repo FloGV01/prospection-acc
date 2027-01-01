@@ -189,9 +189,12 @@ Idée étudiée : piloter la batterie de la centrale et celles des voisins comme
 ### Ce que les règles permettent
 - **Groupe mixte en réserve** : un même groupe peut réunir injection, stockage et consommation. C'est un essai que RTE peut arrêter sans compensation. Conditions : pas seulement des sites de moins de 250 kW de réglage, production hors obligation d'achat, capacité impossible ou supérieure grâce au regroupement, clé de répartition de l'énergie par site. Si un site défaille, tout le groupe est touché. [RTE, chap. 4, 4.S.4](https://www.services-rte.com/files/live/sites/services-rte/files/RM-4-FREQUENCY%20ANCILLARY%20SERVICES-V02-20260101.zip) [S]
 - **Voisins seuls** : réserve secondaire ouverte à titre d'essai aux sites de consommation du réseau de distribution, certificats jusqu'au 01/10/2027. Même chapitre, 4.S.1 [S]
-- **Dans la boucle, les batteries restent séparées** : chacune suit la règle de son propre compteur (partie 1). Une batterie chez un voisin ne sert que lui. Une batterie de centrale chargée sur le réseau ne compte plus comme production partagée [S, lecture du tableau d'Enedis].
+- **Accord du voisin** : rattacher son site à un groupe de réserve demande son autorisation écrite. Règles RTE chap. 4, art. 4.F.2.4.1.1, cité par [AlphaTech](https://alphatech-energies.fr/en/aggregation-and-revenue/) (vendeur) [E]
+- **Dans la boucle, les batteries restent séparées** : chacune suit la règle de son propre compteur (partie 1). Le code (D315-5) traite l'énergie stockée comme celle d'un consommateur et l'énergie rendue comme celle d'un producteur. En juillet 2026, 2 opérations seulement avaient une batterie. [Consultation Enedis, 07/2026](https://tecsol-quotidien.fr/wp-content/uploads/2026/07/ACC_Appel-a-contributions-Enedis-2026-VDef.pdf), p. 17-18 [S]. Sur la batterie seule, cette consultation acceptait aussi le rôle de producteur ; la version d'octobre (partie 1), plus récente, ne garde que le rôle de consommateur. Une batterie chez un voisin ne sert que lui. Une batterie de centrale chargée sur le réseau ne compte plus comme production partagée [S, lecture du tableau d'Enedis].
 - **Revente jour et nuit à prix fixe (NEBCO)** : baisses et hausses vendues sur le marché de gros depuis le 01/09/2025. Seuil de 100 kW par entité, hausses au plus égales aux baisses sur 7 jours, un seul opérateur par site. [CRE 2025-199](https://www.cre.fr/fileadmin/Documents/Deliberations/2025/250723_2025-199_NEBCO.pdf), [règles RTE chap. 5](https://www.cre.fr/fileadmin/Documents/Deliberations/2025/250723_2025-199_NEBCO_annexe_2_RM_5_NF.pdf) [S]
 - **Mesure** : compter la batterie à part du reste du site est encore un essai dans NEBCO. Le cumul avec l'ajustement est limité. [CRE, flexibilités, 27/11/2026](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/Rapport_2026_Flexibilites.pdf), partie 7.2.1 [S]
+- **Cumul de la réserve et de NEBCO** : deux vendeurs le décrivent comme un choix créneau par créneau, la même puissance n'étant jamais vendue deux fois ([Tilt](https://tilt-energy.com/en/blogs-actualites/value-stacking-comment-une-batterie-empile-les-gains-en), [AlphaTech](https://alphatech-energies.fr/en/aggregation-and-revenue/)) [S pour leur texte, pas une confirmation de RTE]. C'est ce que suppose le calcul de la partie 5.
+- **Prix fixe** : un vendeur confirme que les décalages NEBCO ne paient ni réseau ni taxes en plus, hors pertes. Programme à déclarer une heure avant, donc peu d'infrajournalier. [Nexen, 28/07/2026](https://nexen-tech.fr/en/blog/nebco-no-extra-turpe-or-taxes/) [S pour son texte]
 - Aucune règle lue n'interdit NEBCO ou la réserve à un participant d'une autoconsommation collective. Aucune ne le confirme non plus.
 
 ### Le calcul [C]
@@ -211,7 +214,7 @@ Partage, scénario normal. Le total ne change pas :
 | Un seul paie, 20 % des recettes à l'hôte | +8 800 € | +3 400 € | +2 000 € |
 
 - Le prorata des kWh redonne à chacun ce que sa batterie aurait gagné seule. Il n'est juste que si toutes ont la même durée : la réserve paie des kW, la revente paie des kWh.
-- 20 % pour l'hôte est un choix : aucun taux français publié trouvé.
+- 20 % pour l'hôte est un choix : aucun taux français publié trouvé. Part fixe, part variable ou partage du revenu net existent côté agrégateur (AlphaTech, vendeur).
 
 Autres emplacements, scénario normal :
 
