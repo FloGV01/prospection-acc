@@ -7,7 +7,7 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 ## À retenir
 1. **L'autoconsommation collective ne paie pas une batterie.** Elle rapporte 3 à 5 €/kWh installé et par an, pour un coût d'environ 50 [C].
 2. **Le revenu vient du marché, surtout de la réserve secondaire (aFRR).** Il est élevé en 2025 et 2026, et très instable.
-3. **107 centrales sur 147 sont probablement sous obligation d'achat**, et 19 ont un contrat à demander [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
+3. **106 centrales sur 147 sont probablement sous obligation d'achat**, et 20 ont un contrat à demander [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
 4. **Le meilleur emplacement est chez un voisin** : aucune limite de charge dans le texte d'Enedis, et un acteur français vend déjà la réserve secondaire derrière le compteur de sites industriels [E].
 5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans.
 6. **Le contrat d'électricité du voisin compte, moins que prévu.** À prix fixe, un opérateur d'effacement peut vendre ses décalages (NEBCO) : on perd alors environ 7 k€/MW/an, pas tout [C]. Sans opérateur, les trois scénarios perdent. Cumul avec la réserve : aucune interdiction trouvée, à confirmer.
@@ -30,6 +30,7 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 ### Contrat du producteur
 - **Obligation d'achat** : un dispositif doit garantir une charge 100 % solaire. [photovoltaique.info, stockage](https://www.photovoltaique.info/fr/realiser-une-installation/raccordement/raccordement-36-kva/dispositif-de-stockage/) [S]
 - **S21** : ajout possible après achèvement, avec demande à l'acheteur et nouvelle attestation. [Conditions de modification](https://www.photovoltaique.info/fr/tarifs-dachat-et-autoconsommation/tarifs-dachat/anciens_arretes_tarrifaires/arrete-du-6-octobre-2021-tarifs-100-500-kWc/conditions-de-modification/) [S]
+- **Lauréat d'un appel d'offres** : ne suffit pas. CRE4 bâtiment (2016 à 2021) : contrat d'achat jusqu'à 500 kWc, complément de rémunération au-dessus. [photovoltaique.info, CRE 4](https://www.photovoltaique.info/fr/tarifs-dachat-et-autoconsommation/appels-doffres/anciens-appels-doffres-avant-2021/appels-doffres-2016-2021/appels-doffres-cre-4/), [cahier des charges, période 13](https://www.nouvelle-aquitaine.developpement-durable.gouv.fr/IMG/pdf/cdc_modificatif_ao_cre4-bat_-_periode_13-4.pdf) [S]. Appel d'offres simplifié, 100 à 500 kWc, depuis septembre 2025 : complément. [CRE 2025-206](https://www.cre.fr/fileadmin/Documents/Deliberations/2025/250729_2025-206_Avis_CDC_AOS.pdf) [S].
 - **S11, CRE4 sol** : rien trouvé. **S17** : attestation de charge solaire [E], ajout après mise en service non confirmé.
 - **Appels d'offres** : charge sur le réseau possible si un comptage la sépare (schéma S9). Aucun schéma n'existe pour batterie + consommateur + production soutenue. [Note CRE, 05/03/2026](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/260305_Note_PV_Stockage.pdf), p. 13-14 [S]
 - **Prix négatifs** : charger la batterie avec le solaire fait perdre la prime, sauf exceptions. Même note, p. 24-25 [S]
@@ -105,7 +106,7 @@ Données de l'application publiée, 147 centrales. Batterie à 50 % de la puissa
 | 0 €/MWh | 15 | 12 |
 
 - Chez un voisin : charge sur le solaire partagé négative (réseau et taxe dus à la charge) ; heures creuses vers heures pleines, hiver seulement, 3 à 5 €.
-- Contrats : 107 centrales probablement en obligation d'achat et 19 à demander (21 MW ensemble), 21 probablement en complément de rémunération (76 MW).
+- Contrats : 106 centrales probablement en obligation d'achat et 20 à demander (21 MW ensemble), 21 probablement en complément de rémunération (76 MW).
 - Voisins de plus de 250 MWh par an : 347 sites distincts (les deux zones se recouvrent).
 
 Limites : courbes types, prix estimés, contrat déduit de la date et de la puissance.
@@ -231,8 +232,10 @@ Autres emplacements, scénario normal :
 
 Effet du solaire partagé seul, batterie par batterie : +144 MWh par an, sur 172 de surplus. Une première mesure comptait une seule batterie : +137.
 
+**Correction du 01/01/2027** : ce +144 compte les 17 voisins du cercle. L'app n'en garde que 5, une fois les gains minimums de chacun déduits (300 € par voisin). Avec eux et la batterie de la centrale [C] : 792 MWh partagés aujourd'hui, 1 988 de surplus, +541 avec la batterie. Gain au plus 8 100 € par an, pour 53 200 € de coût : rendu × 88 €/MWh, prix complet des voisins, moins chargé × 62 €/MWh, prix de vente du producteur. Le constat reste : le solaire partagé ne paie pas la batterie. Et il reste bien plus d'énergie à partager en faisant entrer les 12 autres voisins (+1 816 MWh) qu'avec la batterie.
+
 - L'écart entre « tout à la centrale » et « sur trois sites » vient seulement du prix d'achat supposé des petites batteries. Il peut se réduire si le raccordement coûte cher à la centrale, ou si les batteries évitent de la puissance souscrite chez les voisins (0 à 36 €/kW/an).
-- **107 centrales sur 147 sont probablement en obligation d'achat : leur batterie ne peut pas entrer dans le groupe.** 19 autres ont un contrat à demander. Il ne reste alors que les voisins.
+- **106 centrales sur 147 sont probablement en obligation d'achat : leur batterie ne peut pas entrer dans le groupe.** 20 autres ont un contrat à demander. Il ne reste alors que les voisins.
 - Revenu moyen pour que le groupe gagne 7 % : 124 k€/MW/an. Offre garantie 7 ans, part d'agrégateur déduite : 123, ou 131 si 20 % vont aux hôtes.
 - **Réserve primaire** : 42 €/MW par tranche de 4 h en 2025, soit au plus 92 k€/MW/an [C], contre 482 pour la réserve secondaire. [CRE, surveillance 2025](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/Rapport_de_surveillance_2025.pdf), p. 100 [S]
 

@@ -35,9 +35,10 @@
 
 1. Un voisin à 99,96 kW : l'écran dit 99 kW et « trop petit », jamais « 100 kW, trop petit » (tâche 4).
 2. Florent retire un hôte : aucun autre n'entre à sa place, et tout retirer ne donne ni zéro trompeur ni erreur (tâches 4 et 6).
-3. Données pas encore refaites, sans `batterie` ni `compteurs` : l'app s'ouvre comme avant (tâche 7).
-4. Une taille écrite, puis une consommation corrigée à la baisse : la taille est ramenée à la limite, et l'écran le dit (tâche 4).
+3. Données pas encore refaites, sans `batterie` ni `compteurs`, ou `compteurs` à `null` : l'app s'ouvre comme avant, sans erreur (tâches 4 et 7).
+4. Une taille écrite, puis une consommation corrigée à la baisse : la taille est ramenée à la dizaine sous la limite, ou l'hôte sort s'il passe sous 100 kW ; l'écran le dit dans les deux cas (tâches 4 et 6).
 5. Un investisseur remboursé grâce à une offre, puis qui reperd à la fin : « jamais remboursée », pas l'année du premier passage au-dessus de zéro (tâche 5).
+6. Aucun voisin gardé dans la boucle, le cas de 52 groupes sur 57 : le bloc « Effet sur la boucle » dit quand même quelque chose d'utile (tâches 5 et 6).
 
 ---
 
@@ -46,7 +47,7 @@
 **Files:** Modify `config.toml` (après `[bp]`, avant `[finance]`), `src/prospection/consommateurs.py`, `src/prospection/app.py`. Test `tests/test_consommateurs.py`, `tests/test_app.py`.
 
 **Interfaces:**
-- Produces: `reglages.json` contient `"batterie": cfg["batterie"]` ; `voisins.json` contient `compteurs` quand Enedis le donne (`Consommateur.compteurs: int | None = None`, ajouté à `VOISIN`).
+- Produces: `reglages.json` contient `"batterie": cfg["batterie"]` ; `voisins.json` contient `compteurs`, `null` quand Enedis ne le donne pas (`Consommateur.compteurs: int | None = None`, ajouté à `VOISIN`).
 
 - [ ] **Step 1: tests qui échouent**
 
@@ -87,12 +88,12 @@ repere = { garanti = 126, ans = 7, source = "Aurora, contrat de 7 ans en Allemag
 marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207], ["Novembre et décembre", 138]]      # calculé, du 01/01 au 11/12/2026
 ```
 
-`reglages` : une ligne par réglage, avec `cle, nom, unite, prudent, normal, optimiste, min, max, pas, preuve, source`, et `entier`, `choix`, `normal_seul` s'il y a lieu. `source` reprend la ligne correspondante du tableau de la conception.
+`reglages` : une ligne par réglage, avec `cle, nom, unite, prudent, normal, optimiste, min, max, pas, preuve, source`, et `entier`, `choix`, `normal_seul` s'il y a lieu. `source` est la phrase affichée sous le curseur, mot pour mot, second tableau.
 
 | cle | nom | unite | prudent, normal, optimiste | min, max, pas | preuve |
 |---|---|---|---|---|---|
 | `bat_hotes` | Part laissée aux hôtes | % des recettes | 10, 10, 10 | 0, 40, 1 | supposé |
-| `bat_rendement` | Rendement visé par l'investisseur | % par an | 8, 8, 8 | 4, 15, 0.5 | texte |
+| `bat_rendement` | Rendement visé par l'investisseur | % par an | 8, 8, 8 | 4, 15, 0.5 | supposé |
 | `bat_groupe` | Achetées ensemble | | 0, 0, 0 | 0, 1, 1, `choix = [0, 1]` | toi |
 | `bat_prix` | Prix du devis | €/kWh | 0, 0, 0 (0 : barème) | 0, 2000, 1 | toi |
 | `bat_annee` | Mise en service | | 2028 partout | 2027, 2029, 1, `choix = [2027, 2028, 2029]` | supposé |
@@ -102,9 +103,26 @@ marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207
 | `bat_garanti` | Revenu garanti, part déduite | k€ par MW et par an | 0, 0, 0 (0 : aucune offre) | 0, 250, 1 | toi |
 | `bat_garanti_duree` | Pendant | ans | 7, 7, 7, `entier = 1` | 1, 15, 1 | toi |
 | `bat_depart` | Marché au départ, 2026 | k€ par MW | 283, 283, 283 | 0, 600, 1 | supposé |
-| `bat_entretien` | Entretien et assurance | % de l'achat par an | 2.2, 2.2, 2.2 | 0, 10, 0.1 | texte |
+| `bat_entretien` | Entretien et assurance | % de l'achat par an | 2.2, 2.2, 2.2 | 0, 10, 0.1 | supposé |
 | `bat_usure` | Usure | points par an | 2.2, 2.2, 2.2 | 0, 5, 0.1 | texte |
 | `bat_fixe` | Retrait à prix fixe | k€ par MW | 7, 7, 7 | 0, 50, 1 | supposé |
+
+| cle | source |
+|---|---|
+| `bat_hotes` | Sur les recettes, part de l'agrégateur déduite, puis divisée selon les kWh installés. Aucun taux français publié trouvé : 10 % est notre choix. |
+| `bat_rendement` | 8 % : coût de l'argent cité par Capstone pour la France, lu en extrait. À remplacer par le vrai chiffre de l'investisseur. |
+| `bat_groupe` | Achetées ensemble : chaque batterie paie le prix au kWh du groupe entier. À obtenir par devis. |
+| `bat_prix` | Il remplace le barème pour tout le groupe. Barème estimé sur des prix de vendeurs et des offres allemandes : 450 €/kWh à 100 kW, 380 à 250, 300 à partir de 1 000. |
+| `bat_annee` | Supposé. |
+| `bat_baisse` | Mesuré de 2025 à 2026 : 28 %. La Grande-Bretagne a perdu environ 65 % en un an. |
+| `bat_plancher` | Ce qui reste quand la réserve ne paie plus. Calculé sur les prix de 2024 à 2026 : de 56 à 95. |
+| `bat_agregateur` | De 15 à 35 % selon des vendeurs. À remplacer par une vraie offre. |
+| `bat_garanti` | k€ par MW et par an, pour tout le groupe, d'après une offre écrite. |
+| `bat_garanti_duree` | Ensuite, l'estimation reprend. |
+| `bat_depart` | Calculé sur les enchères de RTE et les prix de gros de 2026, à 90 % du meilleur score possible : notre choix. |
+| `bat_entretien` | Supposé. Aucune source publiée trouvée. |
+| `bat_usure` | Mesuré sur des batteries de maison. Nature Energy, 2024. |
+| `bat_fixe` | Calculé sur les prix de 2024 à 2026 : ce que perd un site à prix fixe, même avec un opérateur. |
 
 - [ ] **Step 4: les voir passer**, puis commit « Batteries : réglages sourcés et nombre de compteurs ».
 
@@ -113,7 +131,7 @@ marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207
 **Files:** Modify `app/moteur.js`. Create `tests/test_batterie.py`.
 
 **Interfaces:**
-- Produces: `M.talon(v, centile = 10) -> kW` : valeur de rang ⌊n × centile / 100⌋ de la courbe triée, × 4 × `v.kwh_an`. Mémorisée par forme.
+- Produces: `M.talon(v, centile = 10) -> kW` : valeur de rang ⌊n × centile / 100⌋ de la courbe triée, × 4 × `v.kwh_an`. Mémorisée par forme et par centile.
 - Produces: `M.stocker(centrale, voisins, batteries, rendement = 85) -> { surplus_kwh, charge: [kWh], rendu: [kWh] }`. `batteries` : `[{ kw, kwh, voisin? }]`, `voisin` absent à la centrale. Les deux listes suivent l'ordre reçu.
 
 - [ ] **Step 1: tests qui échouent.** Moteur de test : formes `PLAT` (tout à 1) et `NUIT` (0,2 sur les 12 premiers quarts d'heure, 1 ensuite), soleil `MIDI` égal à 1 de 12 h à 13 h. Voisin `PLAT` de 350 400 kWh, soit 10 kWh par quart d'heure.
@@ -130,8 +148,8 @@ def test_deux_batteries_chargent_au_prorata(brut):  # production 43 800, 100 kW 
     # surplus_kwh 29 200, charge [19 466.67, 9 733.33], rendu [16 546.67, 8 273.33]
 
 def test_chez_un_voisin_elle_ne_rend_pas_plus_que_sa_consommation(brut):
-    # voisin a : 35 040 kWh (1 kWh par quart), voisin b : 315 360. Batterie de 100 kW chez a, production 146 000.
-    # rendu[0] <= 35 040 et, à chaque quart d'heure, <= 1 kWh ; la même batterie à la centrale rend plus
+    # voisin a : 8 760 kWh (0,25 kWh par quart), voisin b : 341 640. Batterie de 100 kW chez a, production 146 000.
+    # surplus_kwh 131 400, charge [10 066.34], rendu [8 383] ; la même batterie à la centrale : charge [36 500], rendu [31 025]
 ```
 
 - [ ] **Step 2: les voir échouer** : `uv run pytest tests/test_batterie.py -q`.
@@ -150,7 +168,7 @@ La production passe par `soleil(lieu(centrale)).p` et `du(centrale)`, comme dans
 
 ### Task 3: enregistrer les tailles
 
-**Files:** Modify `app/affinage.js`, `app/projets.js`, `app/app.js`, `app/fiche.js` (`revenir` et création d'un projet), `app/carte-france.js` seulement si l'appel à `creer` l'exige. Test `tests/test_projets.py`, `tests/test_affinage.py`.
+**Files:** Modify `app/affinage.js`, `app/projets.js`, `app/app.js`, `app/fiche.js` (`revenir` et création d'un projet), `app/carte-france.js` (création d'un projet). Test `tests/test_projets.py`, `tests/test_affinage.py`, `tests/test_depot.py`, `tests/test_onglets.py`.
 
 **Interfaces:**
 - Produces: `Affinage.ligne.taille(portee, hote) -> "h_<portee>_<hote>"` ; `Affinage.depuisLignes(…).tailles : { portee: { hote: kW } }` hors projet ; `projet.tailles : { hote: kW }`.
@@ -170,9 +188,13 @@ def test_supprimer_une_centrale_ajoutee_emporte_ses_tailles():
 def test_une_taille_abimee_est_ignoree(valeur):
 ```
 
+Dans `tests/test_depot.py`, trois tests comparent l'objet entier de `depuisLignes` : y ajouter `"tailles": {}`. Dans `tests/test_onglets.py` : les deux appels à `Projets.creer`, dans `fiche.js` et `carte-france.js`, passent `app.tailles` ou `app.taillesDe`, sinon un projet perd les tailles sans erreur.
+
 - [ ] **Step 2: les voir échouer**, puis **Step 3: écrire.**
   - `FORME` : ajouter `h_[A-Za-z0-9]+_[A-Za-z0-9]+`. Valeur gardée : nombre fini de 0 à 1 000.
-  - `depuisLignes` : ajouter `h` à `"jcpboe"` et `h: "tailles"` à la table ; hors projet, un cas à part avant le dernier `else`, qui planterait avec « h ».
+  - `depuisLignes` : ajouter `h` à `"jcpboe"`, `h: "tailles"` à la table et `tailles: {}` à l'objet de départ d'un projet (`bruts`), sinon la première taille plante ; hors projet, un cas à part avant le dernier `else`, qui planterait avec « h ».
+  - `Projets.lire` et `Projets.lignes` : `tailles`, avec le même filtre de 0 à 1 000.
+  - Les deux créations : `Projets.creer(…, app.taillesDe(c))` dans `fiche.js` ; dans `carte-france.js`, `Projets.creer(…, app.bp[l.id], undefined, app.tailles[l.id])`.
   - Ajouter `h` aux trois expressions qui effacent : `app/affinage.js` (`supprimer`), `app/projets.js` (`supprimer`), `app/fiche.js` (`revenir`, projet ouvert).
   - `app/app.js` : `tailles` dans la liste comparée par `change()`, puis `app.tailles = tailles` ; compléter le commentaire des clés dans `affinage.js`.
 - [ ] **Step 4: les voir passer**, `uv run pytest tests/test_projets.py tests/test_affinage.py tests/test_depot.py -q`, puis commit « Batteries : une taille par hôte, pour une centrale ou un projet ».
@@ -186,24 +208,26 @@ def test_une_taille_abimee_est_ignoree(valeur):
 - Produces: `Batterie.lire(cfg, corrections, id) -> { cle: [prudent, normal, optimiste] }`.
 - Produces: `Batterie.contrat(x, annee) -> "possible" | "achat" | "demander"`, `x` : une centrale ou un producteur de `e.centrale.producteurs`.
 - Produces: `Batterie.hotes({ e, moteur, cfg, annee, tailles, pris }) -> { possibles: [Hote], exclus: [Hote], total }`, `total` : nombre de voisins de la centrale.
-  `Hote = { cle, centrale: bool, limite, propose, kw, ecrite: kW | null, reduite: bool, compteurs: n | null, averifier: bool, fixe: true | false | null, boucle: bool, pris: id | null, refus: null | "petit" | "achat" | "demander" }`.
-- Produces: `Batterie.pris({ tailles, projets, centrale }) -> { hote: id de l'autre centrale }` ; `Batterie.aussi(cle, centrales, siennes) -> n` ; `Batterie.alertes(groupe, annee, cfg) -> { essai: bool, certificats: null | "avant" | "pendant", petits: bool }`.
+  `Hote = { cle, centrale: bool, limite, propose, kw, ecrite: kW | null, reduite: bool, compteurs: n | null, averifier: bool, fixe: true | false | null, boucle: bool, pris: id | null, refus: null | "petit" | "achat" | "demander", kwh_an, source, secteur, confiance, courbe: bool }`. Les cinq derniers viennent du voisin, tels quels ; `null` et `false` pour une centrale.
+- Produces: `Batterie.pris({ tailles, projets, centrales }) -> { hote: id de l'autre centrale }`, `centrales` : tous les producteurs de la boucle affichée ; `Batterie.aussi(cle, centrales, siennes) -> n` ; `Batterie.alertes(groupe, annee, cfg) -> { essai: bool, certificats: null | "avant" | "pendant", petits: bool }`.
 
 - [ ] **Step 1: tests qui échouent.** `v(cle, kw, **champs)` : voisin `PLAT` de `kw × 8760` kWh.
 
 ```python
-def test_l_exemple(brut):      # centrale c1 de 2 365 kW avec complément, a 343 kW, b 161 kW, petit 94 kW
-    assert [(h["cle"], h["limite"], h["propose"], h["kw"]) for h in r["possibles"]] == [("c1", 1000, 1000, 1000), ("a", 343, 250, 250), ("b", 161, 150, 150)]
-    assert [(h["cle"], h["limite"], h["refus"]) for h in r["exclus"]] == [("petit", 94, "petit")] and r["total"] == 3
+def test_l_exemple(brut):      # centrale c1 de 2 365 kW avec complément, a 343,1 kW, b 160,6 kW, petit 93,99 kW
+    assert [(h["cle"], h["limite"], h["propose"], h["kw"]) for h in r["possibles"]] == [("c1", 1000, 1000, 1000), ("a", 343, 250, 250), ("b", 160, 150, 150)]
+    assert [(h["cle"], h["limite"], h["refus"]) for h in r["exclus"]] == [("petit", 93, "petit")] and r["total"] == 3
 
 @pytest.mark.parametrize("kw, limite, possible", [(99.96, 99, False), (100, 100, True), (1500, 1000, True)])
 def test_la_limite_s_arrondit_vers_le_bas(brut, kw, limite, possible):
-def test_deux_compteurs_divisent_la_limite(brut):      # 343 kW, compteurs 2 -> limite 171, averifier ; compteurs 1 -> averifier faux ; absent -> limite 343, averifier
+def test_deux_compteurs_divisent_la_limite(brut):      # 343 kW, compteurs 2 -> limite 171, averifier ; compteurs 1 -> averifier faux ; absent ou null -> limite 343, averifier ; vraie courbe et compteurs 2 -> limite 343, averifier faux
 def test_trois_voisins_au_depart_puis_retirer_n_en_ajoute_pas(brut):      # a, b, d, f possibles : f a kw 0 ; avec tailles {"a": 0}, a et f sont à 0
 def test_une_taille_ecrite_trop_grande_est_ramenee(brut):      # {"a": 500} -> kw 340, reduite ; sous 100 kW de limite, refus "petit" et reduite
 @pytest.mark.parametrize("ecrite, kw", [(0, 0), (40, 0), (60, 100), (155, 150), (250, 250)])      # de 10 en 10, 0 ou au moins 100
 @pytest.mark.parametrize("etat, possible", [("accord", True), ("recruter", True), ("prix", True), ("optimum", True), ("refus", False), ("retire", False), ("loin", False), ("ailleurs", False)])
-def test_deja_une_batterie_ailleurs(brut):      # pris {"a": "c2"} -> a possible, kw 0 au départ, pris "c2" ; un projet archivé ou de la même centrale ne compte pas
+def test_ce_qu_il_faut_dire_a_cote_de_la_taille(brut):      # kwh_an, source, secteur, confiance et courbe du voisin ressortent dans Hote
+def test_deja_une_batterie_ailleurs(brut):      # pris {"a": "c2"} -> a possible, kw 0 au départ, pris "c2"
+def test_ce_qui_ne_prend_pas_un_site():      # Batterie.pris : taille 0, projet archivé, étape "abandonne", même centrale, autre producteur de la boucle
 def test_plusieurs_producteurs(brut):      # une batterie par centrale possible, chacune selon son contrat
 def test_lire():      # bat_baisse 40 pour tous et 30 pour c1 -> [65, 30, 15] ; bat_hotes 12 -> [12, 12, 12] ; 90 est hors bornes, ignoré
 
@@ -214,21 +238,24 @@ def test_lire():      # bat_baisse 40 pour tous et 30 pour c1 -> [65, 30, 15] ; 
     ({"contrat": "Ancien contrat", "fin_loi": "2028-07-01", "plancher": {}}, "achat"),
     ({"contrat": "Appel d'offres probable", "plancher": {"complement": False, "origine": "lauréat"}}, "demander"),
     ({"contrat": "S21 ou S17", "plancher": {"complement": False, "origine": "barème"}}, "achat"),
-    ({"contrat": "Obligation d'achat", "plancher": {"complement": False}}, "achat"),
+    ({"contrat": "S21 ou S17", "plancher": {"complement": False, "origine": "appel d'offres"}}, "demander"),
+    ({"contrat": "S21 probable", "plancher": {"complement": False, "origine": "barème", "source": "Appel d'offres simplifié, période 1"}}, "demander"),
+    ({"contrat": "Obligation d'achat", "plancher": {"complement": False, "origine": "appel d'offres"}}, "achat"),
     ({"contrat": "Contrat antérieur au S21", "plancher": {"complement": False}}, "demander"),
     ({"contrat": "Date de mise en service inconnue", "plancher": {}}, "demander")])
 def test_le_contrat_de_la_centrale(x, attendu):      # annee 2028
 
 def test_les_alertes():
-    # centrale + voisin, 2028 -> essai, "avant" ; voisins seuls en 2027 -> pas d'essai, "pendant" ; centrale seule -> rien
+    # centrale + voisin, 2028 -> essai, "avant" ; voisins seuls en 2027 -> essai faux, "pendant" ; centrale seule -> rien
     # centrale 150 + voisin 150 -> petits ; centrale 250 + voisin 150 -> pas petits ; voisins seuls -> pas petits
 ```
 
 - [ ] **Step 2: les voir échouer**, puis **Step 3: écrire.**
-  - Voisins étudiés : `e.rangs` et `e.hors`, sauf les états `refus`, `retire`, `loin`, `ailleurs`. Limite : `⌊talon ÷ compteurs + 1e-6⌋`, 1 000 au plus. Centrale : `⌊kw⌋`, 1 000 au plus.
+  - Voisins étudiés : `e.rangs` et `e.hors`, sauf les états `refus`, `retire`, `loin`, `ailleurs`. Limite : `⌊talon ÷ compteurs + 1e-6⌋`, 1 000 au plus ; pas de division si `v.courbe` existe. Centrale : `⌊kw⌋`, 1 000 au plus.
   - Ordre des `possibles` : centrales, puis voisins par limite décroissante, puis par `cle`. Au départ : chaque centrale possible et les `voisins_max` premiers voisins sans `pris`. Ce trio se calcule avant de lire les tailles écrites.
   - `fixe` : `v.signe.sorte === "fixe"`, `null` sans contrat connu, `false` pour une centrale. `boucle` : centrale, ou présent dans `e.gardes`.
-  - Contrat : les règles de la conception, dans l'ordre de son tableau. `fin_loi` se compare au 1er janvier de `annee`.
+  - Taille écrite au-dessus de la limite : la dizaine en dessous. Limite sous 100 kW : `refus: "petit"`, et `reduite` si une taille était écrite.
+  - Contrat : les règles de la conception, dans l'ordre de son tableau. Un appel d'offres se reconnaît à `plancher.origine` (« appel d'offres », « lauréat ») ou à une `plancher.source` qui commence par « Appel d'offres simplifié », jamais au nom du contrat. `fin_loi` se compare au 1er janvier de `annee`.
 - [ ] **Step 4: les voir passer**, puis commit « Batteries : qui peut héberger, et de quelle taille ».
 
 ### Task 5: l'argent et les calculs à l'envers
@@ -239,8 +266,9 @@ def test_les_alertes():
 - Consumes: `Batterie.lire`, `Hote`, `Finance.tri(flux) -> % | null`, `M.stocker`, `M.partage(centrale, voisins).par`.
 - Produces: `Batterie.cout(kw, cfg) -> €/kWh` ; `Batterie.flux(groupe, h, cfg, constant) -> { achat, investisseur: [16], recettes: [16] }`, `h` : une valeur par réglage, `constant` : revenu brut fixe en k€/MW, facultatif.
 - Produces: `Batterie.etudier(groupe, hyp, cfg) -> null` si le groupe est vide, sinon :
-  `{ kw, kwh, achat, prix_moyen, annee, scenarios: [{ nom, solde, tri, retour, hotes: [€/an] }] × 3, fixe: [solde] × 3 | null, un: { brut, agregateur, hotes, entretien, achat, reste }, courbe: [[année, k€]], part: [% | null] × 3, part_deux: [% | null] × 3, necessaire: { rembourser, viser }, offre, offre_groupe, prix_max, leviers: [{ cle, tri }] × 4 }`.
-- Produces: `Batterie.energie({ moteur, e, groupe, etude, cfg, entretien }) -> null | { surplus_mwh, deja_mwh, plus_mwh, prix, plafond, cout_an }`.
+  `{ kw, kwh, achat, prix: [€/kWh par hôte], prix_moyen, annee, scenarios: [{ nom, solde, tri, retour, hotes: [€/an] }] × 3, fixe: [solde] × 3 | null, un: { brut, agregateur, hotes, entretien, achat, reste }, courbe: [[année, k€]], part: [% | null] × 3, part_deux: [% | null] × 3, necessaire: { rembourser, viser }, offre, offre_groupe, prix_max, leviers: [{ cle, tri }] × 4, croise: bool }`.
+- Produces: `Batterie.energie({ moteur, e, groupe, etude, cfg, entretien }) -> { gardes, tous }` :
+  `gardes = null | { nombre, batteries, deja_mwh, surplus_mwh, plus_mwh, prix, vente, gain, cout_an }`, avec les voisins gardés et les seules batteries dans la boucle ; `tous = null | { nombre, deja_mwh, surplus_mwh, plus_mwh }`, avec tous les voisins du cercle et tout le groupe.
 
 - [ ] **Step 1: tests qui échouent.** `REF` : 1 000 kW à la centrale, 250 chez a, 150 chez b, contrats connus au prix du marché.
 
@@ -260,25 +288,44 @@ def test_le_cas_de_reference():
 
 def test_a_prix_fixe():      # a et b inconnus -> fixe == [-32 505.7, 2 947.8, 48 278.3] ; tous connus -> fixe None
 def test_contre_python():      # 50 tirages (graine fixe) de tailles et de réglages : flux JS == flux réécrit en Python d'après la conception, à 1e-6 près
-def test_une_offre_remplace_le_marche():      # 126 pendant 7 ans, normal : recettes 176 400 les années 1 à 7, puis 78 617.4 ; un.brut 176 400, un.agregateur 0 ; necessaire inchangé
-def test_le_devis_passe_avant_le_bareme():      # bat_prix 300 : achat 840 000, groupé ou non ; leviers inchangés
+def test_une_offre_remplace_le_marche():      # 126 pendant 7 ans, normal : recettes 176 400 les années 1 à 7, puis 78 617.4 ; un.brut 176 400, un.agregateur 0 ; part == [None, 4.5, 14.5] ; necessaire, offre, prix_max et leviers inchangés
+def test_le_devis_passe_avant_le_bareme():      # bat_prix 300 : achat 840 000, groupé ou non ; part == [None, None, 28], offre 130, necessaire.viser 131.93 ; prix_max et leviers inchangés
+def test_un_achat_groupe():      # bat_groupe 1 : mêmes valeurs qu'avec un devis de 300
 def test_reperdre_a_la_fin_n_est_pas_rembourse():
-    # prudent avec garanti 190 sur 7 ans, plancher 10, baisse 90, entretien 6 : cumul positif dès l'année 5, -6 388 à la fin -> retour None
+    # prudent avec garanti 190 sur 7 ans, plancher 10, baisse 90, entretien 6 : cumul positif dès l'année 5, -6 388 à la fin -> retour None. Hors des bornes des curseurs : passer les valeurs directement à etudier
+def test_un_marche_hors_fourchette():      # baisse 0 et plancher 120 en normal -> croise vrai ; valeurs de départ -> faux
 def test_tout_aux_hotes():      # bat_hotes 100 : tri None, aucun NaN dans la réponse
 def test_cout():      # 100, 150, 250, 500, 1000, 1400 kW -> 450, 426.67, 380, 353.33, 300, 300
 def test_groupe_vide():      # etudier([]) is None
 
-def test_l_energie_face_au_cout(brut):      # le cas à la main de la tâche 2, batterie de 100 kW à la centrale, voisin à 90 €/MWh
-    # deja 14.6, plus 31.025, surplus 131.4, prix 90, plafond 2 792.25, cout_an 7 980 ; sans voisin gardé -> None
+def test_l_energie_face_au_cout(brut):      # le cas à la main de la tâche 2, batterie de 100 kW à la centrale
+    # v gardé, 350 400 kWh, à 90 €/MWh ; w écarté pour son prix, 876 000 kWh ; la centrale vend 60 €/MWh
+    # gardes : nombre 1, batteries 1, deja 14.6, surplus 131.4, plus 31.025, prix 90, vente 60, gain 602.25, cout_an 7 980
+    # tous : nombre 2, deja 51.1, surplus 94.9, plus 31.025
+def test_l_energie_sans_personne(brut):
+    # aucun voisin gardé -> gardes None, tous rempli ; gardé mais aucune batterie dans la boucle -> gardes None
+    # batterie chez w, écarté : absente de gardes, son achat aussi ; prix de vente inconnu -> gain None
 ```
 
 - [ ] **Step 2: les voir échouer**, puis **Step 3: écrire** les formules de la conception, partie 3, 4 et 5. Ce qu'elles ne disent pas :
   - `retour` : première année à partir de laquelle le cumul reste positif jusqu'à la quinzième, sinon `null`.
-  - `part` : le plus grand pas de 0,5 de 0 à 100 dont la valeur actuelle au rendement visé est positive ou nulle. `offre` : le plus petit entier de 1 à 1 000, scénario prudent. `prix_max` : le plus grand entier de 1 à 2 000, scénario normal. `necessaire` : par moitiés, de 0 à 2 000, sans offre. Introuvable : `null`.
+  - `part` : le plus grand pas de 0,5 de 0 à 100 dont la valeur actuelle au rendement visé est positive ou nulle. `offre` : le plus petit entier de 1 à 1 000, scénario prudent. `prix_max` : le plus grand entier de 1 à 2 000, scénario normal. `necessaire` : par moitiés, de 0 à 2 000. Introuvable : `null`.
+  - Ce que chacun garde d'une offre, d'un devis ou d'« Ensemble » déjà saisis :
+
+    | Champ | Offre garantie | Prix d'achat |
+    |---|---|---|
+    | `part`, `un`, `scenarios`, `fixe` | celle saisie | celui saisi |
+    | `necessaire` | aucune | celui saisi |
+    | `offre` | la remplace, sur la durée saisie | celui saisi |
+    | `offre_groupe` | la remplace, sur la durée saisie | barème groupé |
+    | `prix_max` | aucune | le remplace |
+    | `leviers`, `part_deux` | aucune, ou `cfg.repere` | barème, séparé ou groupé |
+    | `courbe` | aucune | sans objet |
   - `leviers`, en normal, sans devis : `seules`, `ensemble`, `garanti`, `deux`, avec `cfg.repere`. `part_deux` : groupé et garanti.
   - `courbe` : 2026, puis la mise en service et 1, 2, 4, 7 et 14 ans après. Marché seul, sans offre.
   - `un` : année 1, normal. Sous offre, `brut` est l'offre et `agregateur` vaut 0.
-  - `energie` : seuls les hôtes avec `boucle`. `plus` : rendu à la centrale et chargé chez les voisins. `prix` : moyenne de `haut[1]` des voisins gardés, pondérée par ce qu'ils reçoivent. `cout_an` : achat ÷ 15 plus l'entretien.
+  - `croise` : le solde normal sort de l'intervalle prudent à optimiste.
+  - `energie`. Batteries de `gardes` : les hôtes avec `boucle`. Voisins de `tous` : `e.rangs`, et ceux de `e.hors` à l'état `prix` ou `optimum`. `deja` : `M.partage(e.centrale, voisins)`. `plus` : rendu à la centrale et chargé chez les voisins. `prix` : moyenne de `haut[1]` des voisins gardés, pondérée par ce qu'ils reçoivent. `vente` : `e.plancher[1]`. `gain` : rendu × `prix` − charge × `vente`. `cout_an` : achat de ces seules batteries, aux prix de `etude.prix`, ÷ 15, plus l'entretien.
 - [ ] **Step 4: les voir passer**, puis commit « Batteries : gain de l'investisseur, part des hôtes et prix à demander ».
 
 ### Task 6: les écrans
@@ -290,29 +337,31 @@ def test_l_energie_face_au_cout(brut):      # le cas à la main de la tâche 2, 
 - Produces: `Schemas.mesures(l, max, repere)` : trait vertical `<u class="repere">` orange sur chaque barre, compté dans l'échelle. Sans `repere`, sortie identique à aujourd'hui.
 - Produces: `BatterieVue.analyse(v)`, `.prospect(v)`, `.bp(v)`, `.parametres(v)`, `.resultat(v)` (le bloc du haut de Paramètres), `.lu(v, cle)` (la valeur écrite en face d'un curseur). Chacune rend du HTML, ou `""`.
 - `v = { etude, possibles, exclus, total, groupe, hyp, cfg, energie, alertes, contrats: [{ cle, contrat }], nom: cle => texte, aussi: cle => n, centrale_de: id => texte, portee, id, propres: bool, ouvert: bool, tout: bool }`.
-- Champs : curseur `<input type="range" data-bat="<cle>" data-f="bat-<cle sans bat_>">`, sa valeur dans `data-lu="<cle>"` ; taille `data-bat="h" data-hote="<cle>" data-f="bat-h-<cle>"`. Boutons : `data-fiche="batRegler"` (`data-cle`, `data-v`), `batPortee`, `batHote` (`data-cle`, `data-kw`), `batTout`, `batOuvrir`, `batDepart`.
+- Champs : curseur `<input type="range" data-bat="<cle>" data-f="bat-<cle sans bat_>">`, sa valeur dans `data-lu="<cle>"` ; taille `data-bat="h" data-hote="<cle>" data-f="bat-h-<cle>"`. Boutons : `data-fiche="batRegler"` (`data-cle`, `data-v`), `batPortee`, `batTout`, `batOuvrir`, `batDepart`. On ajoute ou retire un hôte par son curseur, dans Paramètres, et nulle part ailleurs.
 
-**Textes exacts.** `{…}` est remplacé. Montants par `Calculs.euro`. Une perte en rouge, un gain en vert.
+**Textes exacts.** Ce tableau fait foi pour les textes, la maquette pour l'ordre et l'allure. `{…}` est remplacé. Un gain ou une perte passe par `Calculs.euro`, qui met un « + » : vert ou rouge. Un achat, un coût ou une recette passe par une aide privée `somme(v)`, arrondie pareil à la centaine, sans signe ni couleur.
+
+**Variantes.** Une seule batterie : « Une batterie », sans « pilotées comme une seule » ni la phrase sur Enedis. Un seul voisin hôte : pas de « Les mêmes questions valent pour… » ; aucun : le bloc « À demander » disparaît. Plus de deux : « Voisin B et Voisin C ». « 1 voisin sur 1 ». « pendant 1 an ». Un hôte au nom inconnu garde le nom que l'app lui donne déjà.
 
 | Bloc | Contenu, dans l'ordre |
 |---|---|
-| Analyse 1, « Une batterie commune ? » | Phrase : « En normal, {1,3} % par an pour l'investisseur. Il faudrait {8} %. » ; s'il y arrive : « En normal, {9,2} % par an pour l'investisseur, au-dessus des {8} % visés. » ; jamais remboursé : « En normal, l'investisseur ne récupère pas sa mise. » Trois scénarios : solde, puis « {1,3} % par an » ou « Jamais remboursée ». « Solde par an pour l'investisseur, sur 15 ans, achat compris, {10} % des recettes laissés aux hôtes. {1 400} kW, {2 800} kWh, {918 000} €. Avant impôt, hors raccordement, estimé. » Alertes. « {Trois} batteries, pilotées comme une seule » : kW et part de chaque hôte. « Une seule pour le marché. {Trois} pour Enedis : chacune reste derrière son compteur. » « Ce que touchent les hôtes, en normal ». « Un tiers investisseur paie tout. Les hôtes ne paient rien et se partagent {10} % des recettes, selon les kWh installés chez chacun. » Boutons « Voir le plan », « Changer la part » |
-| Alertes | « Règle provisoire. » puis `essai` : « Réunir une centrale et des voisins en réserve est un essai de RTE. » ; `certificats` : « Les certificats des voisins s'arrêtent au 01/10/2027, avant la mise en service. » ou « …, pendant l'étude. » ; `petits` : « Tous les sites font moins de 250 kW : la règle de RTE exclut ce groupe. » |
+| Analyse 1, « Une batterie commune ? » | Phrase : « En normal, {1,3} % par an pour l'investisseur. Il faudrait {8} %. » ; s'il y arrive : « En normal, {9,2} % par an pour l'investisseur, au-dessus des {8} % visés. » ; jamais remboursé : « En normal, l'investisseur ne récupère pas sa mise. » Trois scénarios : solde, puis « {1,3} % par an » ou « Jamais remboursée ». « Solde par an pour l'investisseur, sur 15 ans, achat compris, {10} % des recettes laissés aux hôtes. {1 400} kW, {2 800} kWh, {918 000} €. Avant impôt, hors raccordement, estimé. » Alertes. « {Trois} batteries, pilotées comme une seule » : kW et part de chaque hôte ; d'une taille tirée d'une consommation estimée ou d'une courbe type : « Taille estimée ». « Une seule pour le marché. {Trois} pour Enedis : chacune reste derrière son compteur. » « Ce que touchent les hôtes, en normal ». « Un tiers investisseur paie tout. Les hôtes ne paient rien et se partagent {10} % des recettes, selon les kWh installés chez chacun. » Boutons « Voir le plan », « Changer la part » |
+| Alertes | « Règle provisoire. » puis `essai` : « Réunir une centrale et des voisins en réserve est un essai de RTE. » ; `certificats` : « La réserve est ouverte aux voisins à titre d'essai : leurs certificats s'arrêtent au 01/10/2027, avant la mise en service. » ou « …, pendant l'étude. » ; `petits` : « Tous les sites font moins de 250 kW : la règle de RTE exclut ce groupe. » |
 | Analyse 2, « Ce qui ferait entrer l'investisseur » | Quatre barres, repère au rendement visé : « Batteries achetées une par une », « Achetées ensemble, à {300} €/kWh », « {126} k€ par MW garantis {7} ans », « Les deux ». « Rendement par an, en normal, {10} % laissés aux hôtes. Ligne orange : {8} %, {notre repère de départ ou ton rendement visé}. » « 126 : contrat de 7 ans en Allemagne selon Aurora, lu en extrait. Aucun prix français trouvé : à demander à un agrégateur. » |
-| Analyse 3, « Où la règle le permet » | « Chez les voisins » : « Elle se charge librement sur le réseau. La réserve s'ouvre par un agrégateur. » « À la centrale, avec un complément de rémunération » : « Possible avec un comptage séparé. Si elle se charge sur le réseau, ce qu'elle rend ne compte plus dans la boucle. » « À la centrale, en obligation d'achat » : « Charge au solaire seulement, donc hors du groupe : il ne reste que les voisins. » « C'est le cas ici. » sur la bonne ligne ; contrat `demander` : « Contrat à demander au producteur avant d'y poser une batterie. » « Sources : photovoltaique.info, 06/10/2026. CRE, 05/03/2026. Règles de RTE, 01/01/2026. » |
-| Prospect 1, « Qui peut rejoindre la batterie commune » | « {2} voisins sur {17} ». « Il faut un site qui consomme au moins 100 kW presque tout le temps. Sinon la batterie renverrait du courant sur le réseau. » Par hôte : nom, « {4 990} MWh par an, {origine} », « Compteurs à vérifier » ou « {2} compteurs : limite divisée », batterie, ce qu'il touche, « Retirer ». « Possibles aussi » : « Ajouter ». `pris` : « Une batterie est déjà prévue chez lui pour {centrale}. » « Trop petits aujourd'hui » : le plus gros, puis « Voir les {14} autres ». « Par an, en normal, sans rien acheter : sa part des {10} % laissés aux hôtes, selon les kWh posés chez lui. Estimé. » « Aussi voisin de {N} autres centrales : une seule batterie possible par site. » |
+| Analyse 3, « Où la règle le permet » | « Chez les voisins » : « Elle se charge librement sur le réseau. La réserve s'ouvre par un agrégateur. » « À la centrale, si elle vend au marché » : « Complément de rémunération, vente libre ou ancien contrat arrêté. Possible avec un comptage séparé. Si elle se charge sur le réseau, ce qu'elle rend ne compte plus dans la boucle. » « À la centrale, en obligation d'achat » : « Charge au solaire seulement, donc hors du groupe : il ne reste que les voisins. » « C'est le cas ici. » sur la bonne ligne ; contrat `demander` : « Contrat à demander au producteur avant d'y poser une batterie. » « Sources : photovoltaique.info, 06/10/2026. CRE, 05/03/2026. Règles de RTE, 01/01/2026. » |
+| Prospect 1, « Qui peut rejoindre la batterie commune » | « {2} voisins sur {17} ». « Il faut un site qui consomme au moins 100 kW presque tout le temps. Sinon la batterie renverrait du courant sur le réseau. » Par hôte : nom, « {4 990} MWh par an, {origine} », « Compteurs à vérifier » ou « {2} compteurs : limite divisée », « Hors de la boucle », batterie, ce qu'il touche. {origine} : « mesurés », « confirmés par toi », « mesurés sur sa courbe », « donnés par toi », « relevés sur un DPE » ou « estimés », d'après `source`, et sinon d'après `confiance`. Après le nom, son activité. « Possibles aussi » : ceux à 0. Bouton « Changer les tailles » vers Paramètres, curseur du premier hôte. `pris` : « Une batterie est déjà prévue chez lui pour {centrale}. » `reduite` et `petit` : « Retiré : il consomme moins de 100 kW 90 % du temps. » « Trop petits aujourd'hui » : le plus gros, sa limite et « trop petit », puis « Voir les {14} autres ». « Par an, en normal, sans rien acheter : sa part des {10} % laissés aux hôtes, selon les kWh posés chez lui. La centrale touche {6 800} €. Estimé. » (la centrale seulement si elle est dans le groupe) « Hors de la boucle : au prix du solaire actuel, il n'y gagne pas assez. Il peut quand même héberger une batterie. » si l'un d'eux l'est. « Aussi voisin de {N} autres centrales : une seule batterie possible par site. » |
 | Prospect 2, « Ce que chaque site consomme 90 % du temps » | Barres, repère à 100. « Ligne orange : 100 kW, la taille minimum étudiée. Courbes types, pas leurs vraies courbes. », sauf ceux dont la vraie courbe est connue |
-| Prospect 3, « À demander à {Voisin A} » | « S'il accepte d'héberger » : « {1 700} € par an en normal, de {1 000} à {2 600} € selon le marché. Il ne paie rien. » « Son accord écrit » : « RTE le demande pour mettre son site dans un groupe de réserve. » « Qui paie l'électricité de la batterie » : « La batterie passe par son compteur : sa facture change. L'investisseur doit la compenser, c'est à écrire au contrat. » « Son contrat d'électricité » : « À prix fixe, un opérateur peut quand même vendre ses décalages de consommation. À confirmer avec lui. » « Combien de compteurs à son adresse » : « La batterie se pose derrière un seul. Enedis ne publie que le total. » « Sa vraie courbe de consommation » : « Elle confirme les {343} kW, donc la taille de la batterie. » « Sa puissance souscrite » : « La recharge ne doit pas la dépasser. » « Une place dehors » : « 7 m entre deux blocs dans le projet de règle, pas encore paru. » « L'avis de son assureur » : « Aucun critère français publié trouvé. » « Les mêmes questions valent pour {Voisin B}. » |
+| Prospect 3, « À demander à {Voisin A} » | « S'il accepte d'héberger » : « {1 700} € par an en normal, de {1 000} à {2 600} € selon le marché. Il ne paie rien. » « Son accord écrit » : « RTE le demande pour mettre son site dans un groupe de réserve. » « Qui paie l'électricité de la batterie » : « La batterie passe par son compteur : sa facture change. L'investisseur doit la compenser, c'est à écrire au contrat. » « Son contrat d'électricité » : « À prix fixe, un opérateur peut quand même vendre ses décalages de consommation. À confirmer avec lui. » « Combien de compteurs à son adresse » : « La batterie se pose derrière un seul. Enedis ne publie que le total. » « Sa vraie courbe de consommation » : « Elle confirme les {343} kW, donc la taille de la batterie. » « Sa puissance souscrite » : « La recharge ne doit pas la dépasser. » « Une place dehors » : « 7 m entre deux blocs dans le projet de règle, pas encore paru. » « L'avis de son assureur » : « Aucun critère français publié trouvé. » « Les mêmes questions valent pour {Voisin B}. » Le voisin nommé : celui à la plus grosse batterie |
 | BP 1, « L'investisseur, par an » | Comme Analyse 1, avec « remboursée en {2040} » et « départ en {2028} ». Si `fixe` : « Si les voisins paient un prix fixe : {−32 500}, {+2 900} et {+48 300} € par an. Il faut alors un opérateur qui vende leurs décalages. » |
 | BP 2, « Les hôtes, par an » | « Ils ne paient rien. La part commune est divisée selon les kWh installés. » Par hôte : nom, kW, « {71} % de la part commune », trois scénarios. Bouton « Changer la part » |
 | BP 3, « Combien peut-il laisser aux hôtes ? » | `part`, ou « Rien ». « La plus grande part qui lui laisse {8} % par an. « Rien » : il n'atteint pas {8} %, même sans rien laisser. Avec {126} k€ garantis {7} ans et un achat groupé : {7,5}, {12,5} et {22} %. » |
-| BP 4, « Combien faut-il gagner ? » | « Pour se rembourser », « Pour gagner {8} % », « À demander, garanti {7} ans ». « {144} garantis pendant {7} ans suffisent, même si le marché s'effondre ensuite. Avec un achat groupé : {130}. Autre voie, sans garantie : acheter à {251} €/kWh, au lieu de {328} en moyenne. » « Ce que le marché paierait, en normal » : `courbe`, repère à `viser`. « La réserve baisse de {28} % par an, comme de 2025 à 2026, jusqu'au plancher de {72} : revente jour et nuit, plus la prime de capacité. » (« comme de 2025 à 2026 » seulement à 28) |
-| BP 5, « Ce que le marché aurait payé en 2026 » | `cfg.marche`, repère à `viser`. « Milliers d'euros par MW et par an, avant la part de l'agrégateur. » « Calculé sur les enchères de RTE et les prix de gros, du 01/01 au 11/12/2026. On garde 90 % du meilleur score possible : c'est notre choix. » |
+| BP 4, « Combien faut-il gagner ? » | « Pour se rembourser » et « Pour gagner {8} % » : « en moyenne, avant l'agrégateur ». « À demander, garanti {7} ans » : « net de l'agrégateur, pour {8} % ». « En k€ par MW et par an, {10} % laissés aux hôtes. » Si les deux derniers nombres sont égaux : « Les deux {144} sont égaux par hasard : le premier sur 15 ans, le second sur {7}. » « {144} garantis pendant {7} ans suffisent, même si le marché s'effondre ensuite. Avec un achat groupé : {130}. (sauf devis ou « Ensemble » déjà saisi) Autre voie, sans garantie : acheter à {251} €/kWh, au lieu de {328} en moyenne. » « Ce que le marché paierait, en normal » : `courbe`, repère à `viser`. « La réserve baisse de {28} % par an, comme de 2025 à 2026, jusqu'au plancher de {72} : revente jour et nuit, plus la prime de capacité. » (« comme de 2025 à 2026 » seulement à 28) |
+| BP 5, « Ce que le marché aurait payé en 2026 » | `cfg.marche`, repère à `viser`. « Milliers d'euros par MW et par an, avant la part de l'agrégateur. Ligne orange : {144}, la moyenne à tenir 15 ans pour que l'investisseur gagne {8} % par an. » « Calculé sur les enchères de RTE et les prix de gros, du 01/01 au 11/12/2026. On garde 90 % du meilleur score possible : c'est notre choix. » |
 | BP 6, « La première année, en normal » | « Réserve et marché » (ou « Offre garantie »), « Part de l'agrégateur », « Part des hôtes », « Entretien et assurance », « Achat, étalé sur 15 ans », « Reste à l'investisseur ». « Ensuite le marché baisse et la batterie perd {2,2} points de capacité par an. » |
-| BP 7, « Effet sur la boucle » | « En réserve » : « L'énergie partagée ne change pas ». « En solaire partagé seulement » : « +{144} MWh par an, sur {2 608} déjà partagés ». « {172} MWh de surplus par an dans cette boucle. Les deux usages ne s'additionnent pas. » « Au prix complet que paient les voisins, {84} €/MWh, ce solaire vaudrait au plus {12 100} € par an, pour {81 400} € de coût : il ne paie pas la batterie. » (fin de phrase seulement si c'est vrai). Sans voisin gardé : « Aucun voisin dans la boucle : rien à comparer. » |
-| Paramètres 1, « L'investisseur » | `resultat` : trois scénarios, les hôtes en normal, la plus grande part. « Sinon, offre à demander : {144} k€ par MW et par an, garantis {7} ans, part déduite. » |
+| BP 7, « Effet sur la boucle » | « En réserve » : « L'énergie partagée ne change pas ». `gardes` : « En solaire partagé seulement » : « +{541} MWh par an », « Sur {792} partagés aujourd'hui ». « Avec les {5} voisins de la boucle et {la seule batterie de la centrale}. Barre entière : {1 988} MWh de surplus par an. Les deux usages ne s'additionnent pas. » Hôtes hors de la boucle : « {Voisin A et Voisin B} n'y sont pas. » « Ce solaire se vendait déjà {62} €/MWh. Partagé, il rapporterait au plus {8 100} € par an, pour {53 200} € de coût : il ne paie pas la batterie. » (fin de phrase si c'est vrai ; `gain` négatif : « Partagé, il rapporterait moins que vendu. » ; `gain` inconnu : « Prix de vente de la centrale à demander : gain inconnu. »). `gardes` absent : « Aucun voisin n'est dans la boucle au prix actuel : la batterie ne change rien au solaire partagé. » ou « Aucune de ces batteries n'est dans la boucle au prix actuel. ». Puis `tous`, s'il compte plus de voisins que `gardes` : « Si les {17} voisins entraient » : « {2 608} MWh partagés sans aucune batterie. Il ne resterait que {172} MWh de surplus : {les trois batteries} en rattraperaient {144}. » |
+| Paramètres 1, « L'investisseur » | `resultat` : trois scénarios, les hôtes en normal, la plus grande part. « Sinon, offre à demander : {144} k€ par MW et par an, garantis {7} ans, part déduite. » Le vrai nombre, même au-delà du curseur. `croise` : « Ton marché normal sort de la fourchette prudent à optimiste. » |
 | Paramètres 2, « Le partage » | « Ces réglages valent pour » : « Cette centrale » (« Ce projet »), « Toutes ». « Les tailles des batteries restent propres à cette centrale. » `bat_hotes`, `bat_rendement` |
-| Paramètres 3, « Les batteries » | Un curseur par hôte possible, de 0 à sa limite, de 10 en 10. Centrale : « De 100 à {1 000} kW. 0 : pas de batterie ici. » Voisin : « {343} kW au plus, pour ne rien renvoyer sur le réseau. » `reduite` : « Ramenée à {340} kW : il consomme moins qu'avant. » Achat du groupe. « Prix d'achat » : « Séparées », « Ensemble ». Champ `bat_prix`, vide : barème. « Mise en service » : 2027, 2028, 2029 |
+| Paramètres 3, « Les batteries » | Un curseur par hôte possible, de 0 à sa limite, de 10 en 10. Centrale : « De 100 à {1 000} kW. 0 : pas de batterie ici. » Voisin : « {343} kW au plus, pour ne rien renvoyer sur le réseau. » `reduite` : « Ramenée à {340} kW : il consomme moins qu'avant. » ; sous 100 kW, une ligne sans curseur : « {Voisin A} : retiré, il consomme moins de 100 kW 90 % du temps. » Achat du groupe. « Prix d'achat » : « Séparées », « Ensemble ». Champ `bat_prix`, vide : barème, sa moyenne en exemple dans le champ. Valeur refusée : « Écris un prix de 1 à 2 000 €/kWh. » dans le `<p class="err" role="alert">` du bloc. « Mise en service » : 2027, 2028, 2029 |
 | Paramètres 4, « Le marché » | « Contrat des voisins : {inconnu, compté au prix du marché} ». `bat_baisse`, `bat_plancher`, `bat_agregateur`. Replié, « Autres hypothèses » : `bat_depart`, `bat_entretien`, `bat_usure`, `bat_fixe` |
 | Paramètres 5, « Une offre d'agrégateur ? » | « Elle remplace l'estimation pendant la durée garantie. Laisse à 0 si tu n'en as pas. » `bat_garanti` (« Aucune offre » à 0), `bat_garanti_duree`. « Ensuite, l'estimation reprend. » Bouton « Revenir aux valeurs de départ » |
 
@@ -323,6 +372,11 @@ Sous chaque curseur, son `source` de `config.toml`.
 ```python
 def test_le_repere():      # mesures([...], undefined, 100) : <u class="repere"> à 100 / max ; sans repère, sortie identique à un témoin écrit
 def test_les_chiffres_de_reference():      # les quatre écrans contiennent, après espaces insécables remises en espaces, les nombres de la table ci-dessus
+def test_les_variantes():      # une batterie ; un seul voisin hôte ; centrale seule ; trois voisins hôtes : aucun pluriel faux, aucun nom absent
+def test_l_effet_sur_la_boucle():      # gardes null et tous rempli ; gain négatif ; gain null ; aucune batterie dans la boucle
+def test_sans_signe():      # « 918 000 € » et « 53 200 € » sans « + », « +4 700 € » avec
+def test_un_hote_sorti():      # reduite et petit : la phrase est dans Prospect et dans Paramètres
+def test_estime_se_dit():      # confiance B, C ou D : « relevés sur un DPE », « estimés », « Taille estimée »
 def test_pas_de_tiret_long_et_noms_echappes():      # voisin nommé "<b>A</b>" : jamais de balise
 def test_aucun_hote():      # possibles [] -> analyse : une ligne « Aucun site assez gros pour une batterie » ; prospect, bp et parametres rendent ""
 def test_tout_retire():      # possibles mais groupe [] -> « Aucune batterie choisie. » et le moyen d'en ajouter dans Analyse, Prospect et Paramètres ; bp "" ; aucun « NaN », « null », « undefined »
@@ -349,7 +403,8 @@ def test_sans_offre_possible():      # offre None, prix_max None -> « Aucun pri
   - Pendant qu'on tire un curseur (`input`) : recalculer avec la valeur tenue, sans écrire, et ne changer que `data-lu` et `resultat`. Au relâché (`change`) : écrire. Même principe que `tirer`.
   - `batDepart` : par `effacer`, donc annulable. Efface les lignes `bat_` de la portée choisie, et les tailles si c'est cette centrale ou ce projet.
   - Un nouveau projet reçoit `app.taillesDe(c)` : sixième argument de `Projets.creer`.
-  - L'état d'écran (`portee`, `ouvert`, `tout`) se vide dans `remplir` quand on change de centrale, comme `bpv`.
+  - L'état d'écran (`portee`, `ouvert`, `tout`) se vide aux deux endroits où `bpv` se vide : `remplir` et `changerProjet`.
+  - `batDepart` est le seul geste qui efface les tailles hors projet. Hors projet, « Retour à l'estimation » ne touche pas à la batterie, comme il ne touche pas au business plan ; dans un projet, il efface tout ce qui est propre au projet, tailles comprises.
 - [ ] **Step 4: suite complète** : `uv run pytest -q`. Attendu : aucun nouvel échec. Un échec est connu sans les données : `test_preparer_estime_avec_toutes_les_mesures_puis_retire`.
 - [ ] **Step 5: commit** « Batteries : visibles dans les quatre onglets ».
 
@@ -358,7 +413,7 @@ def test_sans_offre_possible():      # offre None, prix_max None -> « Aucun pri
 **Files:** Modify `CLAUDE.md`, `README.md` si une commande change, `docs/specs/2027-01-01-batteries.md` (écarts trouvés). Aucune donnée dans git.
 
 - [ ] **Step 1: données d'essai.** Chez Florent : `uv run python -m prospection.run --zone 240100883 preparer calculer exporter app`, puis `--zone 240100610`. Ailleurs : partir des fichiers de zone déjà publiés dans l'app et y ajouter `reglages.batterie` depuis `config.toml`, hors du dépôt.
-- [ ] **Step 2: comparer à la conception**, par un script jetable qui appelle `app/batterie.js` sur les 147 centrales, sans `compteurs` : 13 centrales avec voisins, 8 seules, 36 par leurs voisins, 90 sans site ; rendement normal médian 2,3, 3,4 et 1,4 % ; aucune à 8 %. Contrats : 21, 107, 19. Centrale d'exemple : groupe 1 000, 250 et 150 kW, +144 MWh, 172 de surplus. Tout écart s'explique avant de continuer.
-- [ ] **Step 3: à l'écran**, 1280 et 375 px, clair et sombre : les quatre onglets de la centrale d'exemple face à la maquette ; une centrale en obligation d'achat avec voisins ; une sans aucun site ; un projet à deux producteurs ; tirer chaque curseur, retirer puis remettre un hôte, annuler ; clavier seul. Aucune erreur dans la console, aucun débordement.
+- [ ] **Step 2: comparer à la conception**, par un script jetable qui appelle `app/batterie.js` sur les 147 centrales, sans `compteurs` : 13 centrales avec voisins, 8 seules, 36 par leurs voisins, 90 sans site ; rendement normal médian 2,3, 3,4 et 1,4 % ; aucune à 8 %. Contrats : 21, 106, 20. Centrale d'exemple, `e` calculé comme dans l'app, gains minimums et durée compris (`installer`, `app/app.js`) : groupe 1 000, 250 et 150 kW ; `gardes` 5 voisins, 792, 1 988 et +541 MWh, gain 8 100 €, coût 53 200 € ; `tous` 17 voisins, 2 608, 172 et +144 MWh. Sur les 57 groupes : 52 sans voisin gardé. Tout écart s'explique avant de continuer.
+- [ ] **Step 3: à l'écran**, 1280 et 375 px, clair et sombre : les quatre onglets de la centrale d'exemple face à la maquette ; une centrale en obligation d'achat avec voisins ; une sans aucun site ; un projet à deux producteurs ; tirer chaque curseur, retirer puis remettre un hôte par son curseur, écrire un devis faux, changer de projet, annuler ; clavier seul. Aucune erreur dans la console, aucun débordement.
 - [ ] **Step 4: documenter.** `CLAUDE.md` : `app/batterie.js` et `app/batterie-vue.js`, les lignes `h_…` et `b_…_bat_…`, et la règle « réserve et solaire partagé jamais additionnés ».
 - [ ] **Step 5: suite complète**, commit « Batteries : contrôle sur les deux zones et documentation », puis relecture de toute la branche par un agent neuf.
