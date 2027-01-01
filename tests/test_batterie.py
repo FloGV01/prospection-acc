@@ -422,7 +422,29 @@ def test_a_prix_fixe(reference):
     un = etudier(groupe(True, None))
     assert un["fixe"] == approx(inconnus["fixe"]) and reference["scenarios"][1]["solde"] > un["scenarios"][1]["solde"] > un["fixe"][1]
     assert connus["un"]["brut"] == approx(reference["un"]["brut"] - 7 * 400)
-    assert connus["courbe"] == reference["courbe"] and connus["necessaire"] == approx(reference["necessaire"])      # le marché, et une moyenne sur tout le groupe
+    assert connus["courbe"] == reference["courbe"]
+
+
+def test_le_marche_necessaire_a_prix_fixe(reference):
+    """Un prix du marché, à comparer à sa courbe : a et b touchent 7 k€/MW de moins, il faut donc qu'il paie un peu plus. Un contrat inconnu compte au prix du marché."""
+    r = etudier([x | {"fixe": not x["centrale"]} for x in REF])["necessaire"]
+    for cle, taux in (("viser", .08), ("rembourser", 0)):
+        v = (1 + taux) ** -np.arange(1., 16)
+        brut = 918_000 * (1 + .022 * v.sum()) / .9 / .8 / ((1 - .022 * np.arange(15)) @ v)      # ce que tout le groupe doit toucher la première année, en euros
+        assert r[cle] == approx((brut + 7 * 400) / 1400, abs=1e-6)
+    assert r["viser"] == approx(146.2, abs=.05)
+    assert etudier([x | {"fixe": None} for x in REF])["necessaire"] == reference["necessaire"]
+
+
+def test_un_hote_ne_perd_jamais():
+    """Retrait au-dessus du marché : sa batterie s'arrête, elle ne coûte rien à l'hôte et n'enlève rien aux autres."""
+    bornes, a_prix_fixe = dict(depart=0, plancher=40, fixe=50), REF[1] | {"fixe": True}
+    seul, avec = flux(scenario(1, **bornes), [a_prix_fixe]), flux(scenario(1, **bornes), [REF[0], a_prix_fixe])
+    assert seul["recettes"] == [0] * 16 and avec["recettes"] == approx(flux(scenario(1, **bornes), [REF[0]])["recettes"])
+    for groupe in ([a_prix_fixe], [REF[0], a_prix_fixe], [REF[1] | {"fixe": None}]):
+        r = etudier(groupe, **bornes)
+        assert all(x >= 0 for s in r["scenarios"] for x in s["hotes"]) and r["un"]["brut"] >= 0 and r["un"]["hotes"] >= 0
+    assert flux(scenario(1, fixe=50), [REF[0], a_prix_fixe], constant=30)["recettes"][1] == approx(30 * 1000 * .8)      # le même plancher pour un revenu constant
 
 
 def test_une_offre_remplace_le_marche(reference):
@@ -518,7 +540,7 @@ def recettes_python(groupe, h, offre=None):
     reste = (1 - h["bat_baisse"] / 100) ** (h["bat_annee"] + rang - 1 - 2026)
     retrait = (fixe * h["bat_fixe"])[:, None]
     depart, plancher = h["bat_depart"] - retrait, h["bat_plancher"] - retrait
-    brut = ((plancher + (depart - plancher) * reste) * kw[:, None]).sum(axis=0)
+    brut = ((plancher + (depart - plancher) * reste).clip(0) * kw[:, None]).sum(axis=0)      # un hôte ne touche jamais moins que zéro
     net = brut * (1 - h["bat_agregateur"] / 100) * (1 - h["bat_usure"] / 100 * (rang - 1))
     offre = h["bat_garanti"] if offre is None else offre
     return np.where((offre > 0) & (rang <= h["bat_garanti_duree"]), offre * kw.sum(), net)
@@ -570,7 +592,11 @@ def test_contre_python():
             assert e[cle] == (juste if juste <= 1000 else None)
         assert e["prix_max"] == entier(garde * (recettes_python(groupe, h, 0) @ v) / charges(v) / kwh.sum(), 1, 2000)
         for cle, escompte in (("viser", v), ("rembourser", np.ones(15))):
-            juste = achat * charges(escompte) / garde / (kw * (1 - h["bat_agregateur"] / 100) * (usure @ escompte))
+            brut = achat * charges(escompte) / garde / ((1 - h["bat_agregateur"] / 100) * (usure @ escompte))
+            fixes = sum(g["kw"] for g in groupe if g["fixe"])
+            juste = (brut + h["bat_fixe"] * fixes) / kw      # un prix du marché : les hôtes à prix fixe touchent moins
+            if juste < h["bat_fixe"] and fixes:      # ils ne touchent alors rien, les autres portent tout
+                juste = brut / (kw - fixes)
             assert e["necessaire"][cle] == (approx(juste, abs=1e-6) if juste <= 2000 else None)
         trouves["part"] += any(p is not None for p in e["part"])
         trouves["viser"] += e["necessaire"]["viser"] is not None
