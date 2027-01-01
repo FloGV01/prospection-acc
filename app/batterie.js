@@ -1,6 +1,6 @@
-/* Une batterie commune, payée par un tiers investisseur : qui peut l'héberger, et de quelle taille. Aucun écran ici. Testé par tests/test_batterie.py.
-   Règles : docs/specs/2027-01-01-batteries.md. cfg : [batterie] de config.toml. */
-const Batterie = (B => {
+/* Une batterie commune, payée par un tiers investisseur : qui peut l'héberger, de quelle taille, ce que chacun y gagne et quel prix demander. Aucun écran ici.
+   Testé par tests/test_batterie.py. Règles : docs/specs/2027-01-01-batteries.md. cfg : [batterie] de config.toml. */
+const Batterie = ((B, F) => {
   /* [prudent, normal, optimiste] pour chaque réglage. Une valeur de Florent, pour cette centrale d'abord, sinon pour toutes, remplace les trois.
      normal_seul : elle ne change que « normal », sinon les trois scénarios deviendraient identiques. */
   const lire = (cfg, corrections, id) => Object.fromEntries(cfg.reglages.map(r => {
@@ -68,6 +68,103 @@ const Batterie = (B => {
     const voisin = groupe.some(h => !h.centrale), essai = voisin && groupe.some(h => h.centrale), avant = an => cfg.certificats_fin <= `${an}-01-01`;
     return { essai, certificats: !voisin ? null : avant(annee) ? "avant" : avant(annee + cfg.duree) ? "pendant" : null, petits: essai && groupe.every(h => h.kw < cfg.groupe_min_kw) };
   }
-  return { lire, contrat, hotes, pris, aussi, alertes };
-})(typeof module !== "undefined" ? require("./bp.js") : Bp);
+
+  /* ---------- L'argent ---------- */
+  /* groupe : les hôtes retenus, kw au-dessus de zéro. h : une valeur par réglage, celles d'un seul scénario. En euros par an, avant impôt, hors raccordement. */
+  const somme = l => l.reduce((s, x) => s + x, 0), puissance = groupe => somme(groupe.map(x => x.kw));
+  /* Le barème, en €/kWh : en ligne droite entre les points de cfg.cout, constant avant le premier et après le dernier. */
+  function cout(kw, cfg) {
+    const l = cfg.cout, i = l.findIndex(([x]) => kw <= x); if (i < 1) return l.at(i)[1];
+    const [[a, avant], [b, apres]] = [l[i - 1], l[i]]; return avant + (apres - avant) * (kw - a) / (b - a);
+  }
+  /* Le prix au kWh de chaque batterie : celui du devis, sinon le barème, à la taille du groupe entier si l'achat est groupé. */
+  const prixDe = (groupe, h, cfg) => groupe.map(x => h.bat_prix || cout(h.bat_groupe ? puissance(groupe) : x.kw, cfg));
+  /* Ce que le marché paie cette année-là, en k€ par MW, donc en € par kW. */
+  const marche = (h, an, cfg) => h.bat_plancher + (h.bat_depart - h.bat_plancher) * (1 - h.bat_baisse / 100) ** (an - cfg.annee_prix);
+
+  /* Les recettes d'une année, rang de 1 à cfg.duree : avant puis après la part de l'agrégateur. Une offre garantie vaut pour tout le groupe, sa part déjà déduite et sans usure.
+     Le retrait à prix fixe ne touche que son hôte. constant remplace le marché : une moyenne sur tout le groupe, donc sans ce retrait. */
+  function recettesDe(groupe, h, cfg, rang, constant) {
+    const kw = puissance(groupe); if (constant === undefined && h.bat_garanti && rang <= h.bat_garanti_duree) return { brut: h.bat_garanti * kw, agregateur: 0, nettes: h.bat_garanti * kw };
+    const brut = constant === undefined ? marche(h, h.bat_annee + rang - 1, cfg) * kw - h.bat_fixe * puissance(groupe.filter(x => x.fixe)) : constant * kw, vendu = brut * (1 - h.bat_usure / 100 * (rang - 1)), agregateur = vendu * h.bat_agregateur / 100;
+    return { brut, agregateur, nettes: vendu - agregateur };
+  }
+  /* L'année 0 est l'achat. constant : revenu brut fixe en k€/MW, facultatif. */
+  function flux(groupe, h, cfg, constant) {
+    const prix = prixDe(groupe, h, cfg), achat = somme(groupe.map((x, i) => x.kw * cfg.heures * prix[i])), recettes = [0]; for (let rang = 1; rang <= cfg.duree; rang++) recettes.push(recettesDe(groupe, h, cfg, rang, constant).nettes);
+    return { achat, investisseur: recettes.map((r, rang) => rang ? r * (1 - h.bat_hotes / 100) - h.bat_entretien / 100 * achat : -achat), recettes };
+  }
+
+  /* ---------- Les calculs à l'envers ---------- */
+  /* Ce que valent ces flux aujourd'hui, à ce taux en %. Positif ou nul : l'investisseur gagne au moins ce taux. Bien plus court que de chercher le taux à chaque essai. */
+  const valeur = (l, taux) => somme(l.map((f, t) => f / (1 + taux / 100) ** t));
+  const atteint = (groupe, h, cfg) => valeur(flux(groupe, h, cfg).investisseur, h.bat_rendement) >= 0;
+  /* Par moitiés, entre deux entiers. premier : le plus petit qui convient, si tous les suivants conviennent aussi. dernier : le plus grand, si tous les précédents conviennent. null : aucun. */
+  function premier(a, b, convient) { if (!convient(b)) return null; while (a < b) { const m = Math.floor((a + b) / 2); convient(m) ? b = m : a = m + 1; } return b; }
+  function dernier(a, b, convient) { if (!convient(a)) return null; while (a < b) { const m = Math.ceil((a + b) / 2); convient(m) ? a = m : b = m - 1; } return a; }
+
+  const BAREME = { bat_prix: 0, bat_groupe: 0 }, ENSEMBLE = { bat_prix: 0, bat_groupe: 1 }, repere = cfg => ({ bat_garanti: cfg.repere.garanti, bat_garanti_duree: cfg.repere.ans });
+  /* La plus grande part à laisser aux hôtes, en %, de 0,5 en 0,5. */
+  const partMax = (groupe, h, cfg) => { const n = dernier(0, 200, n => atteint(groupe, { ...h, bat_hotes: n / 2 }, cfg)); return n === null ? null : n / 2; };
+  /* Le revenu brut moyen qui donne ce taux, le même chaque année, en k€/MW. */
+  function revenu(groupe, h, cfg, taux) {
+    const convient = x => valeur(flux(groupe, h, cfg, x).investisseur, taux) >= 0; let a = 0, b = 2000; if (!convient(b)) return null;
+    for (let i = 0; i < 45; i++) { const m = (a + b) / 2; convient(m) ? b = m : a = m; }
+    return b;
+  }
+  const offreMin = (groupe, h, cfg) => premier(1, 1000, x => atteint(groupe, { ...h, bat_garanti: x }, cfg));
+
+  /* L'année à partir de laquelle le cumul reste positif jusqu'au bout. Remboursé grâce à une offre, puis en perte à la fin : null. */
+  function retour(l, annee) {
+    let cumul = 0, depuis = null; l.forEach((f, rang) => { cumul += f; if (cumul < 0) depuis = null; else depuis ??= rang; });
+    return depuis === null ? null : annee + depuis - 1;
+  }
+
+  /* hyp : rendu de lire(). null sans aucun hôte. Les trois listes de trois suivent prudent, normal, optimiste.
+     Une offre et un devis déjà écrits comptent dans scenarios, fixe, un et part ; le devis seul, dans necessaire et offre ; ni l'un ni l'autre, dans offre_groupe, prix_max, leviers et part_deux.
+     offre et offre_groupe gardent la durée écrite. */
+  function etudier(groupe, hyp, cfg) {
+    if (!groupe.length) return null;
+    const cas = [0, 1, 2].map(i => Object.fromEntries(Object.entries(hyp).map(([cle, l]) => [cle, l[i]]))), [prudent, normal] = cas, annee = normal.bat_annee, kw = puissance(groupe), kwh = kw * cfg.heures, parts = groupe.map(x => x.kw / kw * 100);
+    const solde = f => somme(f.investisseur) / cfg.duree, { achat } = flux(groupe, normal, cfg), { brut, agregateur, nettes } = recettesDe(groupe, normal, cfg, 1);
+    const scenarios = cas.map((h, i) => {
+      const f = flux(groupe, h, cfg), commune = somme(f.recettes) / cfg.duree * h.bat_hotes / 100;
+      return { nom: ["prudent", "normal", "optimiste"][i], solde: solde(f), tri: F.tri(f.investisseur), retour: retour(f.investisseur, annee), hotes: parts.map(p => commune * p / 100) };
+    });
+    /* Un contrat de voisin inconnu : le résultat s'il paie un prix fixe. */
+    const fixe = groupe.some(x => x.fixe === null) ? cas.map(h => solde(flux(groupe.map(x => ({ ...x, fixe: x.fixe ?? true })), h, cfg))) : null;
+    const un = { brut, agregateur, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * achat, achat: achat / cfg.duree }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
+    return {
+      kw, kwh, achat, prix: prixDe(groupe, normal, cfg), prix_moyen: achat / kwh, parts, annee, scenarios, fixe,
+      un: { ...un, reste: brut - un.agregateur - un.hotes - un.entretien - un.achat },
+      courbe: [cfg.annee_prix, ...[0, 1, 2, 4, 7, 14].map(n => annee + n)].map(an => [an, marche(normal, an, cfg)]),
+      part: cas.map(h => partMax(groupe, h, cfg)), part_deux: cas.map(h => partMax(groupe, { ...h, ...ENSEMBLE, ...repere(cfg) }, cfg)),
+      necessaire: { rembourser: revenu(groupe, normal, cfg, 0), viser: revenu(groupe, normal, cfg, normal.bat_rendement) },
+      offre: offreMin(groupe, prudent, cfg), offre_groupe: offreMin(groupe, { ...prudent, ...ENSEMBLE }, cfg),
+      prix_max: dernier(1, 2000, x => atteint(groupe, { ...sans, bat_prix: x }, cfg)),
+      leviers: Object.entries({ seules: BAREME, ensemble: ENSEMBLE, garanti: { ...BAREME, ...repere(cfg) }, deux: { ...ENSEMBLE, ...repere(cfg) } }).map(([cle, x]) => ({ cle, tri: F.tri(flux(groupe, { ...sans, ...x }, cfg).investisseur) })),
+      croise: milieu < Math.min(bas, haut) || milieu > Math.max(bas, haut),
+    };
+  }
+
+  /* ---------- L'énergie ---------- */
+  /* Ce que ces batteries ajoutent au solaire partagé si elles ne font que cela : une comparaison, jamais ajoutée au marché. En MWh par an, prix en €/MWh.
+     e : rendu d'Affinage.calculer, avec le détail. groupe et etude : ceux d'etudier. entretien : % de l'achat par an.
+     gardes : les voisins du calcul affiché et les seules batteries de la boucle. tous : le cercle entier, même ceux que le prix écarte, et tout le groupe. */
+  function energie({ moteur, e, groupe, etude, cfg, entretien }) {
+    /* Chez un voisin, ce qui se charge est partagé ; à la centrale, ce qui est rendu. */
+    const simuler = (voisins, batteries) => {
+      const { par, total_kwh } = moteur.partage(e.centrale, voisins), r = moteur.stocker(e.centrale, voisins, batteries.map(x => ({ kw: x.kw, kwh: x.kw * cfg.heures, ...(x.centrale ? {} : { voisin: x.cle }) })), cfg.rendement);
+      return { par, charge: somme(r.charge) / 1000, rendu: somme(r.rendu) / 1000, mwh: { deja_mwh: total_kwh / 1000, surplus_mwh: r.surplus_kwh / 1000, plus_mwh: somme(batteries.map((x, i) => (x.centrale ? r.rendu : r.charge)[i])) / 1000 } };
+    };
+    const cercle = [...e.rangs, ...e.hors.filter(v => ["prix", "optimum"].includes(v.etat))], connus = new Set(cercle.map(v => v.cle)), dedans = groupe.filter(x => x.boucle);
+    const tous = cercle.length ? { nombre: cercle.length, ...simuler(cercle, groupe.filter(x => x.centrale || connus.has(x.cle))).mwh } : null;
+    if (!e.gardes.length || !dedans.length) return { gardes: null, tous };
+    /* Le prix complet que paient les voisins, selon ce que chacun reçoit. Le solaire chargé se vendait déjà : le producteur y renonce. Un prix inconnu le reste, et le gain avec lui. */
+    const s = simuler(e.gardes, dedans), recu = somme(Object.values(s.par)), prix = recu ? somme(e.gardes.map(v => s.par[v.cle] * v.haut[1])) / recu : null, vente = e.plancher?.[1] ?? null;
+    const achat = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0));
+    return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * achat }, tous };
+  }
+  return { lire, contrat, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
+})(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));
 if (typeof module !== "undefined") module.exports = Batterie;
