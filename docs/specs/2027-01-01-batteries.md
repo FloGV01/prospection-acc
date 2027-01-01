@@ -1,6 +1,6 @@
 # Une batterie commune, payée par un tiers investisseur, 01/01/2027
 
-**État : à valider par Florent.** Aucun code avant. Recherche et sources : `docs/recherches/2027-01-01-batteries.md`. Écrans : maquette « Maquette batterie, Prospection ACC » (artefact privé).
+**État : validé par Florent, 01/01/2027.** Recherche et sources : `docs/recherches/2027-01-01-batteries.md`. Écrans : maquette « Maquette batterie, Prospection ACC » (artefact privé).
 
 ## Pourquoi
 Florent, 01/01/2027 : montrer ce que changent des batteries posées à la centrale et chez les voisins, en analyse et en argent. Elles servent la boucle et surtout les marchés de flexibilité.

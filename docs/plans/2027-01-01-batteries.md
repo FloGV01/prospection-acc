@@ -10,7 +10,7 @@
 
 **Spec:** `docs/specs/2027-01-01-batteries.md`. Sources : `docs/recherches/2027-01-01-batteries.md`.
 
-**Statut :** à valider par Florent. Aucun code avant.
+**Statut :** validé par Florent, 01/01/2027.
 
 ## Pour Florent : ce que tu auras
 
