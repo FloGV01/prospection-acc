@@ -153,7 +153,7 @@ const Batterie = ((B, F) => {
   /* ---------- L'énergie ---------- */
   /* Ce que ces batteries ajoutent au solaire partagé si elles ne font que cela : une comparaison, jamais ajoutée au marché. En MWh par an, prix en €/MWh.
      e : rendu d'Affinage.calculer, avec le détail. groupe et etude : ceux d'etudier. entretien : % de l'achat par an.
-     gardes : les voisins du calcul affiché et les seules batteries de la boucle. tous : le cercle entier, même ceux que le prix écarte, et tout le groupe. */
+     gardes : les voisins du calcul affiché et les seules batteries de la boucle. tous : le cercle entier, même ceux que le prix écarte, et tout le groupe. annee : celle des courbes. */
   function energie({ moteur, e, groupe, etude, cfg, entretien }) {
     /* Chez un voisin, ce qui se charge est partagé ; à la centrale, ce qui est rendu. */
     const simuler = (voisins, batteries) => {
@@ -162,11 +162,11 @@ const Batterie = ((B, F) => {
     };
     const cercle = [...e.rangs, ...e.hors.filter(v => ["prix", "optimum"].includes(v.etat))], connus = new Set(cercle.map(v => v.cle)), dedans = groupe.filter(x => x.boucle);
     const tous = cercle.length ? { nombre: cercle.length, ...simuler(cercle, groupe.filter(x => x.centrale || connus.has(x.cle))).mwh } : null;
-    if (!e.gardes.length || !dedans.length) return { gardes: null, tous };
+    if (!e.gardes.length || !dedans.length) return { gardes: null, tous, annee: moteur.annee };
     /* Le prix complet que paient les voisins, selon ce que chacun reçoit. Le solaire chargé se vendait déjà : le producteur y renonce. Un prix inconnu le reste, et le gain avec lui. */
     const s = simuler(e.gardes, dedans), recu = somme(Object.values(s.par)), prix = recu ? somme(e.gardes.map(v => s.par[v.cle] * v.haut[1])) / recu : null, vente = e.plancher?.[1] ?? null;
     const achat = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0));
-    return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * achat }, tous };
+    return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * achat }, tous, annee: moteur.annee };
   }
   return { lire, contrat, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
 })(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));

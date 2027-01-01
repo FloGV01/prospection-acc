@@ -51,7 +51,9 @@ const BatterieVue = ((K, S, P) => {
   function leviers(v) {
     const { garanti, ans: n, source } = v.cfg.repere, but = normal(v, "bat_rendement"), dit = `${offre(v)} par MW garantis ${ans(n)}`;
     const NOMS = un(v) ? { seules: "Batterie achetée seule", garanti: dit } : { seules: "Batteries achetées une par une", ensemble: `Achetées ensemble, à ${nb(v.etude.prix_ensemble)}${INS}€/kWh`, garanti: dit, deux: "Les deux" };
-    return pan("Ce qui ferait entrer l'investisseur", mesures(v.etude.leviers.filter(x => NOMS[x.cle]).map(({ cle, tri }) => ({ nom: NOMS[cle], val: tri === null ? "Jamais remboursée" : taux(tri, but), ton: atteint(v, tri) ? "pos" : tri === null || tri < 0 ? "neg" : "", de: tri ?? 0, sorte: atteint(v, tri) ? "vert" : "" })), undefined, but),
+    /* Un rendement négatif : l'achat n'est pas récupéré sur la durée étudiée. Le même mot que dans les scénarios, et pas de barre. */
+    const ligne = ({ cle, tri }) => { const perdu = tri === null || tri < 0, oui = atteint(v, tri); return { nom: NOMS[cle], val: perdu ? "Jamais remboursée" : taux(tri, but), ton: perdu ? "neg" : oui ? "pos" : "", de: perdu ? 0 : tri, sorte: oui ? "vert" : "" }; };
+    return pan("Ce qui ferait entrer l'investisseur", mesures(v.etude.leviers.filter(x => NOMS[x.cle]).map(ligne), undefined, but),
       cap(`Rendement par an, en normal, ${part(v)} ${laisses(v)}. ${orange(vise(v))}, ${depart(v, "bat_rendement") ? "notre repère de départ" : "ton rendement visé"}.`), cap(`${nb(garanti)} : ${esc(source)}. Aucun prix français trouvé : à demander à un agrégateur.`));
   }
   function permis(v) {
@@ -99,9 +101,10 @@ const BatterieVue = ((K, S, P) => {
   }
   function demander(v, choisis, gagne) {
     if (!choisis.length) return ""; const h = choisis.reduce((a, b) => b.kw > a.kw ? b : a), reste = choisis.filter(x => x !== h), [bas, milieu, haut] = gagne(h);
-    const l = [["S'il accepte d'héberger", `${somme(milieu)} par an en normal, de ${centaine(bas)} à ${somme(haut)} selon le marché. Il ne paie rien.`], ["Son accord écrit", "RTE le demande pour mettre son site dans un groupe de réserve."],
+    /* Une offre sur toute la durée étudiée ne laisse plus de place au marché : pas de fourchette. */
+    const l = [["S'il accepte d'héberger", `${somme(milieu)} par an en normal${centaine(bas) === centaine(haut) ? "" : `, de ${centaine(bas)} à ${somme(haut)} selon le marché`}. Il ne paie rien.`], ["Son accord écrit", "RTE le demande pour mettre son site dans un groupe de réserve."],
       ["Qui paie l'électricité de la batterie", "La batterie passe par son compteur : sa facture change. L'investisseur doit la compenser, c'est à écrire au contrat."], ["Son contrat d'électricité", "À prix fixe, un opérateur peut quand même vendre ses décalages de consommation. À confirmer avec lui."],
-      ...(h.courbe ? [] : [["Combien de compteurs à son adresse", "La batterie se pose derrière un seul. Enedis ne publie que le total."], ["Sa vraie courbe de consommation", `Elle confirme les ${kw(h.limite)}, donc la taille de la batterie.`]]),
+      ...(h.courbe ? [] : [["Combien de compteurs à son adresse", "La batterie se pose derrière un seul. Enedis ne publie que le total."], ["Sa vraie courbe de consommation", `Elle confirme ${h.limite >= v.cfg.kw_max ? `qu'il consomme au moins ${kw(h.limite)}` : `les ${kw(h.limite)}`}, donc la taille de la batterie.`]]),
       ["Sa puissance souscrite", "La recharge ne doit pas la dépasser."], ["Une place dehors", "7 m entre deux blocs dans le projet de règle, pas encore paru."], ["L'avis de son assureur", "Aucun critère français publié trouvé."]];
     return pan(`À demander à ${nom(v, h)}`, `<div class="points coches bat-q"><ul>${l.map(([t, d]) => `<li><span>${t}</span><span class="cap">${d}</span></li>`).join("")}</ul></div>`, reste.length ? cap(`Les mêmes questions valent pour ${noms(v, reste)}.`) : "");
   }
@@ -116,26 +119,37 @@ const BatterieVue = ((K, S, P) => {
     const e = v.etude, l = v.groupe.map((h, i) => `<div${i ? ' class="papier"' : ""}><h4>${nom(v, h)}, ${kw(h.kw)}</h4>${un(v) ? "" : cap(`${nb(e.parts[i])}${INS}% de la part commune`)}${trio(e.scenarios.map(s => ({ t: SCENARIOS[s.nom], v: euro(s.hotes[i]), ton: K.couleur(s.hotes[i]) })))}</div>`);
     return pan(un(v) ? "L'hôte, par an" : "Les hôtes, par an", cap(un(v) ? "Il ne paie rien." : "Ils ne paient rien. La part commune est divisée selon les kWh installés."), ...l, `<div class="gestes">${versPart}</div>`);
   }
+  /* « Rien » a deux sens : null, il n'y arrive jamais ; 0, il y arrive seulement s'il ne laisse rien. Quand les deux sont là, chacun est nommé. */
+  function siRien(v) {
+    const cas = [[null, `il n'atteint pas ${vise(v)}, même sans rien laisser.`], [0, `il atteint ${vise(v)} seulement s'il ne laisse rien.`]].map(([x, t]) => [v.etude.scenarios.filter((s, i) => v.etude.part[i] === x).map(s => s.nom), t]).filter(([l]) => l.length);
+    return cas.map(([l, t]) => `« Rien »${cas.length > 1 ? ` en ${liste(l)}` : ""} : ${t} `).join("");
+  }
   function laisser(v) {
     const deux = v.etude.part_deux, dernier = deux.findLastIndex(x => x), l = liste(deux.map((x, i) => x ? i === dernier ? pct(x) : dec(x) : "rien"));
-    return pan(`Combien peut-il laisser ${auxHotes(v)} ?`, parts(v), cap(`La plus grande part qui lui laisse ${vise(v)} par an. ${v.etude.part.every(x => x) ? "" : `« Rien » : il n'atteint pas ${vise(v)}, même sans rien laisser. `}Avec ${offre(v)} garantis ${ans(v.cfg.repere.ans)}${un(v) ? "" : " et un achat groupé"} : ${l}.`));
+    return pan(`Combien peut-il laisser ${auxHotes(v)} ?`, parts(v), cap(`La plus grande part qui lui laisse ${vise(v)} par an. ${siRien(v)}Avec ${offre(v)} garantis ${ans(v.cfg.repere.ans)}${un(v) ? "" : " et un achat groupé"} : ${l}.`));
+  }
+  /* Ce que fait le prix du marché, d'un prix de départ à un plancher qu'il n'atteint pas toujours par le haut. */
+  function chemin(v) {
+    const [x, baisse, bas] = ["bat_depart", "bat_baisse", "bat_plancher"].map(k => normal(v, k)), sol = nb(bas);
+    if (x === bas) return `Le marché reste au plancher de ${sol}`; if (x < bas) return baisse ? `Le marché part de ${nb(x)}, sous le plancher, et remonte vers ${sol}` : `Le marché reste à ${nb(x)}, sous le plancher de ${sol}`;
+    return baisse ? `La réserve baisse de ${pct(baisse)} par an${depart(v, "bat_baisse") ? ", comme de 2025 à 2026" : ""}, jusqu'au plancher de ${sol}` : `La réserve ne baisse pas. Plancher de ${sol}`;
   }
   function revenu(v) {
     const e = v.etude, { rembourser, viser } = e.necessaire, n = duree(v), moyen = un(v) ? "" : " en moyenne", chiffre = (t, x, note) => ({ t, v: x === null ? "Aucun" : nb(x), ton: x === null ? "neg" : "", note: x === null ? "" : note }), moyenne = "en moyenne, avant l'agrégateur";
     const groupe = e.offre_groupe !== null && !un(v) && !normal(v, "bat_prix") && !normal(v, "bat_groupe") ? `Avec un achat groupé : ${nb(e.offre_groupe)}.` : "", max = e.prix_max === null ? "" : `${nb(e.prix_max)}${INS}€/kWh`, paye = nb(e.prix_moyen) + moyen;
-    const voies = e.offre === null && !groupe && !max ? "Aucun prix ne suffit." : [e.offre === null ? "Aucune offre garantie ne suffit." : `${nb(e.offre)} garantis pendant ${ans(n)} suffisent, même si le marché s'effondre ensuite.`, groupe, max && (e.prix_max < e.prix_moyen ? `Autre voie, sans garantie : acheter à ${max}, au lieu de ${paye}.` : `Sans garantie, un achat jusqu'à ${max} suffit : c'est ${paye} ici.`)].filter(Boolean).join(" ");
-    const egaux = viser !== null && Math.round(viser) === e.offre ? ` Les deux ${nb(e.offre)} sont égaux par hasard : le premier sur ${ans(v.cfg.duree)}, le second sur ${nb(n)}.` : "", baisse = normal(v, "bat_baisse");
+    const voies = e.offre === null && !groupe && !max ? "Aucun prix ne suffit." : [e.offre === null ? "Aucune offre garantie ne suffit." : `${nb(e.offre)} garantis pendant ${ans(n)} suffisent${n < v.cfg.duree ? ", même si le marché s'effondre ensuite" : ""}.`, groupe, max && (e.prix_max < e.prix_moyen ? `Autre voie, sans garantie : acheter à ${max}, au lieu de ${paye}.` : `Sans garantie, un achat jusqu'à ${max} suffit : c'est ${paye} ici.`)].filter(Boolean).join(" ");
+    const egaux = viser !== null && Math.round(viser) === e.offre ? ` Les deux ${nb(e.offre)} sont égaux par hasard : le premier sur ${ans(v.cfg.duree)}, le second sur ${nb(n)}.` : "";
     const marche = mesures(e.courbe.map(([an, x], i) => ({ nom: i ? String(an) : `${an}, ${depart(v, "bat_depart") ? "calculé" : "ton chiffre"}`, val: nb(x), de: x, sorte: i ? "" : "gris" })), undefined, viser);
     return pan("Combien faut-il gagner ?", trio([chiffre("Pour se rembourser", rembourser, moyenne), chiffre(`Pour gagner ${vise(v)}`, viser, moyenne), chiffre(`À demander, garanti ${ans(n)}`, e.offre, `net de l'agrégateur, pour ${vise(v)}`)]), cap(`En k€ par MW et par an, ${part(v)} ${laisses(v)}.${egaux}`), cap(voies),
-      partie("Ce que le marché paierait, en normal", marche, cap(`k€ par MW et par an. ${viser === null ? "" : `${orange(nb(viser))}. `}${baisse ? `La réserve baisse de ${pct(baisse)} par an${depart(v, "bat_baisse") ? ", comme de 2025 à 2026" : ""}, jusqu'au plancher de ${nb(normal(v, "bat_plancher"))}` : `La réserve ne baisse pas. Plancher de ${nb(normal(v, "bat_plancher"))}`} : revente jour et nuit, plus la prime de capacité.`)));
+      partie("Ce que le marché paierait, en normal", marche, cap(`k€ par MW et par an. ${viser === null ? "" : `${orange(nb(viser))}. `}${chemin(v)} : revente jour et nuit, plus la prime de capacité.`)));
   }
   const passe = v => { const { viser } = v.etude.necessaire; return pan(`Ce que le marché aurait payé en ${v.cfg.annee_prix}`, mesures(v.cfg.marche.map(([t, x]) => ({ nom: t, val: nb(x), de: x })), undefined, viser),
-    cap(`Milliers d'euros par MW et par an, avant la part de l'agrégateur.${viser === null ? "" : ` ${orange(nb(viser))}, la moyenne à tenir ${ans(v.cfg.duree)} pour que l'investisseur gagne ${vise(v)} par an.`}`), cap("Calculé sur les enchères de RTE et les prix de gros, du 01/01 au 11/12/2026. On garde 90 % du meilleur score possible : c'est notre choix.")); };
+    cap(`Milliers d'euros par MW et par an, avant la part de l'agrégateur.${viser === null ? "" : ` ${orange(nb(viser))}, la moyenne à tenir ${ans(v.cfg.duree)} pour que l'investisseur gagne ${vise(v)} par an.`}`), cap(esc(v.cfg.marche_source))); };
   function premiere(v) {
     const { un: x, courbe } = v.etude, garanti = normal(v, "bat_garanti"), usure = normal(v, "bat_usure"), moins = (t, y, note = "") => ({ nom: t, val: retrait(y), cap: note, de: Math.abs(y), sorte: "gris" });
     const prix = garanti ? `${nb(garanti)}${INS}k€ par MW` : `${nb(courbe[1][1])}${INS}k€ par MW${v.groupe.some(h => h.fixe) ? ", moins le retrait à prix fixe" : ""}`, suite = liste([courbe.at(-1)[1] < courbe[1][1] && "le marché baisse", usure && `la batterie perd ${dec(usure)} point${usure >= 2 ? "s" : ""} de capacité par an`].filter(Boolean));
     return pan("La première année, en normal", mesures([{ nom: garanti ? "Offre garantie" : "Réserve et marché", val: somme(x.brut), cap: prix, de: x.brut }, moins("Part de l'agrégateur", x.agregateur, garanti ? "Déjà déduite" : pct(normal(v, "bat_agregateur"))), moins(un(v) ? "Part de l'hôte" : "Part des hôtes", x.hotes, `${part(v)} du reste`),
-      moins("Entretien et assurance", x.entretien), moins(`Achat, étalé sur ${ans(v.cfg.duree)}`, x.achat), { nom: "Reste à l'investisseur", val: euro(x.reste), ton: K.couleur(x.reste), de: x.reste, sorte: "vert" }]), cap([garanti && `Garantie pendant ${ans(duree(v))}.`, suite && `Ensuite ${suite}.`].filter(Boolean).join(" ")));
+      moins("Entretien et assurance", x.entretien), moins(`Achat, étalé sur ${ans(v.cfg.duree)}`, x.achat), { nom: "Reste à l'investisseur", val: euro(x.reste), ton: K.couleur(x.reste), de: x.reste, sorte: "vert" }]), cap([garanti && `Garantie pendant ${ans(duree(v))}.`, suite && !(garanti && duree(v) >= v.cfg.duree) && `Ensuite ${suite}.`].filter(Boolean).join(" ")));
   }
   /* Réserve et solaire partagé ne s'additionnent jamais : deux barres, et c'est dit. */
   function boucle(v) {
@@ -150,7 +164,7 @@ const BatterieVue = ((K, S, P) => {
     const absent = dedans.length ? "Aucun voisin n'est dans la boucle au prix actuel : la batterie ne change rien au solaire partagé." : un(v) ? "Cette batterie n'est pas dans la boucle au prix actuel." : "Aucune de ces batteries n'est dans la boucle au prix actuel.";
     const dit = !g ? cap(absent) : cap(`Avec ${g.nombre > 1 ? `les ${nb(g.nombre)} voisins` : "le seul voisin"} de la boucle et ${lesquelles}. ${dehors.length ? `${noms(v, dehors)} ${dehors.length > 1 ? "n'y sont" : "n'y est"} pas. ` : ""}Barre entière : ${mwh(g.surplus_mwh)} de surplus par an. Les deux usages ne s'additionnent pas.`) + cap(argent());
     const entraient = !t || t.nombre <= (g?.nombre ?? 0) ? "" : partie(t.nombre > 1 ? `Si les ${nb(t.nombre)} voisins entraient` : "Si le seul voisin entrait", cap(`${mwh(t.deja_mwh)} partagés sans aucune batterie${rien(t.surplus_mwh) ? ", et plus rien à rattraper." : `. Il ne resterait que ${mwh(t.surplus_mwh)} de surplus : ${toutes} en rattraperai${un(v) ? "t" : "ent"} ${nb(t.plus_mwh)}.`}`));
-    return pan("Effet sur la boucle", mesures([reserve, ...(g ? [solaire] : [])], g?.surplus_mwh ?? 1), dit, entraient, cap("Estimé, année 2025."));
+    return pan("Effet sur la boucle", mesures([reserve, ...(g ? [solaire] : [])], g?.surplus_mwh ?? 1), dit, entraient, cap(`Estimé, année ${v.energie.annee}.`));
   }
   const bp = v => !v.cfg || !v.etude ? "" : colle(pan("L'investisseur, par an", scenarios(v, true), resume(v, `, départ en ${v.etude.annee}`), siFixe(v)) + hotesBp(v) + laisser(v) + revenu(v) + passe(v) + premiere(v) + boucle(v));
 

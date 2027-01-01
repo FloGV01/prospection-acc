@@ -207,7 +207,7 @@ def test_les_reglages_de_la_batterie():
     r = {x["cle"]: x for x in b["reglages"]}
     assert [r["bat_baisse"][k] for k in ("prudent", "normal", "optimiste")] == [65, 28, 15]
     assert [r["bat_plancher"][k] for k in ("prudent", "normal", "optimiste")] == [56, 72, 95]
-    assert all(re.search(r"20\d\d|datée", x["source"]) for x in r.values())      # une source porte sa date
+    assert all(re.search(r"20\d\d|datée", x["source"]) for x in r.values()) and re.search(r"20\d\d", b["marche_source"])      # une source porte sa date
     assert all(x["preuve"] in ("texte", "vendeur", "supposé", "toi") for x in r.values())
     assert all(x["min"] <= x[k] <= x["max"] for x in r.values() for k in ("prudent", "normal", "optimiste"))
 

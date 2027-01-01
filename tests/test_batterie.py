@@ -701,7 +701,7 @@ def energie(brut, groupe, gardes, hors=(), plancher=(55, 60, 65), entretien=2.2,
     e = {"centrale": LIBRE | {"production": 0, "kwh_an": kwh_an, "plancher": {"prix": [99, 99, 99]}}, "rangs": gardes, "gardes": gardes, "hors": list(hors), "plancher": plancher and list(plancher)}
     x = js(f"{REGLES} {MALADES} const r = B.energie({{ moteur: M, e: v.e, groupe: v.g, etude: B.etudier(v.g, v.h, v.cfg), cfg: v.cfg, entretien: v.n }}); return {{ r, malades: malades(r) }};",
            brut, e=e, g=groupe, h=hypotheses(**mis), cfg=CFG, n=entretien)
-    assert x["malades"] == []
+    assert x["malades"] == [] and x["r"].pop("annee") == CAL.annee
     return x["r"]
 
 

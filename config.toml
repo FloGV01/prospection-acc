@@ -385,7 +385,8 @@ annee_prix = 2026                 # année du prix de départ
 duree = 15                        # Florent, 01/01/2027
 cout = [[100, 450], [250, 380], [1000, 300]]      # €/kWh, en ligne droite entre ces points
 repere = { garanti = 126, ans = 7, source = "contrat de 7 ans en Allemagne selon Aurora, 10/2025, lu en extrait" }
-marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207], ["Novembre et décembre", 138]]      # calculé, du 01/01 au 11/12/2026
+marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207], ["Novembre et décembre", 138]]      # k€ par MW et par an
+marche_source = "Calculé sur les enchères de RTE et les prix de gros, du 01/01 au 11/12/2026. On garde 90 % du meilleur score possible : c'est notre choix."
 # preuve : texte, vendeur, supposé ou toi. normal_seul : la valeur « normal » se règle, les deux autres restent.
 reglages = [
   { cle = "bat_hotes", nom = "Part laissée aux hôtes", unite = "% des recettes", prudent = 10, normal = 10, optimiste = 10, min = 0, max = 40, pas = 1, preuve = "supposé", source = "Sur les recettes, part de l'agrégateur déduite, puis divisée selon les kWh installés. Aucun taux français publié trouvé au 01/01/2027 : 10 % est notre choix." },
