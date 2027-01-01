@@ -37,12 +37,18 @@ Pour une centrale et ses voisins, répondre à quatre questions :
 ## Comment (`app/batterie.js`, aucun écran)
 
 ### 1. Qui peut héberger
-| Lieu | Condition | Sinon |
-|---|---|---|
-| Voisin | Consomme au moins 100 kW pendant 90 % de l'année (10e centile de sa courbe × 4). Étudiés : tous les voisins de la centrale sauf les refus, même ceux écartés pour leur prix du solaire | « Trop petit » |
-| Centrale avec complément de rémunération, appel d'offres, vente libre, ou ancien contrat arrêté avant le début | Possible. Dire : comptage séparé, et l'énergie rendue ne compte plus dans la boucle | |
-| Centrale en obligation d'achat (S21, S17) | Exclue : charge au solaire seulement | « Hors du groupe » |
-| Centrale « Contrat antérieur au S21 » sans réponse sur son ancien contrat | Exclue, avec la raison « contrat à demander » | |
+**Un voisin** peut héberger s'il consomme au moins 100 kW pendant 90 % de l'année : 10e centile de sa courbe, × 4, ÷ nombre de compteurs.
+- **Nombre de compteurs** : une adresse mesurée par Enedis peut en réunir plusieurs, et la batterie se pose derrière un seul. `nombre_de_sites` est déjà lu par `src/prospection/consommateurs.py` : l'exporter (`compteurs`) et reconstruire les données. Plusieurs compteurs : limite divisée par leur nombre, et « à vérifier » à l'écran. Inconnu : 1, et « à vérifier ».
+- Étudiés : tous les voisins de la centrale, même écartés pour leur prix du solaire. Exclus : refus, retirés par Florent, trop loin, d'accord avec une autre centrale.
+- **Un site, une batterie** : 26 gros sites seulement sont voisins de centrales, certains de 16 à la fois. L'écran dit « aussi voisin de N autres centrales ». Si une taille est déjà écrite pour lui ailleurs, il le dit et ne le prend pas au départ.
+
+**Une centrale** selon son contrat, tel que l'app le connaît ou que Florent l'a corrigé :
+
+| Contrat dans l'app | Batterie de la centrale |
+|---|---|
+| Complément de rémunération (`plancher.complement`), lauréat d'un appel d'offres, vente libre, ancien contrat arrêté avant le début | Possible. Dire : comptage séparé, et l'énergie rendue ne compte plus dans la boucle |
+| Obligation d'achat, S21 probable, S21 ou S17 | Exclue : charge au solaire seulement |
+| Contrat antérieur au S21, appel d'offres supposé sans complément, mise en service inconnue | Exclue pour l'instant : « contrat à demander » |
 
 Une consommation estimée (confiance B, C ou D) ou une courbe type se dit toujours à côté de la taille.
 
@@ -56,21 +62,22 @@ Une consommation estimée (confiance B, C ou D) ou une courbe type se dit toujou
 ### 3. L'argent
 Par an, de l'année 1 à 15, avant impôt, hors TVA, hors raccordement :
 - revenu brut (k€/MW) = plancher + (départ − plancher) × (1 − baisse)^(année − 2026) ;
-- hôte à prix fixe : plancher moins 7 k€/MW, chez lui seulement ;
+- hôte à prix fixe : départ et plancher moins 7 k€/MW, chez lui seulement, toute l'étude. Le contrat vient de ce que l'app sait déjà du voisin (`f_<voisin>_contrat`) ; indexé ou inconnu : prix du marché ;
 - recettes nettes = brut × MW × (1 − part de l'agrégateur) × (1 − usure × (rang de l'année − 1)) ;
 - avec une offre garantie, pendant sa durée : recettes nettes = offre × MW, sans part d'agrégateur ni usure ;
 - investisseur = recettes nettes × (1 − part des hôtes) − entretien × achat. Année 0 : − achat ;
-- achat = Σ kWh × prix au kWh. Prix selon la taille de chaque batterie, ou du groupe entier si l'achat est groupé.
+- achat = Σ kWh × prix au kWh. Prix selon la taille de chaque batterie, ou du groupe entier si l'achat est groupé, ou le prix saisi.
 
 Rendu : solde moyen par an (somme des flux ÷ 15), rendement (`Finance.tri`), année de remboursement, part de chaque hôte. Trois scénarios : prudent, normal, optimiste.
 
 ### 4. Les calculs à l'envers
 - **Part maximale pour les hôtes** au rendement visé, par scénario. « Rien » si l'investisseur n'y arrive pas même à 0 %.
-- **Revenu moyen nécessaire**, constant sur 15 ans, pour se rembourser et pour le rendement visé.
-- **Offre à demander** : le plus petit prix garanti, pendant la durée choisie, qui donne le rendement visé si le scénario prudent suit.
+- **Revenu moyen nécessaire**, constant sur 15 ans, pour se rembourser et pour le rendement visé. C'est un revenu brut : avant la part de l'agrégateur, avant celle des hôtes.
+- **Offre à demander** : le plus petit prix garanti, pendant la durée choisie, qui donne le rendement visé si le scénario prudent suit. Part de l'agrégateur déjà déduite, avant celle des hôtes.
+- **Prix d'achat maximal**, en €/kWh pour tout le groupe, qui donne le rendement visé en normal : c'est la demande à faire à un vendeur de batteries.
 
 ### 5. L'énergie
-Comparaison seulement, jamais ajoutée au revenu du marché. Sur les 35 040 quarts d'heure, avec les voisins gardés dans la boucle :
+Comparaison seulement, jamais ajoutée au revenu du marché. Sur les 35 040 quarts d'heure, avec les voisins gardés du calcul affiché (`e.gardes`, le cas le plus prudent). Un hôte hors de la boucle n'y joue pas. Personne dans la boucle : le bloc le dit, sans chiffre.
 - surplus : chaque batterie charge au prorata de sa puissance ;
 - manque : elles rendent, dans la limite de la puissance, de la réserve et, chez un voisin, de sa propre consommation ;
 - rendement aller et retour 85 %, moitié à la charge, moitié à la décharge ;
@@ -91,34 +98,39 @@ Comparaison seulement, jamais ajoutée au revenu du marché. Sur les 35 040 quar
 | Retrait à prix fixe, k€/MW/an | 7 | 7 | 7 | calculé |
 | Première année | 2028 | 2028 | 2028 | supposé |
 | Offre garantie, k€/MW/an et durée | 0, 7 ans | 0, 7 ans | 0, 7 ans | à saisir |
+| Achat groupé | non | non | non | à saisir |
+| Prix d'achat, €/kWh | vide : barème | vide | vide | à saisir, d'après un devis |
 
-Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, en ligne droite entre ces points. Contrat d'un voisin inconnu : au prix du marché, avec le chiffre à prix fixe écrit dessous.
+**Une valeur écrite par Florent** remplace les trois scénarios, comme dans le business plan, sauf pour la baisse et le plancher : elle ne change que « Normal ». Sinon les trois scénarios deviendraient identiques.
+
+Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, en ligne droite entre ces points. Si un contrat de voisin est inconnu, le résultat à prix fixe s'écrit dessous.
 
 ## Écrans (`app/batterie-vue.js`)
 | Onglet | Blocs |
 |---|---|
 | Analyse | « Une batterie commune ? » (une phrase, trois scénarios, règle provisoire, tailles, part des hôtes), « Ce qui ferait entrer l'investisseur », « Où la règle le permet » |
 | Prospect | « Qui peut rejoindre la batterie commune », « Ce que chaque site consomme 90 % du temps », « À demander » |
-| BP | L'investisseur, les hôtes, part maximale, revenu nécessaire et offre à demander, marché 2026, première année, effet sur la boucle |
+| BP | L'investisseur, les hôtes, part maximale, revenu nécessaire, offre et prix d'achat à demander, marché 2026, première année, effet sur la boucle |
 | Paramètres | Résultat, partage, batteries, marché, offre d'agrégateur |
 
 - Les blocs viennent après ceux qui existent. Le haut de l'Analyse (`app/decision.js`) ne change pas : la batterie ne change pas le verdict de la centrale.
-- Aucun hôte possible (90 centrales sur 147) : une seule ligne dans Analyse, « Aucun site assez gros pour une batterie », et rien ailleurs.
+- Aucun hôte possible : une seule ligne dans Analyse, « Aucun site assez gros pour une batterie », et rien ailleurs.
 - Tout graphique passe par `Schemas.mesures`, avec un repère vertical en plus.
 - L'alerte « règle provisoire » reste visible tant que la date des certificats (01/10/2027, dans `config.toml`) précède la mise en service.
 - Calcul fait seulement quand l'onglet est ouvert.
+- La maquette est la référence pour l'ordre des blocs et les textes : le plan les recopie.
 
 ## Enregistrer
 - Réglages : lignes `b_<portée>_bat_<réglage>`, comme ceux du business plan, pour une centrale, un projet ou toutes.
-- Tailles et contrat par hôte : une ligne par hôte, `h_<portée>_<hôte>` = `{ kw, fixe }`. La forme des clés (`FORME` dans `app/affinage.js`) est à étendre.
+- Taille par hôte : une ligne `h_<portée>_<hôte>`, en kW, 0 pour le retirer. Hors projet, la portée est la centrale ; dans un projet, le projet. La forme des clés (`FORME` dans `app/affinage.js`) est à étendre.
 - Une offre d'agrégateur reste dans la base de la page, jamais dans git.
 
 ## Contrôles
 - `tests/test_batterie.py` recalcule en Python : tailles, flux, rendements, calculs à l'envers, simulation d'énergie. `tests/test_batterie_vue.py` : textes, états vides, aucun tiret long.
-- Cas de référence, 1 000 + 250 + 150 kW, 10 % aux hôtes : achat 918 000 €. Investisseur −30 800, +4 700, +50 000 € par an ; 1,3 et 11,8 %. Hôtes en normal : 6 800, 1 700, 1 000 €. Offre 7 ans pour 8 % : 144, ou 130 en achat groupé.
-- Ces chiffres viennent de scripts jetables : ils servent de premier contrôle, pas de preuve.
+- Cas de référence, 1 000 + 250 + 150 kW, 10 % aux hôtes : achat 918 000 €. Investisseur −30 800, +4 700, +50 000 € par an ; 1,3 et 11,8 %. Hôtes en normal : 6 800, 1 700, 1 000 €. Offre 7 ans pour 8 % : 144, ou 130 en achat groupé. Revenu brut moyen nécessaire : 95 pour se rembourser, 144 pour 8 %. Prix d'achat maximal : 251 €/kWh, contre 328 en moyenne.
+- Ces chiffres viennent de scripts jetables, puis ont été refaits par un relecteur à partir des seules formules ci-dessus : identiques. Cela vérifie le calcul, pas les hypothèses du marché.
 
-## Mesuré sur les 147 centrales (estimé, règle ci-dessus, chaque centrale seule)
+## Mesuré (estimé, chaque centrale seule, nombre de compteurs non compté)
 | Groupe | Centrales | Rendement normal, médian | Optimiste, médian |
 |---|---|---|---|
 | Centrale et voisins | 13 | 2,3 % | 13,0 % |
@@ -126,7 +138,11 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 | Voisins seuls | 36 | 1,4 % | 11,9 % |
 | Aucun site | 90 | | |
 
-**Aucune centrale n'atteint 8 % en normal.** L'outil sert donc d'abord à préparer deux demandes : un prix garanti à un agrégateur, un prix groupé à un vendeur de batteries.
+- **Ces groupes ne s'additionnent pas** : 49 centrales se partagent les mêmes 26 sites.
+- Contrat : 21 centrales possibles, 107 en obligation d'achat, 19 à demander.
+- Compteurs, déduits de la classe de puissance : sur 57 gros sites des deux zones, 23 ont un seul compteur, 3 en ont plusieurs, 31 restent à vérifier. Ces chiffres baisseront sans doute.
+
+**Aucune centrale n'atteint 8 % en normal.** Le meilleur est à 3,4 %. L'outil sert donc d'abord à préparer deux demandes : un prix garanti à un agrégateur, un prix groupé à un vendeur de batteries.
 
 ## Choix de Claude, à corriger
 1. L'investisseur paie aussi la batterie de la centrale.
@@ -134,10 +150,11 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 3. Trois voisins au plus au départ.
 4. Un voisin écarté pour son prix du solaire peut héberger.
 5. Un scénario prudent en plus des deux de l'app : ici l'investisseur peut tout perdre.
-6. L'impôt n'est pas compté : il dépend de la société de l'investisseur.
+6. Une adresse à plusieurs compteurs : limite divisée par leur nombre.
+7. L'impôt n'est pas compté : il dépend de la société de l'investisseur.
 
 ## Hors de ce lot
 - Excel, PDF du producteur, carte de France, tri de l'accueil par batterie.
-- Liste des 80 sites assez gros pour une batterie, avec ou sans centrale (25 MW sur les deux zones, 54 loin de toute centrale). **Sans doute le meilleur lot suivant** : la réserve ne dépend pas de la boucle.
+- Liste des 57 sites assez gros pour une batterie, avec ou sans centrale (environ 15 MW sur les deux zones, 31 ne sont voisins d'aucune centrale). **Sans doute le meilleur lot suivant** : la réserve ne dépend pas de la boucle.
 - Puissance souscrite évitée, raccordement, emprunt, impôt.
 - Contrats entre investisseur et hôtes, pilotage, suivi des recettes : hors du périmètre de l'outil.

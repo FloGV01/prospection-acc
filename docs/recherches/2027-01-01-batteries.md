@@ -106,7 +106,7 @@ Données de l'application publiée, 147 centrales. Batterie à 50 % de la puissa
 
 - Chez un voisin : charge sur le solaire partagé négative (réseau et taxe dus à la charge) ; heures creuses vers heures pleines, hiver seulement, 3 à 5 €.
 - Contrats : 126 centrales probablement en obligation d'achat (21 MW), 21 probablement en appel d'offres (76 MW).
-- Voisins de plus de 250 MWh par an : 430 au total.
+- Voisins de plus de 250 MWh par an : 347 sites distincts (les deux zones se recouvrent).
 
 Limites : courbes types, prix estimés, contrat déduit de la date et de la puissance.
 
@@ -260,8 +260,9 @@ Ce qui change le résultat, 10 % laissés aux hôtes :
 
 - **Pour 8 %** : 144 k€/MW/an garantis 7 ans, part d'agrégateur déduite, même si le marché s'effondre ensuite. 130 avec un achat groupé, 180 sans la centrale.
 - **Part la plus grande à laisser pour 8 %** : aucune en prudent et en normal, 21,5 % en optimiste. Avec les 126 garantis et l'achat groupé : 7,5, 12,5 et 22 %.
-- **Sur les 147 centrales** : 57 peuvent avoir une batterie d'au moins 100 kW (13 centrale et voisins, 8 centrale seule, 36 voisins seuls), 90 aucune. En normal, le meilleur rendement est de 3,4 %. Règle : centrale en appel d'offres, et les trois plus gros voisins qui consomment cette puissance 90 % du temps, sur courbes types.
-- **Hors des boucles** : 80 sites des deux zones consomment au moins 100 kW 90 % du temps, 25 MW au total, et 26 seulement sont voisins d'une centrale. La réserve ne dépend pas de la boucle : un investisseur peut équiper les 54 autres sans centrale.
+- **Sur les 147 centrales** : 57 peuvent avoir une batterie d'au moins 100 kW (13 centrale et voisins, 8 centrale seule, 36 voisins seuls), 90 aucune. En normal, le meilleur rendement est de 3,4 %. Règle : centrale en appel d'offres, et les trois plus gros voisins qui consomment cette puissance 90 % du temps, sur courbes types. Ces groupes ne s'additionnent pas : 49 centrales se partagent les mêmes 26 sites, certains voisins de 16 centrales.
+- **Hors des boucles** : 57 sites distincts des deux zones consomment au moins 100 kW 90 % du temps, environ 15 MW, et 26 seulement sont voisins d'une centrale (8 MW). La réserve ne dépend pas de la boucle : un investisseur peut équiper les 31 autres sans centrale.
+- **Plusieurs compteurs à une adresse** : Enedis publie un total par adresse. Sur ces 57 sites, 23 n'ont qu'un compteur, 3 en ont plusieurs, 31 sont à vérifier (déduit de la classe de puissance, 0,35 de facteur de charge). Une batterie se pose derrière un seul compteur : les tailles sont donc un plafond.
 
 ### Repères trouvés
 - **Rendement attendu** : en France, 5 % de rendement pour 8 % de coût de l'argent ([Capstone](https://capstonedc.com/insights/europes-battery-storage-edge/), données 2025) [E]. Plus récent et contraire : au-delà de 10 % pour de grands projets de 2 h ([pilotable.fr citant pv magazine](https://pilotable.fr/stockage-bess-revenus-65-t1-2026/), 04/2026) [E].
