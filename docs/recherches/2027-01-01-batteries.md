@@ -10,8 +10,9 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 3. **126 centrales sur 147 sont probablement sous obligation d'achat** [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
 4. **Le meilleur emplacement est chez un voisin** : aucune limite de charge dans le texte d'Enedis, et un acteur français vend déjà la réserve secondaire derrière le compteur de sites industriels [E].
 5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans.
-6. **Tout dépend du contrat d'électricité du voisin.** À prix fixe, les trois scénarios perdent de l'argent [C].
+6. **Le contrat d'électricité du voisin compte, moins que prévu.** À prix fixe, un opérateur d'effacement peut vendre ses décalages (NEBCO) : on perd alors environ 7 k€/MW/an, pas tout [C]. Sans opérateur, les trois scénarios perdent. Cumul avec la réserve : aucune interdiction trouvée, à confirmer.
 7. **La prévision se remplace par un prix à demander** : 146 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, suffisent pour 250 kW [C]. Voir la partie 5.
+8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale rapporte plus (6,1 % contre 3,9 %), car les petites batteries coûtent plus cher [C]. Voir la partie 6.
 
 ## 1. Règles
 
@@ -126,7 +127,8 @@ Prix horaires français de 2015 à 2026 ([Ember](https://storage.googleapis.com/
 | 2026 | 86 | 101 | 74 |
 
 - Plancher retenu, 1 cycle par jour plus 9 de capacité : 56 (2024), **72 (moyenne 2024 à 2026)**, 95 (2026).
-- **Il suppose un site qui achète au prix du marché.** À prix fixe, il ne reste qu'environ 17 : décalage d'hiver (8) et capacité (9).
+- **Il suppose un site qui achète au prix du marché.** À prix fixe, sans opérateur, il ne reste qu'environ 17 : décalage d'hiver (8) et capacité (9).
+- **À prix fixe avec un opérateur d'effacement** : les baisses et les hausses de consommation se vendent au prix du marché, le fournisseur est compensé. Restent les pertes de la batterie, payées au prix du contrat : 8,0 k€/MW/an en 2024, 8,2 en 2025, 5,6 en 2026 pour 90 €/MWh tout compris [C]. Retenu : 7 de moins. Règles : partie 6.
 - Avant 2021, le plancher aurait été d'environ 24. Rien ne garantit les écarts de prix de 2024 à 2026.
 
 ### La réserve secondaire : prix mesurés
@@ -163,7 +165,7 @@ La part au-dessus du plancher baisse chaque année depuis 2026. Mise en service 
 | Optimiste | 15 % | 95 | 231 | 193 | 139 | 6,2 % | 10,6 % | 17,7 % |
 
 - La chute de 65 % est celle de la Grande-Bretagne entre 2022 et 2023, d'environ 156 à 53 k£/MW/an ([Modo](https://modoenergy.com/research/en/battery-energy-storage-revenues-evolution-gb)) [E].
-- Site à prix fixe, 250 kW : solde négatif dans les trois scénarios (-13 500, -9 100 et -2 900 € par an).
+- Site à prix fixe, 250 kW : -8 000, -1 000 et +8 000 € par an avec un opérateur d'effacement ; -13 500, -9 100 et -2 900 € sans.
 - **Ce tableau remplace celui de la partie 3** : celui-ci oubliait que la baisse court déjà avant la mise en service.
 
 ### La question retournée [C]
@@ -174,17 +176,65 @@ La part au-dessus du plancher baisse chaque année depuis 2026. Mise en service 
 
 Offre d'agrégateur à demander pour 250 kW, part déduite, qui donne 7 % même si le marché s'effondre ensuite (k€/MW/an) :
 
-| Durée garantie | Site au prix du marché | Site à prix fixe |
+| Durée garantie | Site au prix du marché | Site à prix fixe, sans opérateur |
 |---|---|---|
 | 5 ans | 179 | 210 |
 | 7 ans | 146 | 162 |
 | 10 ans | 121 | 127 |
 | 15 ans | 101 | 101 |
 
-## 6. Ce qui reste incertain
+## 6. Une batterie commune : centrale et voisins
+Idée étudiée : piloter la batterie de la centrale et celles des voisins comme une seule, puis partager la valeur au prorata de la capacité installée.
+
+### Ce que les règles permettent
+- **Groupe mixte en réserve** : un même groupe peut réunir injection, stockage et consommation. C'est un essai que RTE peut arrêter sans compensation. Conditions : pas seulement des sites de moins de 250 kW de réglage, production hors obligation d'achat, capacité impossible ou supérieure grâce au regroupement, clé de répartition de l'énergie par site. Si un site défaille, tout le groupe est touché. [RTE, chap. 4, 4.S.4](https://www.services-rte.com/files/live/sites/services-rte/files/RM-4-FREQUENCY%20ANCILLARY%20SERVICES-V02-20260101.zip) [S]
+- **Voisins seuls** : réserve secondaire ouverte à titre d'essai aux sites de consommation du réseau de distribution, certificats jusqu'au 01/10/2027. Même chapitre, 4.S.1 [S]
+- **Dans la boucle, les batteries restent séparées** : chacune suit la règle de son propre compteur (partie 1). Une batterie chez un voisin ne sert que lui. Une batterie de centrale chargée sur le réseau ne compte plus comme production partagée [S, lecture du tableau d'Enedis].
+- **Revente jour et nuit à prix fixe (NEBCO)** : baisses et hausses vendues sur le marché de gros depuis le 01/09/2025. Seuil de 100 kW par entité, hausses au plus égales aux baisses sur 7 jours, un seul opérateur par site. [CRE 2025-199](https://www.cre.fr/fileadmin/Documents/Deliberations/2025/250723_2025-199_NEBCO.pdf), [règles RTE chap. 5](https://www.cre.fr/fileadmin/Documents/Deliberations/2025/250723_2025-199_NEBCO_annexe_2_RM_5_NF.pdf) [S]
+- **Mesure** : compter la batterie à part du reste du site est encore un essai dans NEBCO. Le cumul avec l'ajustement est limité. [CRE, flexibilités, 27/11/2026](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/Rapport_2026_Flexibilites.pdf), partie 7.2.1 [S]
+- Aucune règle lue n'interdit NEBCO ou la réserve à un participant d'une autoconsommation collective. Aucune ne le confirme non plus.
+
+### Le calcul [C]
+Centrale d'exemple de 2 365 kW, appel d'offres probable. 1 000 kW à la centrale, 250 kW chez A, 150 kW chez B, 2 h partout. Achat 600 000, 190 000 et 128 000 €. Solde moyen par an sur 15 ans, achat compris, avant impôt, hors raccordement.
+
+| Groupe de 1 400 kW | Prudent | Normal | Optimiste |
+|---|---|---|---|
+| Solde par an | -25 200 € | +14 200 € | +64 600 € |
+| TRI | négatif | 3,9 % | 14,9 % |
+
+Partage, scénario normal. Le total ne change pas :
+
+| Montage | Centrale ou payeur | Voisin A | Voisin B |
+|---|---|---|---|
+| Chacun paie la sienne, recettes au prorata des kWh | +15 100 € | +200 € | -1 100 € |
+| Caisse commune, achats et recettes au prorata | +10 200 € | +2 500 € | +1 500 € |
+| Un seul paie, 20 % des recettes à l'hôte | +8 800 € | +3 400 € | +2 000 € |
+
+- Le prorata des kWh redonne à chacun ce que sa batterie aurait gagné seule. Il n'est juste que si toutes ont la même durée : la réserve paie des kW, la revente paie des kWh.
+- 20 % pour l'hôte est un choix : aucun taux français publié trouvé.
+
+Autres emplacements, scénario normal :
+
+| | Solde par an | TRI |
+|---|---|---|
+| 1 400 kW, tout à la centrale | +21 100 € | 6,1 % |
+| 1 000 kW à la centrale, sans les voisins | +15 100 € | 6,1 % |
+| Batterie commune sur trois sites | +14 200 € | 3,9 % |
+| Batterie commune, toutes achetées à 300 €/kWh | +21 100 € | 6,1 % |
+| Voisins A et B seuls | -900 € | négatif |
+| Voisins A et B seuls, un tiers paie, 20 % à l'hôte | -6 300 € | négatif |
+| 1 400 kW en solaire partagé seulement | -83 200 € | négatif |
+
+- L'écart entre « tout à la centrale » et « sur trois sites » vient seulement du prix d'achat supposé des petites batteries. Il peut se réduire si le raccordement coûte cher à la centrale, ou si les batteries évitent de la puissance souscrite chez les voisins (0 à 36 €/kW/an).
+- **126 centrales sur 147 sont probablement en obligation d'achat : leur batterie ne peut pas entrer dans le groupe.** Il ne reste alors que les voisins.
+- Revenu moyen pour que le groupe gagne 7 % : 124 k€/MW/an. Offre garantie 7 ans, part d'agrégateur déduite : 123, ou 131 si 20 % vont aux hôtes.
+- **Réserve primaire** : 42 €/MW par tranche de 4 h en 2025, soit au plus 92 k€/MW/an [C], contre 482 pour la réserve secondaire. [CRE, surveillance 2025](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/Rapport_de_surveillance_2025.pdf), p. 100 [S]
+
+## 7. Ce qui reste incertain
 - Revenu réel d'une petite batterie chez une entreprise, et partage avec l'agrégateur : demander une offre.
 - Contrat d'électricité du voisin, prix fixe ou prix du marché : il change le résultat du tout au tout.
-- Ce qu'un agrégateur sait valoriser chez un site à prix fixe : non trouvé.
+- Cumul, sur un même site, de la réserve, de NEBCO et de l'autoconsommation collective : à faire confirmer par un agrégateur.
+- Part laissée à l'hôte d'une batterie payée par un autre : aucun chiffre français trouvé.
 - Suite de l'expérimentation après le 01/10/2027.
 - Date réelle de la nouvelle convention Enedis.
 - Accise et puissance souscrite d'une batterie chez un voisin.
