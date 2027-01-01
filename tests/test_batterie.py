@@ -21,14 +21,15 @@ NUIT[:, :, :12] = 0.2
 VARIE = np.random.default_rng(3).integers(5_000, 65_536, (12, 3, 96)).astype(float)
 VARIE[0, 0, 0] = 65_535
 FORMES = {"PLAT": np.ones((12, 3, 96)), "NUIT": NUIT, "VARIE": VARIE}
-# Soleil de 12 h à 13 h : quatre quarts d'heure par jour.
+# Soleil de 12 h à 13 h, ou de 8 h à 9 h : quatre quarts d'heure par jour.
 MIDI = ((CAL.quart >= 48) & (CAL.quart < 52)).astype(float)
+MATIN = ((CAL.quart >= 32) & (CAL.quart < 36)).astype(float)
 
 
 @pytest.fixture(scope="module")
 def brut(tmp_path_factory):
     f = tmp_path_factory.mktemp("batterie") / "moteur.json"
-    f.write_text(json.dumps(app.moteur(CAL, FORMES, [MIDI])))
+    f.write_text(json.dumps(app.moteur(CAL, FORMES, [MIDI, MATIN])))
     return f
 
 
@@ -463,7 +464,25 @@ def test_la_duree_de_l_offre(reference):
     """Plus longue, l'offre à demander baisse ; le reste ne la regarde pas."""
     r = etudier(garanti_duree=15)
     assert r["offre"] < reference["offre"] and r["offre_groupe"] < reference["offre_groupe"]
-    assert (r["necessaire"], r["leviers"], r["prix_max"]) == (reference["necessaire"], reference["leviers"], reference["prix_max"])
+    for k in ("necessaire", "leviers", "prix_max", "part_deux"):      # part_deux prend les 7 ans du repère
+        assert r[k] == reference[k], k
+
+
+def test_un_prix_demande_ne_fait_jamais_perdre():
+    """Gagner beaucoup au début puis perdre : la valeur actuelle peut suivre, et le total rester en perte. Le prix annoncé doit tenir les deux."""
+    def tient(i, vise, **mis):
+        s = etudier(**mis)["scenarios"][i]
+        return s["solde"] >= 0 and s["tri"] is not None and s["tri"] >= vise and s["retour"] is not None
+
+    mis = dict(garanti_duree=1, entretien=6.4)      # une offre d'un an, puis un marché sous l'entretien
+    offre = etudier(**mis)["offre"]
+    assert offre > 890 and tient(0, 8, garanti=offre, **mis) and not tient(0, 8, garanti=offre - 1, **mis)
+    mis = dict(annee=2027, depart=600, baisse=50, plancher=40, usure=5, hotes=40, entretien=10, rendement=4)      # un marché très haut qui s'effondre
+    prix = etudier(**mis)["prix_max"]
+    assert prix < 90 and tient(1, 4, prix=prix, **mis) and not tient(1, 4, prix=prix + 1, **mis)
+    mis = dict(entretien=60, rendement=15, usure=5)      # un marché constant, mais une batterie qui s'use. Entretien hors des bornes du curseur : dedans, le cas n'existe pas
+    n = etudier(**mis)["necessaire"]
+    assert sum(flux(scenario(1, **mis), constant=n["viser"])["investisseur"]) >= 0 and n["viser"] == approx(n["rembourser"])
 
 
 def test_le_devis_passe_avant_le_bareme(reference):
@@ -564,9 +583,11 @@ def test_contre_python():
             tires["bat_garanti"] = [0] * 3
         if i % 3:
             tires["bat_prix"] = [0] * 3
+        if i % 5 == 0:      # une offre courte, puis un marché sous l'entretien : gagner au début, perdre ensuite
+            tires |= {"bat_garanti_duree": [2 + i // 5 % 3] * 3, "bat_entretien": [float(alea.integers(6, 11))] * 3, "bat_depart": [283] * 3, "bat_baisse": [65, 28, 15], "bat_plancher": [56, 72, 95]}
         tirages.append((groupe, tires))
-    r = regles("return v.t.map(([g, h], i) => ({ flux: [0, 1, 2].map(j => B.flux(g, Object.fromEntries(Object.entries(h).map(([k, x]) => [k, x[j]])), v.cfg)), etude: i < 10 ? B.etudier(g, h, v.cfg) : null }));", t=tirages, cfg=CFG)
-    trouves = {k: 0 for k in ("part", "offre", "offre_groupe", "prix_max", "viser")}
+    r = regles("return v.t.map(([g, h]) => ({ flux: [0, 1, 2].map(j => B.flux(g, Object.fromEntries(Object.entries(h).map(([k, x]) => [k, x[j]])), v.cfg)), etude: B.etudier(g, h, v.cfg) }));", t=tirages, cfg=CFG)
+    trouves = {k: 0 for k in ("part", "offre", "offre_groupe", "prix_max", "viser", "total")}
     for (groupe, tires), x in zip(tirages, r):
         cas = [{k: v[j] for k, v in tires.items()} for j in range(3)]
         kwh = 2 * np.array([g["kw"] for g in groupe], dtype=float)
@@ -575,31 +596,41 @@ def test_contre_python():
             assert f["achat"] == approx(achat, abs=1e-6)
             assert f["recettes"] == approx([0, *recettes], abs=1e-6)
             assert f["investisseur"] == approx([-achat, *(recettes * (1 - h["bat_hotes"] / 100) - h["bat_entretien"] / 100 * achat)], abs=1e-6)
-        if not x["etude"]:
-            continue
         # Les calculs à l'envers, ici par la formule directe : tout est proportionnel à la part, à l'offre, au prix ou au revenu.
-        e, h = x["etude"], cas[1]
-        v = (1 + h["bat_rendement"] / 100) ** -np.arange(1., 16)
+        # Chaque réponse se calcule deux fois, au rendement visé puis sans actualiser : l'investisseur doit gagner son taux sans finir en perte. La plus exigeante vaut.
+        e, h, rang = x["etude"], cas[1], np.arange(1, 16)
+        vise, total = (1 + h["bat_rendement"] / 100) ** -rang.astype(float), np.ones(15)
         charges = lambda escompte: 1 + h["bat_entretien"] / 100 * escompte.sum()      # un euro d'achat, entretien compris
-        garde, pendant, kw = 1 - h["bat_hotes"] / 100, np.arange(1, 16) <= h["bat_garanti_duree"], kwh.sum() / 2
-        achat, usure = float(kwh @ prix_python(groupe, h)), 1 - h["bat_usure"] / 100 * np.arange(15)
-        for p, c in zip(e["part"], cas):
-            plus_grande = 100 * (1 - achat * charges(v) / (recettes_python(groupe, c) @ v))
-            assert p == (None if plus_grande < 0 else np.floor(2 * plus_grande) / 2)
-        for cle, a in (("offre", achat), ("offre_groupe", float(kwh @ prix_python(groupe, h, True, True)))):
-            manque = a * charges(v) / garde - recettes_python(groupe, cas[0], 0) @ (v * ~pendant)
-            juste = max(1, int(np.ceil(manque / kw / (v @ pendant))))
-            assert e[cle] == (juste if juste <= 1000 else None)
-        assert e["prix_max"] == entier(garde * (recettes_python(groupe, h, 0) @ v) / charges(v) / kwh.sum(), 1, 2000)
-        for cle, escompte in (("viser", v), ("rembourser", np.ones(15))):
-            brut = achat * charges(escompte) / garde / ((1 - h["bat_agregateur"] / 100) * (usure @ escompte))
-            fixes = sum(g["kw"] for g in groupe if g["fixe"])
+        garde, pendant, kw = 1 - h["bat_hotes"] / 100, rang <= h["bat_garanti_duree"], kwh.sum() / 2
+        achat, usure = float(kwh @ prix_python(groupe, h)), 1 - h["bat_usure"] / 100 * (rang - 1)
+
+        def part(c, escompte):
+            return 100 * (1 - achat * charges(escompte) / (recettes_python(groupe, c) @ escompte))
+
+        def offre(a, escompte):
+            return (a * charges(escompte) / garde - recettes_python(groupe, cas[0], 0) @ (escompte * ~pendant)) / kw / (escompte @ pendant)
+
+        def prix_max(escompte):
+            return garde * (recettes_python(groupe, h, 0) @ escompte) / charges(escompte) / kwh.sum()
+
+        def revenu(escompte):
+            brut, fixes = achat * charges(escompte) / garde / ((1 - h["bat_agregateur"] / 100) * (usure @ escompte)), sum(g["kw"] for g in groupe if g["fixe"])
             juste = (brut + h["bat_fixe"] * fixes) / kw      # un prix du marché : les hôtes à prix fixe touchent moins
-            if juste < h["bat_fixe"] and fixes:      # ils ne touchent alors rien, les autres portent tout
-                juste = brut / (kw - fixes)
+            return brut / (kw - fixes) if fixes and juste < h["bat_fixe"] else juste      # sous leur retrait, ils ne touchent rien, les autres portent tout
+
+        for p, c in zip(e["part"], cas):
+            plus_grande = min(part(c, vise), part(c, total))
+            assert p == (None if plus_grande < 0 else np.floor(2 * plus_grande) / 2)
+        ensemble = float(kwh @ prix_python(groupe, h, True, True))
+        for cle, a in (("offre", achat), ("offre_groupe", ensemble)):
+            juste = max(1, int(np.ceil(max(offre(a, vise), offre(a, total)))))
+            assert e[cle] == (juste if juste <= 1000 else None)
+        assert e["prix_max"] == entier(min(prix_max(vise), prix_max(total)), 1, 2000)
+        for cle, juste in (("viser", max(revenu(vise), revenu(total))), ("rembourser", revenu(total))):
             assert e["necessaire"][cle] == (approx(juste, abs=1e-6) if juste <= 2000 else None)
         trouves["part"] += any(p is not None for p in e["part"])
         trouves["viser"] += e["necessaire"]["viser"] is not None
+        trouves["total"] += e["offre"] is not None and np.ceil(offre(achat, total)) > max(1, np.ceil(offre(achat, vise)))      # là où la valeur actuelle seule se tromperait
         for k in ("offre", "offre_groupe", "prix_max"):
             trouves[k] += e[k] is not None
     assert min(trouves.values()) >= 3, trouves      # des tirages qui ne trouvent rien ne prouveraient rien
@@ -672,6 +703,18 @@ def test_l_energie_face_au_cout(brut):
 def test_chez_un_voisin_c_est_la_charge_qui_se_partage(brut):
     g = energie(brut, [chez("v")], [GARDE])["gardes"]
     assert (g["plus_mwh"], g["gain"]) == (approx(36.5, rel=1e-4), approx(602.25, rel=1e-4))      # il paie ce qui est rendu, le producteur renonce à ce qui est chargé
+
+
+def test_l_energie_de_deux_producteurs(brut):
+    """Une boucle réunie par boucle.js : 400 kWh à midi chez l'un, 200 le matin chez l'autre, et v qui consomme 10 kWh par quart d'heure.
+    Par jour, 80 partagés et 520 en trop. Chaque batterie de 100 kW charge 100 à midi et 80 le matin ; les 306 rendus tiennent dans la consommation."""
+    producteurs = [LIBRE | {"id": i, "nom": i, "production": n, "kwh_an": kwh} for n, (i, kwh) in enumerate((("c1", 146_000), ("c2", 73_000)))]
+    r = js(f"{REGLES} {MALADES} const c = require({json.dumps(str(config.RACINE / 'app' / 'boucle.js'))}).assembler(M, v.p[0], {{ producteurs: v.p, voisins: [] }});"
+           "const r = B.energie({ moteur: M, e: { centrale: c, rangs: v.l, gardes: v.l, hors: [], plancher: [55, 60, 65] }, groupe: v.g, etude: B.etudier(v.g, v.h, v.cfg), cfg: v.cfg, entretien: 2.2 }); return { r, malades: malades(r) };",
+           brut, p=producteurs, l=[GARDE], g=[A_LA_CENTRALE, A_LA_CENTRALE | {"cle": "c2"}], h=hypotheses(), cfg=CFG)
+    energies = {"nombre": 1, "deja_mwh": .080 * 365, "surplus_mwh": .520 * 365, "plus_mwh": .306 * 365}
+    assert r["malades"] == [] and r["r"]["tous"] == approx(energies, rel=1e-4)
+    assert r["r"]["gardes"] == approx(energies | {"batteries": 2, "prix": 90, "vente": 60, "gain": (.306 * 90 - .360 * 60) * 365, "cout_an": 15_960}, rel=1e-4)
 
 
 def test_le_prix_moyen_des_voisins_gardes(brut):

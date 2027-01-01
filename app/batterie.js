@@ -97,9 +97,10 @@ const Batterie = ((B, F) => {
   }
 
   /* ---------- Les calculs à l'envers ---------- */
-  /* Ce que valent ces flux aujourd'hui, à ce taux en %. Positif ou nul : l'investisseur gagne au moins ce taux. Bien plus court que de chercher le taux à chaque essai. */
-  const valeur = (l, taux) => somme(l.map((f, t) => f / (1 + taux / 100) ** t));
-  const atteint = (groupe, h, cfg) => valeur(flux(groupe, h, cfg).investisseur, h.bat_rendement) >= 0;
+  /* L'investisseur gagne au moins ce taux, en % : la valeur actuelle de ses flux n'est pas négative, et leur total non plus. Les deux comptent : s'il gagne beaucoup
+     au début puis perd, la première peut suivre alors qu'il finit en perte, sans aucun rendement. Bien plus court que de chercher le taux à chaque essai. */
+  const gagne = (l, taux) => somme(l) >= 0 && somme(l.map((f, t) => f / (1 + taux / 100) ** t)) >= 0;
+  const atteint = (groupe, h, cfg) => gagne(flux(groupe, h, cfg).investisseur, h.bat_rendement);
   /* Par moitiés, entre deux entiers. premier : le plus petit qui convient, si tous les suivants conviennent aussi. dernier : le plus grand, si tous les précédents conviennent. null : aucun. */
   function premier(a, b, convient) { if (!convient(b)) return null; while (a < b) { const m = Math.floor((a + b) / 2); convient(m) ? b = m : a = m + 1; } return b; }
   function dernier(a, b, convient) { if (!convient(a)) return null; while (a < b) { const m = Math.ceil((a + b) / 2); convient(m) ? a = m : b = m - 1; } return a; }
@@ -109,7 +110,7 @@ const Batterie = ((B, F) => {
   const partMax = (groupe, h, cfg) => { const n = dernier(0, 200, n => atteint(groupe, { ...h, bat_hotes: n / 2 }, cfg)); return n === null ? null : n / 2; };
   /* Le prix que le marché doit payer, le même chaque année, pour donner ce taux : en k€/MW, à comparer à sa courbe. Un hôte à prix fixe en touche moins. */
   function revenu(groupe, h, cfg, taux) {
-    const convient = x => valeur(flux(groupe, h, cfg, x).investisseur, taux) >= 0; let a = 0, b = 2000; if (!convient(b)) return null;
+    const convient = x => gagne(flux(groupe, h, cfg, x).investisseur, taux); let a = 0, b = 2000; if (!convient(b)) return null;
     for (let i = 0; i < 45; i++) { const m = (a + b) / 2; convient(m) ? b = m : a = m; }
     return b;
   }
