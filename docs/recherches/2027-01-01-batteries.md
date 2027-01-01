@@ -9,6 +9,9 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 2. **Le revenu vient du marché, surtout de la réserve secondaire (aFRR).** Il est élevé en 2025 et 2026, et très instable.
 3. **126 centrales sur 147 sont probablement sous obligation d'achat** [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
 4. **Le meilleur emplacement est chez un voisin** : aucune limite de charge dans le texte d'Enedis, et un acteur français vend déjà la réserve secondaire derrière le compteur de sites industriels [E].
+5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans.
+6. **Tout dépend du contrat d'électricité du voisin.** À prix fixe, les trois scénarios perdent de l'argent [C].
+7. **La prévision se remplace par un prix à demander** : 146 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, suffisent pour 250 kW [C]. Voir la partie 5.
 
 ## 1. Règles
 
@@ -76,6 +79,8 @@ Aucun prix français officiel ou indépendant trouvé. Valeurs retenues par juge
 - **Aucun revenu audité d'une petite batterie derrière compteur trouvé.**
 
 ### Rentabilité sur 15 ans [C]
+Remplacée par les trois scénarios de la partie 5. Gardée pour contrôle des formules.
+
 TRI avant impôt, agrégateur à 20 %, usure de 2,2 points par an, hors raccordement et réseau.
 
 | Revenu de marché, k€/MW/an | 100 kW | 250 kW | 1 MW |
@@ -103,8 +108,83 @@ Données de l'application publiée, 147 centrales. Batterie à 50 % de la puissa
 
 Limites : courbes types, prix estimés, contrat déduit de la date et de la puissance.
 
-## 5. Ce qui reste incertain
+## 5. Prévoir les revenus
+Aucune prévision française gratuite et chiffrée n'a été trouvée. Elles sont vendues (Modo, Aurora, Clean Horizon). D'où cette méthode : mesurer un plancher et une vitesse de baisse, puis retourner la question.
+
+### Le plancher : revente jour et nuit, plus capacité [C]
+Prix horaires français de 2015 à 2026 ([Ember](https://storage.googleapis.com/emb-prod-bkt-publicdata/public-downloads/price/outputs/european_wholesale_electricity_price_data_hourly.zip), CC BY). Batterie de 1 MW et 2 MWh, rendement de 85 %, hors frais de réseau. En k€/MW/an.
+
+| Année | 1 cycle par jour | 2 cycles par jour | Plan de la veille rejoué |
+|---|---|---|---|
+| 2019 | 15 | 17 | 11 |
+| 2020 | 15 | 17 | 11 |
+| 2021 | 40 | 48 | 29 |
+| 2022 | 90 | 105 | 57 |
+| 2023 | 47 | 60 | 36 |
+| 2024 | 47 | 60 | 36 |
+| 2025 | 56 | 72 | 46 |
+| 2026 | 86 | 101 | 74 |
+
+- Plancher retenu, 1 cycle par jour plus 9 de capacité : 56 (2024), **72 (moyenne 2024 à 2026)**, 95 (2026).
+- **Il suppose un site qui achète au prix du marché.** À prix fixe, il ne reste qu'environ 17 : décalage d'hiver (8) et capacité (9).
+- Avant 2021, le plancher aurait été d'environ 24. Rien ne garantit les écarts de prix de 2024 à 2026.
+
+### La réserve secondaire : prix mesurés
+Résultats d'enchères de RTE, du 01/01 au 11/12/2026, pas de 15 minutes, lus dans une copie publique ([rte-balancing-forecast](https://github.com/pxsh78/rte-balancing-forecast), sans licence vue : pour l'analyse seulement). L'application devra les prendre chez RTE ([data.rte-france.com](https://data.rte-france.com), compte gratuit). Prix de 2025 : CRE, surveillance 2025, p. 101 [S].
+
+| €/MW/h, hausse et baisse | 2025 | 2026 |
+|---|---|---|
+| Janvier à mars | 44 | 27 |
+| Avril à juin | 67 | 44 |
+| Juillet à septembre | 75 | 68 |
+| Octobre | 45 | 31 |
+| Novembre | 31 | 17 |
+| Décembre | 25 | 12 (11 jours) |
+| **Moyenne** | **55** | **40, soit -28 %** |
+
+- Contrôles de la copie : juin 2024 redonne le prix régulé de 22,10 cité par la CRE ; les besoins de septembre et d'octobre (868 et 660 MW) sont ceux cités par GreenUnivers.
+- L'été tient grâce aux heures où RTE doit faire démarrer des centrales thermiques (CRE, p. 101-102 [S]).
+- Une seule baisse annuelle est mesurée : ce n'est pas une tendance établie.
+
+### Ce qu'une batterie en aurait tiré en 2026 [C]
+Réserve et marché de la veille optimisés ensemble, 2 h d'énergie gardées par MW offert, hors énergie d'activation.
+
+- Prévision parfaite : 315 k€/MW/an, dont 231 de réserve et 83 de revente. Modo annonce 328 sur 12 mois à octobre [E].
+- Retenu : 90 % de ce score, soit **283**. Ce 90 % est un choix, aucune mesure trouvée.
+- Par période, à 90 % : 177 de janvier à mars, 381 d'avril à septembre, 207 en octobre, 138 en novembre et décembre.
+
+### Trois scénarios [C]
+La part au-dessus du plancher baisse chaque année depuis 2026. Mise en service en 2028.
+
+| Scénario | Baisse par an | Plancher | 2028 | 2030 | 2035 | TRI 100 kW | TRI 250 kW | TRI 1 MW |
+|---|---|---|---|---|---|---|---|---|
+| Prudent | 65 % | 56 | 84 | 59 | 56 | négatif | négatif | négatif |
+| Normal | 28 %, comme mesuré | 72 | 181 | 129 | 83 | négatif | 0,3 % | 6,1 % |
+| Optimiste | 15 % | 95 | 231 | 193 | 139 | 6,2 % | 10,6 % | 17,7 % |
+
+- La chute de 65 % est celle de la Grande-Bretagne entre 2022 et 2023, d'environ 156 à 53 k£/MW/an ([Modo](https://modoenergy.com/research/en/battery-energy-storage-revenues-evolution-gb)) [E].
+- Site à prix fixe, 250 kW : solde négatif dans les trois scénarios (-13 500, -9 100 et -2 900 € par an).
+- **Ce tableau remplace celui de la partie 3** : celui-ci oubliait que la baisse court déjà avant la mise en service.
+
+### La question retournée [C]
+| | 100 kW | 250 kW | 1 MW |
+|---|---|---|---|
+| Revenu moyen pour rembourser, k€/MW/an | 118 | 100 | 79 |
+| Revenu moyen pour gagner 7 % | 170 | 143 | 113 |
+
+Offre d'agrégateur à demander pour 250 kW, part déduite, qui donne 7 % même si le marché s'effondre ensuite (k€/MW/an) :
+
+| Durée garantie | Site au prix du marché | Site à prix fixe |
+|---|---|---|
+| 5 ans | 179 | 210 |
+| 7 ans | 146 | 162 |
+| 10 ans | 121 | 127 |
+| 15 ans | 101 | 101 |
+
+## 6. Ce qui reste incertain
 - Revenu réel d'une petite batterie chez une entreprise, et partage avec l'agrégateur : demander une offre.
+- Contrat d'électricité du voisin, prix fixe ou prix du marché : il change le résultat du tout au tout.
+- Ce qu'un agrégateur sait valoriser chez un site à prix fixe : non trouvé.
 - Suite de l'expérimentation après le 01/10/2027.
 - Date réelle de la nouvelle convention Enedis.
 - Accise et puissance souscrite d'une batterie chez un voisin.
