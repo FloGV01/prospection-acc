@@ -68,6 +68,27 @@ def test_la_page_charge_les_onglets_avant_la_fiche():
     assert page.index('src="onglets.js"') < page.index('src="fiche.js"') and 'id="onglets"' in page and 'id="bref"' in page
 
 
+def test_la_batterie_est_la_derniere_zone_de_chaque_onglet():
+    """Une zone par onglet, cachée tant qu'elle est vide : ce qui la précède ne bouge pas."""
+    fiche = (APP / "fiche.js").read_text()
+    panneaux = fiche[fiche.index("Onglets.panneaux({"):fiche.index("}, onglet);")]
+    debuts = [panneaux.index(f"\n{cle}: `") for cle in ("prix", "parametres", "centrale", "recruter")] + [len(panneaux)]
+    assert debuts == sorted(debuts)
+    for (a, b), zone, avant in zip(zip(debuts, debuts[1:]), ("bp", "parametres", "analyse", "prospect"), ('id="bp"', 'id="r-${k}"', 'id="jour-type"', 'id="recruter"')):
+        h = f'<div class="bat" id="bat-{zone}" hidden></div>'
+        morceau = panneaux[a:b].rstrip("`,\n ")
+        assert morceau.endswith(h) and avant in morceau and fiche.count(f'id="bat-{zone}"') == 1, zone
+        ouverts = re.sub(r"\$\{[^{}]*\}", "", morceau[:-len(h)])
+        assert ouverts.count("<div") == ouverts.count("</div>"), zone      # enfant direct du panneau
+
+
+def test_la_page_charge_la_batterie_apres_ce_qu_elle_lit():
+    page = (APP / "index.html").read_text()
+    rang = {n: page.index(f'src="{n}.js"') for n in ("moteur", "finance", "batterie", "schemas", "plan", "batterie-vue", "fiche")}
+    assert max(rang["moteur"], rang["finance"]) < rang["batterie"] < rang["fiche"]
+    assert max(rang["schemas"], rang["plan"], rang["batterie"]) < rang["batterie-vue"] < rang["fiche"]
+
+
 def test_chaque_identifiant_est_unique_dans_la_page():
     ids = re.findall(r'\bid="([^"]+)"', (APP / "index.html").read_text())
     assert len(ids) == len(set(ids))
