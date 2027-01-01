@@ -7,7 +7,7 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 ## À retenir
 1. **L'autoconsommation collective ne paie pas une batterie.** Elle rapporte 3 à 5 €/kWh installé et par an, pour un coût d'environ 50 [C].
 2. **Le revenu vient du marché, surtout de la réserve secondaire (aFRR).** Il est élevé en 2025 et 2026, et très instable.
-3. **126 centrales sur 147 sont probablement sous obligation d'achat** [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
+3. **107 centrales sur 147 sont probablement sous obligation d'achat**, et 19 ont un contrat à demander [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
 4. **Le meilleur emplacement est chez un voisin** : aucune limite de charge dans le texte d'Enedis, et un acteur français vend déjà la réserve secondaire derrière le compteur de sites industriels [E].
 5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans.
 6. **Le contrat d'électricité du voisin compte, moins que prévu.** À prix fixe, un opérateur d'effacement peut vendre ses décalages (NEBCO) : on perd alors environ 7 k€/MW/an, pas tout [C]. Sans opérateur, les trois scénarios perdent. Cumul avec la réserve : aucune interdiction trouvée, à confirmer.
@@ -105,7 +105,7 @@ Données de l'application publiée, 147 centrales. Batterie à 50 % de la puissa
 | 0 €/MWh | 15 | 12 |
 
 - Chez un voisin : charge sur le solaire partagé négative (réseau et taxe dus à la charge) ; heures creuses vers heures pleines, hiver seulement, 3 à 5 €.
-- Contrats : 126 centrales probablement en obligation d'achat (21 MW), 21 probablement en appel d'offres (76 MW).
+- Contrats : 107 centrales probablement en obligation d'achat et 19 à demander (21 MW ensemble), 21 probablement en complément de rémunération (76 MW).
 - Voisins de plus de 250 MWh par an : 347 sites distincts (les deux zones se recouvrent).
 
 Limites : courbes types, prix estimés, contrat déduit de la date et de la puissance.
@@ -232,7 +232,7 @@ Autres emplacements, scénario normal :
 Effet du solaire partagé seul, batterie par batterie : +144 MWh par an, sur 172 de surplus. Une première mesure comptait une seule batterie : +137.
 
 - L'écart entre « tout à la centrale » et « sur trois sites » vient seulement du prix d'achat supposé des petites batteries. Il peut se réduire si le raccordement coûte cher à la centrale, ou si les batteries évitent de la puissance souscrite chez les voisins (0 à 36 €/kW/an).
-- **126 centrales sur 147 sont probablement en obligation d'achat : leur batterie ne peut pas entrer dans le groupe.** Il ne reste alors que les voisins.
+- **107 centrales sur 147 sont probablement en obligation d'achat : leur batterie ne peut pas entrer dans le groupe.** 19 autres ont un contrat à demander. Il ne reste alors que les voisins.
 - Revenu moyen pour que le groupe gagne 7 % : 124 k€/MW/an. Offre garantie 7 ans, part d'agrégateur déduite : 123, ou 131 si 20 % vont aux hôtes.
 - **Réserve primaire** : 42 €/MW par tranche de 4 h en 2025, soit au plus 92 k€/MW/an [C], contre 482 pour la réserve secondaire. [CRE, surveillance 2025](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/Rapport_de_surveillance_2025.pdf), p. 100 [S]
 
