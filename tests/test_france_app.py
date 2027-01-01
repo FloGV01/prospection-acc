@@ -126,12 +126,12 @@ def test_sans_zone_prete_le_projet_se_cree_et_attend():
 
 
 def test_dans_une_zone_prete_le_projet_s_ouvre_tout_de_suite():
-    travail = {"p_17W1_vente": {"valeur": 80}, "c_17W1_aaa": {"valeur": {"etat": "retire"}}, "b_17W1_montage": {"valeur": 4000}}
+    travail = {"p_17W1_vente": {"valeur": 80}, "c_17W1_aaa": {"valeur": {"etat": "retire"}}, "b_17W1_montage": {"valeur": 4000}, "h_17W1_bbb": {"valeur": 250}, "h_17W1_aaa": {"valeur": 0}}
     avant, projets, va = carte("const avant = vu(); geste('france-creer'); return [avant, app.projets, va];", zones=PRETE, centrales=["17W1"], lignes=travail)
     assert "Créer un projet" in avant and "Zone prête : Plaine de l'Ain." in texte(avant) and 'data-id="17W1"' in avant and "Ouvrir sa fiche" in avant
     (cle, p), = projets.items()
     assert va == [["240100883", "17W1", cle]] and p["lieu"] == ""
-    assert p["prix"] == {"vente": 80} and p["choix"] == {"aaa": {"etat": "retire"}} and p["bp"] == {"montage": 4000}      # comme depuis la fiche
+    assert p["prix"] == {"vente": 80} and p["choix"] == {"aaa": {"etat": "retire"}} and p["bp"] == {"montage": 4000} and p["tailles"] == {"bbb": 250, "aaa": 0}      # comme depuis la fiche
 
 
 def test_un_projet_deja_cree_s_ouvre_au_lieu_d_etre_refait():

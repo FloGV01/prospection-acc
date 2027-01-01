@@ -45,7 +45,7 @@ function resserrer() {
   const [x] = manque.l; if (!x) return "";
   return `<div id="manque"><h4>${x.a === "organisateur" ? "À chiffrer d'abord" : x.a === "voisin" ? "À demander d'abord au voisin" : "À demander d'abord au producteur"}</h4>${x.gain ? Schemas.mesures([{ nom: x.titre, val: `${euro(x.gain[0])} à ${euro(x.gain[1])}`, cap: "Gain par an, selon la réponse", de: x.gain[0], a: x.gain[1] }]) : `<p>${esc(x.titre)}</p>`}</div>`;
 }
-const aLui = p => [p.choix, p.prix, p.bp, p.cercle || {}, p.optimum || {}, p.producteurs || {}].some(o => Object.keys(o).length);
+const aLui = p => [p.choix, p.prix, p.bp, p.tailles || {}, p.cercle || {}, p.optimum || {}, p.producteurs || {}].some(o => Object.keys(o).length);
 function verdict() {
   const d = e.depart, dehors = e.hors.filter(v => !["prix", "optimum"].includes(v.etat));
   const ailleurs = dehors.filter(v => v.etat === "ailleurs").length, loin = dehors.filter(v => v.etat === "loin").length, sortis = dehors.length - ailleurs - loin;
@@ -543,7 +543,7 @@ function changerEtat(cle, etat) {
 /* Toutes les corrections visibles sur cette fiche, avec de quoi les remettre. */
 function revenir() {
   const avant = app.corrections.tout(), a = app.commun(c) || {}, ids = []; let voisins = 0;
-  if (app.leProjet(c)) return effacer(Object.keys(avant).filter(id => new RegExp(`^[cpboe]_${app.projet}_`).test(id) && avant[id].valeur !== null), avant, "Choix de ce projet effacés. Les accords et les vraies valeurs restent.");
+  if (app.leProjet(c)) return effacer(Object.keys(avant).filter(id => new RegExp(`^[cpboeh]_${app.projet}_`).test(id) && avant[id].valeur !== null), avant, "Choix de ce projet effacés. Les accords et les vraies valeurs restent.");
   for (const k in a.choix) ids.push(A.ligne.choix(c.id, k)); for (const k in a.convenus) ids.push(A.ligne.convenu(c.id, k)); for (const k in a.ajoutes) ids.push(A.ligne.ajout(c.id, k)); for (const k in a.prix) ids.push(A.ligne.prix(app.portee_ecriture(c), k));
   if (a.cercle) ids.push(A.ligne.cercle(c.id)); if (a.optimum) ids.push(A.ligne.optimum(c.id));
   for (const k in app.implantations[c.id]) ids.push(A.ligne.implantation(c.id, k)); app.placer.oublier();
@@ -827,7 +827,7 @@ function garderProjet() {
   if (erreur) { v.erreur = erreur; rafraichir(); $('#projet-f [name="nom"]').focus(); return false; }
   if (!v.neuf) { projetv = null; const l = Projets.changements(app.projet, v.avant, v); if (Object.keys(l).length) ecrire(l); rafraichir(); return true; }
   const id = Projets.identifiant();
-  ecrire({ ...Projets.creer(id, { nom, centrale: c.id, zone: app.zoneOuverte }, app.commun(c), app.plan(c)[c.id], Projets.repere(e, jourAuj(), app.reglages)), ...Projets.champ(id, "etape", v.etape), ...(v.note.trim() ? Projets.champ(id, "note", v.note.trim()) : {}) }); app.projet = id; projetv = null; rafraichir(); return true;
+  ecrire({ ...Projets.creer(id, { nom, centrale: c.id, zone: app.zoneOuverte }, app.commun(c), app.plan(c)[c.id], Projets.repere(e, jourAuj(), app.reglages), app.taillesDe(c)), ...Projets.champ(id, "etape", v.etape), ...(v.note.trim() ? Projets.champ(id, "note", v.note.trim()) : {}) }); app.projet = id; projetv = null; rafraichir(); return true;
 }
 function basculerVoisin(cle, montrer) {
   if (montrer) allerOnglet("recruter");

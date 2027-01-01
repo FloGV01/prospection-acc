@@ -101,3 +101,11 @@ def test_aucun_bouton_de_l_accueil_ne_change_de_nom():
 def test_l_action_a_faire_ecrit_les_noms_lisiblement():
     code = f"const K = require({json.dumps(str(APP / 'calculs.js'))}); process.stdout.write(K.prochaineAction({{ exploitant: {{ nom: 'CENTRALES PHOTOVOLTAIQUES PS 5' }} }}, {{ verdict: 'interessant', nombre: 3 }}))"
     assert "Centrales Photovoltaiques PS 5" in subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20).stdout
+
+
+def test_les_deux_creations_de_projet_passent_les_tailles():
+    """Sans elles, un projet perdrait les tailles de sa centrale sans aucune erreur."""
+    for fichier, attendu in (("fiche.js", "app.taillesDe(c))"), ("carte-france.js", "app.tailles[l.id])")):
+        code = (APP / fichier).read_text()
+        appels = re.findall(r"Projets\.creer\(.*", code)
+        assert len(appels) == 1 and attendu in appels[0], fichier

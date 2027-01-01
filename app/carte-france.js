@@ -126,7 +126,7 @@ const CarteFrance = (app, { lireFichier, ouvrirPanneau, visible, revenir, ouvrir
   function creer() {
     const l = lignes.find(l => l.id === depliee); if (!l || projetDe(l)) return;
     const id = Projets.identifiant(), zone = zoneDe(l), nom = Projets.nomLibre(l.nom ? casse(l.nom) : `${l.commune} ${nb(l.kw)} kW`, app.projets);
-    app.corrections.ecrire(Projets.creer(id, { nom, centrale: l.id, zone: l.epci, lieu: zone ? "" : [l.commune, l.interco].filter(Boolean).join(", ") }, app.affinages[l.id], app.bp[l.id]));
+    app.corrections.ecrire(Projets.creer(id, { nom, centrale: l.id, zone: l.epci, lieu: zone ? "" : [l.commune, l.interco].filter(Boolean).join(", ") }, app.affinages[l.id], app.bp[l.id], undefined, app.tailles[l.id]));
     if (zone) ouvrirProjet(l.epci, l.id, id); else cree = performance.now();
   }
 

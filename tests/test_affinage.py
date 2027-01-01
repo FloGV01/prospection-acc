@@ -717,6 +717,19 @@ def test_les_reglages_du_business_plan():
     assert r == {"r": {"tous": {"turpe_pct": 3}, "c1": {"montage": 2000, "fin": "2032-01-01"}}, "l": "b_c1_turpe_pct", "ok": True, "non": False, "efface": ["b_N1_montage"]}
 
 
+def test_une_taille_de_batterie_a_sa_ligne():
+    r = js("""return [A.ligne.taille("17W1", "39940df0667d"), ...["h_17W1_39940df0667d", "h_Pabcd1234_x12345", "h_17W1", "h_17W1_a_b", 'h_17W1_"x', "h__a"].map(i => A.ligneValide(i, { valeur: 0 }))];""")
+    assert r == ["h_17W1_39940df0667d", True, True, False, False, False, False]
+
+
+def test_supprimer_une_centrale_ajoutee_emporte_ses_tailles():
+    """Une taille à 0 est un choix : elle part et revient comme les autres."""
+    l = {"h_N12345678_a": {"valeur": 250}, "h_N12345678_N12345678": {"valeur": 0}, "h_N12345678_b": {"valeur": None}, "h_c1_a": {"valeur": 100}, "h_c1_N12345678": {"valeur": 100}}
+    r = js("return A.supprimer(v.l, 'N12345678');", l=l)
+    siennes = ["h_N12345678_a", "h_N12345678_N12345678"]
+    assert r == {"efface": {k: {"valeur": None} for k in siennes}, "remet": {k: l[k] for k in siennes}}
+
+
 # ---------- Un cercle choisi par Florent remplace le cercle habituel ----------
 ROND = {"x": 0.1, "y": 0, "m": [100, 0], "de": [0, 0], "voisins": [["a", 300]]}
 ICI = {"x": 0, "y": 0}

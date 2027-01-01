@@ -8,6 +8,8 @@ const Projets = ((K, Z, B) => {
   const FAITS_BP = ["fin", "ecrit", "neuve", "support"], estProjet = id => /^P[A-Za-z0-9]{8}$/.test(id);
   const objet = o => o && typeof o === "object" && !Array.isArray(o) ? o : {}, nombre = v => typeof v === "number" && Number.isFinite(v);
   const texte = (v, max) => typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : "";
+  /* Une taille de batterie, en kW : 0 (hôte retiré exprès) à 1 000. Filtre de forme, lu avant les réglages, partagé avec affinage.js : si kw_max monte dans config.toml, le monter ici aussi. */
+  const TAILLE_MAX = 1000, estTaille = v => nombre(v) && v >= 0 && v <= TAILLE_MAX, lireTailles = o => Object.fromEntries(Object.entries(objet(o)).filter(([, v]) => estTaille(v)));
   const jour = v => typeof v === "string" && /^20\d\d-\d\d-\d\d$/.test(v);
   const sauf = (o, cles) => Object.fromEntries(Object.entries(objet(o)).filter(([k]) => !cles.includes(k)));
   const ecartes = choix => Object.fromEntries(Object.entries(objet(choix)).filter(([, v]) => objet(v).etat === "retire").map(([k, v]) => [k, { etat: "retire", ...(v.qui ? { qui: v.qui } : {}) }]));
@@ -22,7 +24,7 @@ const Projets = ((K, Z, B) => {
   /* brut : les lignes de la base, rangées par champ. Sans nom ni centrale, ce n'est pas un projet. */
   function lire(brut) {
     const nom = texte(brut.nom, NOM_MAX), centrale = /^[A-Za-z0-9]+$/.test(brut.centrale) && typeof brut.centrale === "string" ? brut.centrale : ""; if (!nom || !centrale) return null;
-    return { nom, centrale, zone: Z.de(brut.zone), lieu: texte(brut.lieu, LIEU_MAX), etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, optimum: objet(brut.optimum).voisins ? brut.optimum : null, bp: sauf(brut.bp, FAITS_BP), producteurs: B.lire(brut.producteurs) };
+    return { nom, centrale, zone: Z.de(brut.zone), lieu: texte(brut.lieu, LIEU_MAX), etape: Object.hasOwn(ETAPES, brut.etape) ? brut.etape : "idee", note: texte(brut.note, NOTE_MAX), archive: brut.archive === true, repere: lireRepere(brut.repere), choix: ecartes(brut.choix), prix: objet(brut.prix), cercle: objet(brut.cercle).voisins ? brut.cercle : null, optimum: objet(brut.optimum).voisins ? brut.optimum : null, bp: sauf(brut.bp, FAITS_BP), tailles: lireTailles(brut.tailles), producteurs: B.lire(brut.producteurs) };
   }
 
   /* ---------- Écrire ---------- */
@@ -33,12 +35,12 @@ const Projets = ((K, Z, B) => {
     ...Object.assign({}, ...Object.entries(p.producteurs || {}).map(([k, v]) => producteur(id, k, v))),
     ...champ(id, "nom", p.nom), ...champ(id, "centrale", p.centrale), ...champ(id, "zone", Z.de(p.zone)), ...(p.lieu ? champ(id, "lieu", p.lieu.slice(0, LIEU_MAX)) : {}), ...champ(id, "etape", p.etape || "idee"), ...(p.note ? champ(id, "note", p.note) : {}), ...(p.repere ? champ(id, "repere", p.repere) : {}),
     ...(p.cercle ? { [`o_${id}_cercle`]: { valeur: p.cercle } } : {}), ...(p.optimum ? { [`o_${id}_optimum`]: { valeur: p.optimum } } : {}),
-    ...Object.fromEntries([...Object.entries(p.choix).map(([k, v]) => [`c_${id}_${k}`, v]), ...Object.entries(p.prix).map(([k, v]) => [`p_${id}_${k}`, v]), ...Object.entries(p.bp).map(([k, v]) => [`b_${id}_${k}`, v])].map(([k, valeur]) => [k, { valeur }])),
+    ...Object.fromEntries([...Object.entries(p.choix).map(([k, v]) => [`c_${id}_${k}`, v]), ...Object.entries(p.prix).map(([k, v]) => [`p_${id}_${k}`, v]), ...Object.entries(p.bp).map(([k, v]) => [`b_${id}_${k}`, v]), ...Object.entries(lireTailles(p.tailles)).map(([k, v]) => [`h_${id}_${k}`, v])].map(([k, valeur]) => [k, { valeur }])),
   });
-  /* affinage et bp : ce qui est déjà choisi pour la centrale, copié tel quel. lieu : la commune et l'intercommunalité, tant que la zone n'est pas prête. */
-  function creer(id, { nom, centrale, zone, lieu }, affinage, bp, repere) {
+  /* affinage, bp et tailles : ce qui est déjà choisi pour la centrale, copié tel quel. lieu : la commune et l'intercommunalité, tant que la zone n'est pas prête. */
+  function creer(id, { nom, centrale, zone, lieu }, affinage, bp, repere, tailles = {}) {
     const a = objet(affinage), retires = Object.entries(objet(a.ajoutes)).filter(([, x]) => objet(x).etat === "retire").map(([k]) => [k, { etat: "retire" }]);
-    return lignes(id, { nom, centrale, zone, lieu, repere, choix: { ...ecartes(a.choix), ...Object.fromEntries(retires) }, prix: objet(a.prix), cercle: a.cercle, optimum: a.optimum, bp: sauf(bp, FAITS_BP) });
+    return lignes(id, { nom, centrale, zone, lieu, repere, choix: { ...ecartes(a.choix), ...Object.fromEntries(retires) }, prix: objet(a.prix), cercle: a.cercle, optimum: a.optimum, bp: sauf(bp, FAITS_BP), tailles });
   }
   /* Seulement ce qui a changé depuis l'ouverture de la saisie : un autre appareil a pu modifier le reste. */
   function changements(id, avant, apres) {
@@ -47,7 +49,7 @@ const Projets = ((K, Z, B) => {
   }
   /* Ses lignes à lui, jamais celles de sa centrale ni de ses voisins. remet : de quoi annuler. */
   function supprimer(lignes, id) {
-    const siennes = Object.entries(lignes).filter(([k, d]) => /^[jcpboe]_/.test(k) && k.split("_")[1] === id && d.valeur !== null);
+    const siennes = Object.entries(lignes).filter(([k, d]) => /^[jcpboeh]_/.test(k) && k.split("_")[1] === id && d.valeur !== null);
     return { efface: Object.fromEntries(siennes.map(([k]) => [k, { valeur: null }])), remet: Object.fromEntries(siennes.map(([k, { valeur }]) => [k, { valeur }])) };
   }
   /* Défait un geste { ecrit, remet }, et lui seul : ce qu'un autre appareil a écrit entre-temps reste. Vide : plus rien à défaire. */
@@ -96,6 +98,6 @@ const Projets = ((K, Z, B) => {
     const pris = new Set(Object.values(projets).map(p => p.nom)), b = base.trim().slice(0, 110); if (!pris.has(b)) return b;
     let n = 2; while (pris.has(`${b} ${n}`)) n++; return `${b} ${n}`;
   }
-  return { ETAPES, VERDICT, NOM_MAX, NOTE_MAX, FAITS_BP, estProjet, identifiant, lire, champ, producteur, creer, changements, dupliquer, supprimer, defaire, choisir, vue, plan, repere, premier, memesPrix, ecart, ranger, sien, nomLibre };
+  return { ETAPES, VERDICT, NOM_MAX, NOTE_MAX, FAITS_BP, TAILLE_MAX, estTaille, estProjet, identifiant, lire, champ, producteur, creer, changements, dupliquer, supprimer, defaire, choisir, vue, plan, repere, premier, memesPrix, ecart, ranger, sien, nomLibre };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./zones.js"), require("./boucle.js")] : [Calculs, Zones, Boucle]));
 if (typeof module !== "undefined") module.exports = Projets;

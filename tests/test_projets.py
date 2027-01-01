@@ -257,3 +257,84 @@ def test_annuler_ne_remet_que_ce_qui_n_a_pas_bouge_depuis():
     assert js(defaire, g=geste, l={"a": {"valeur": None}, "b": {"valeur": None}}) == geste["remet"]
     assert js(defaire, g=geste, l={"a": {"valeur": None}, "b": {"valeur": "pret"}}) == {"a": {"valeur": "nom"}}      # changé ailleurs entre-temps : gardé
     assert js(defaire, g=geste, l={"a": {"valeur": "nom"}, "b": {"valeur": "idee"}}) == {}                             # déjà annulé
+
+
+# ---------- Une taille de batterie par hôte ----------
+LIGNES = TRAVAIL | {"h_c1_a": {"valeur": 250}, "h_c1_c1": {"valeur": 0}, "b_c1_bat_hotes": {"valeur": 12}}
+COPIER = CREER.replace("d0.bp.c1, null)", "d0.bp.c1, null, d0.tailles.c1)")
+
+
+def test_une_taille_hors_projet():
+    d, seule = js("return [A.depuisLignes(poser({}, v.l)), A.depuisLignes(poser({}, { h_c9_a: { valeur: 100 } }))];", l=LIGNES)
+    assert d["tailles"] == {"c1": {"a": 250, "c1": 0}} and d["bp"]["c1"]["bat_hotes"] == 12      # 0 : hôte retiré exprès
+    assert seule["tailles"] == {"c9": {"a": 100}} and seule["affinages"] == {}
+
+
+def test_une_base_d_avant_les_batteries_donne_des_tailles_vides():
+    d = js(CREER + "return A.depuisLignes(l);", l=TRAVAIL)
+    assert d["tailles"] == {} and d["projets"][P]["tailles"] == {}
+
+
+def test_un_projet_copie_les_tailles_puis_garde_les_siennes():
+    d = js(COPIER + "poser(l, { h_c1_a: { valeur: 100 } }); return A.depuisLignes(l);", l=LIGNES)
+    assert d["projets"][P]["tailles"] == {"a": 250, "c1": 0} and d["tailles"] == {"c1": {"a": 100, "c1": 0}}
+    d = js(COPIER + f"poser(l, {{ h_{P}_a: {{ valeur: 0 }} }}); return A.depuisLignes(l);", l=LIGNES)
+    assert d["projets"][P]["tailles"] == {"a": 0, "c1": 0} and d["tailles"] == {"c1": {"a": 250, "c1": 0}}
+
+
+def test_dupliquer_et_supprimer_un_projet_emportent_ses_tailles():
+    copie, efface, remet, reste, rendu = js(COPIER + f"poser(l, J.dupliquer('{Q}', A.depuisLignes(l).projets['{P}'], 'Copie')); const copie = A.depuisLignes(l).projets['{Q}'].tailles, s = J.supprimer(l, '{P}');"
+        "poser(l, s.efface); const reste = A.depuisLignes(l); poser(l, s.remet); return [copie, s.efface, s.remet, reste, A.depuisLignes(l).projets];", l=LIGNES)
+    assert copie == {"a": 250, "c1": 0}
+    assert efface[f"h_{P}_a"] == efface[f"h_{P}_c1"] == {"valeur": None} and not {"h_c1_a", "h_c1_c1", f"h_{Q}_a"} & set(efface)
+    assert remet[f"h_{P}_a"] == {"valeur": 250} and remet[f"h_{P}_c1"] == {"valeur": 0}
+    assert reste["tailles"] == {"c1": {"a": 250, "c1": 0}} and set(reste["projets"]) == {Q} and reste["projets"][Q]["tailles"] == copie
+    assert rendu[P]["tailles"] == copie
+
+
+@pytest.mark.parametrize("valeur", ["250", -10, None, 1e9, 1000.5, True, [250], float("nan")])
+def test_une_taille_abimee_est_ignoree(valeur):
+    x = None if valeur != valeur else valeur      # JSON n'a pas de NaN : il s'écrit null
+    d = js(COPIER + f"poser(l, {{ h_c1_b: {{ valeur: v.x }}, h_c8_b: {{ valeur: v.x }}, h_{P}_b: {{ valeur: v.x }} }}); return A.depuisLignes(l);", l=LIGNES, x=x)
+    assert d["tailles"] == {"c1": {"a": 250, "c1": 0}} and d["projets"][P]["tailles"] == {"a": 250, "c1": 0}
+    cree = js(f"return J.creer('{P}', {{ nom: 'A', centrale: 'c1' }}, undefined, undefined, null, {{ a: 1000, b: v.x }});", x=x)
+    assert cree[f"h_{P}_a"] == {"valeur": 1000} and f"h_{P}_b" not in cree
+
+
+def test_la_borne_des_tailles_suit_les_reglages():
+    """Plus bas que kw_max, une taille permise à l'écran disparaîtrait à la relecture."""
+    assert js("return J.TAILLE_MAX;") >= config.charger()["batterie"]["kw_max"]
+
+
+def test_revenir_au_depart_dans_un_projet_efface_ses_tailles():
+    """Le geste « revenir » de la fiche, projet ouvert : ses choix partent, ceux de la centrale restent."""
+    corps = "function revenir()" + (APP / "fiche.js").read_text().split("function revenir()", 1)[1].split("\n}\n", 1)[0] + "\n}"
+    ids = js(COPIER + f"let pris; const c = {{ id: 'c1' }}, app = {{ projet: '{P}', corrections: {{ tout: () => l }}, commun: () => ({{}}), leProjet: () => ({{}}) }}, effacer = ids => {{ pris = ids; }};"
+             + corps + "; revenir(); return pris;", l=LIGNES | {f"h_{P}_z": {"valeur": None}})
+    assert {f"h_{P}_a", f"h_{P}_c1", f"b_{P}_bat_hotes"} <= set(ids)
+    assert all(i.split("_")[1] == P and not i.startswith("j_") for i in ids) and f"h_{P}_z" not in ids
+
+
+def test_une_taille_seule_suffit_pour_proposer_d_effacer_les_choix_du_projet():
+    a_lui = re.search(r"const aLui = (p => .*);", (APP / "fiche.js").read_text()).group(1)
+    r = js(f"const aLui = {a_lui}, p = (...x) => A.depuisLignes(poser({{}}, J.creer('{P}', {{ nom: 'A', centrale: 'c1' }}, undefined, undefined, null, ...x))).projets['{P}']; return [aLui(p()), aLui(p({{ a: 0 }}))];")
+    assert r == [False, True]
+
+
+def test_l_app_lit_les_tailles_du_projet_ouvert_sinon_de_la_centrale():
+    code = (APP / "app.js").read_text()
+    le_projet, tailles_de = re.search(r"leProjet: (c => \{.*?\}),", code).group(1), re.search(r"taillesDe: (c => \{.*?\}),", code).group(1)
+    assert re.search(r"const app = \{[^\n]*\btailles: \{\}", code)
+    r = js("const app = { tailles: { c1: { a: 250, c1: 0 } }, projets: { P1: { centrale: 'c1', tailles: { a: 0 } }, P2: { centrale: 'c1', tailles: {} } }, projet: null };"
+           f"app.leProjet = {le_projet}; app.taillesDe = {tailles_de};"
+           "const dit = (projet, id) => { app.projet = projet; return app.taillesDe({ id }); }; return [dit(null, 'c1'), dit('P1', 'c1'), dit('P2', 'c1'), dit('P1', 'c2'), dit(null, 'c2')];")
+    assert r == [{"a": 250, "c1": 0}, {"a": 0}, {}, {}, {}]      # un projet sans taille n'emprunte pas celles de sa centrale
+
+
+def test_une_taille_changee_refait_la_fiche():
+    """change() ne recalcule que si ce qu'il compare a changé : une taille oubliée n'y apparaîtrait qu'au rechargement."""
+    corps = (APP / "app.js").read_text().split("app.corrections = Depot(", 1)[1].split("change() {", 1)[1].split("\n} });", 1)[0]
+    r = js("let l = poser({}, v.l), n = 0; const Affinage = A, C = [1], D = [], V = [], zone = null, rien = () => {}, lireSaisies = () => A.depuisLignes(l), engager = () => ({}), lister = rien, situer = rien, implanter = rien, Seance = { marquer: rien };"
+           "const fiche = { retenir: rien, rafraichir: rien, direGarde: rien }, recalculer = () => { n++; }, app = { ...lireSaisies(), agenda: { changer: rien }, mesprojets: { dessiner: rien }, noms: { dessiner: rien } };"
+           f"const change = () => {{ {corps}\n }}; change(); const un = n; change(); const deux = n; l = {{ ...l, h_c1_a: {{ valeur: 0 }} }}; change(); return [un, deux, n, app.tailles];", l=LIGNES)
+    assert r == [1, 1, 2, {"c1": {"a": 0, "c1": 0}}]
