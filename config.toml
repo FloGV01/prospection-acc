@@ -369,6 +369,41 @@ reglages = [
   { cle = "impot", groupe = "Finance", nom = "Impôt sur le gain", unite = "%", bas = 0, central = 0, haut = 25, mauvais = "haut", preuve = "texte", source = "Code général des impôts, article 219 : 15 jusqu'à 42 500 € de bénéfice pour une PME, 25 au-delà. 0 : gain avant impôt" },
 ]
 
+[batterie]
+# Une batterie commune, payée par un tiers investisseur. Conception : docs/specs/2027-01-01-batteries.md. Sources : docs/recherches/2027-01-01-batteries.md, 01/01/2027.
+kw_min = 100
+kw_max = 1000
+pas_kw = 10
+tailles = [100, 150, 250, 500, 750, 1000]
+heures = 2
+rendement = 85                    # aller et retour, %
+talon = 10                        # centile : puissance consommée 90 % du temps
+voisins_max = 3                   # au départ seulement. Choix de Claude
+groupe_min_kw = 250               # RTE, règles chap. 4, 4.S.4 : pas seulement des sites plus petits
+certificats_fin = "2027-10-01"    # RTE, règles chap. 4, 4.S.1 et 4.S.2
+annee_prix = 2026                 # année du prix de départ
+duree = 15                        # Florent, 01/01/2027
+cout = [[100, 450], [250, 380], [1000, 300]]      # €/kWh, en ligne droite entre ces points
+repere = { garanti = 126, ans = 7, source = "contrat de 7 ans en Allemagne selon Aurora, 10/2025, lu en extrait" }
+marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207], ["Novembre et décembre", 138]]      # calculé, du 01/01 au 11/12/2026
+# preuve : texte, vendeur, supposé ou toi. normal_seul : la valeur « normal » se règle, les deux autres restent.
+reglages = [
+  { cle = "bat_hotes", nom = "Part laissée aux hôtes", unite = "% des recettes", prudent = 10, normal = 10, optimiste = 10, min = 0, max = 40, pas = 1, preuve = "supposé", source = "Sur les recettes, part de l'agrégateur déduite, puis divisée selon les kWh installés. Aucun taux français publié trouvé au 01/01/2027 : 10 % est notre choix." },
+  { cle = "bat_rendement", nom = "Rendement visé par l'investisseur", unite = "% par an", prudent = 8, normal = 8, optimiste = 8, min = 4, max = 15, pas = 0.5, preuve = "supposé", source = "8 % : coût de l'argent cité par Capstone pour la France, données 2025, lu en extrait. À remplacer par le vrai chiffre de l'investisseur." },
+  { cle = "bat_groupe", nom = "Achetées ensemble", unite = "", prudent = 0, normal = 0, optimiste = 0, min = 0, max = 1, pas = 1, choix = [0, 1], preuve = "toi", source = "Achetées ensemble : chaque batterie paie le prix au kWh du groupe entier. À obtenir par devis. Choix de calcul, 01/01/2027." },
+  { cle = "bat_prix", nom = "Prix du devis", unite = "€/kWh", prudent = 0, normal = 0, optimiste = 0, min = 0, max = 2000, pas = 1, preuve = "toi", source = "Il remplace le barème pour tout le groupe. Barème estimé sur des prix de vendeurs et des offres allemandes, 04 à 05/2026 : 450 €/kWh à 100 kW, 380 à 250, 300 à partir de 1 000." },
+  { cle = "bat_annee", nom = "Mise en service", unite = "", prudent = 2028, normal = 2028, optimiste = 2028, min = 2027, max = 2029, pas = 1, choix = [2027, 2028, 2029], preuve = "supposé", source = "Supposé, 01/01/2027." },
+  { cle = "bat_baisse", nom = "Baisse de la réserve, par an", unite = "%", prudent = 65, normal = 28, optimiste = 15, min = 0, max = 65, pas = 1, normal_seul = 1, preuve = "supposé", source = "Mesuré de 2025 à 2026 : 28 %. La Grande-Bretagne a perdu environ 65 % de 2022 à 2023, selon Modo." },
+  { cle = "bat_plancher", nom = "Plancher", unite = "k€ par MW", prudent = 56, normal = 72, optimiste = 95, min = 40, max = 120, pas = 1, normal_seul = 1, preuve = "supposé", source = "Ce qui reste quand la réserve ne paie plus. Calculé sur les prix de 2024 à 2026 : de 56 à 95." },
+  { cle = "bat_agregateur", nom = "Part de l'agrégateur", unite = "%", prudent = 20, normal = 20, optimiste = 20, min = 10, max = 40, pas = 1, preuve = "vendeur", source = "De 15 à 35 % selon des vendeurs, lus le 01/01/2027. À remplacer par une vraie offre." },
+  { cle = "bat_garanti", nom = "Revenu garanti, part déduite", unite = "k€ par MW et par an", prudent = 0, normal = 0, optimiste = 0, min = 0, max = 250, pas = 1, preuve = "toi", source = "k€ par MW et par an, pour tout le groupe, d'après une offre écrite et datée." },
+  { cle = "bat_garanti_duree", nom = "Pendant", unite = "ans", prudent = 7, normal = 7, optimiste = 7, min = 1, max = 15, pas = 1, entier = 1, preuve = "toi", source = "7 ans : durée du contrat allemand cité par Aurora, 10/2025. Ensuite, l'estimation reprend." },
+  { cle = "bat_depart", nom = "Marché au départ, 2026", unite = "k€ par MW", prudent = 283, normal = 283, optimiste = 283, min = 0, max = 600, pas = 1, preuve = "supposé", source = "Calculé sur les enchères de RTE et les prix de gros de 2026, à 90 % du meilleur score possible : notre choix." },
+  { cle = "bat_entretien", nom = "Entretien et assurance", unite = "% de l'achat par an", prudent = 2.2, normal = 2.2, optimiste = 2.2, min = 0, max = 10, pas = 0.1, preuve = "supposé", source = "Supposé, 01/01/2027. Aucune source publiée trouvée." },
+  { cle = "bat_usure", nom = "Usure", unite = "points par an", prudent = 2.2, normal = 2.2, optimiste = 2.2, min = 0, max = 5, pas = 0.1, preuve = "texte", source = "Mesuré sur des batteries de maison. Nature Energy, 2024." },
+  { cle = "bat_fixe", nom = "Retrait à prix fixe", unite = "k€ par MW", prudent = 7, normal = 7, optimiste = 7, min = 0, max = 50, pas = 1, preuve = "supposé", source = "Calculé sur les prix de 2024 à 2026 : ce que perd un site à prix fixe, même avec un opérateur." },
+]
+
 [finance]
 # Business plan du projet : la centrale et l'opération, sans prêt ni apport (choix de Florent, 31/12/2026). Méthode : docs/bp-complet-2026-12.md. Les prix du marché, le réseau et les risques viennent de [bp].
 # Une valeur par taille ou par support remplace celle de la liste : voir finance.par_taille. max : la plus grande valeur acceptée, 1 000 000 sinon. min : la plus petite, 0 sinon. entier : un nombre d'années, sans virgule.

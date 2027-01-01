@@ -164,7 +164,7 @@ def sortie(tmp_path):
         "retenus": [{"id": "m-1", "partage_kwh": 5}, {"id": "e-" + SIRET, "partage_kwh": 2}], "alertes": [], "production": 0}
     conso = {"id": "m-1", "nom": "RUE X", "mention_nom": "inconnue", "naf2": "10", "secteur": "INDUSTRIE", "insee": "01047",
              "adresse": "RUE X", "lat": 45.91, "lon": 5.3, "precision": "rue", "kwh_an": 1234.5, "kwh_bas": 1, "kwh_haut": 2,
-             "confiance": "A", "origine": "mesurée", "cle_courbe": "NAF10", "candidats": ["DUPONT"], "siret": None}
+             "confiance": "A", "origine": "mesurée", "cle_courbe": "NAF10", "candidats": ["DUPONT"], "siret": None, "compteurs": 4}
     ecrire = lambda nom, o: (tmp_path / nom).write_text(json.dumps(o), encoding="utf-8")
     ecrire("centrales.json", [fiche | {"rang": 2, "id": "b", "nom": "Toit B"}, fiche])
     ecrire("consommateurs.json", [
@@ -197,8 +197,19 @@ def test_donnees_exportees(sortie):
     assert (m["nom"], m["adresse"], m["commune"], m["forme"]) == (None, "RUE X", "Blyes", "NAF10")
     assert m["candidats"] == ["DUPONT"] and m["lieux"] == LIEUX["m-1"] and m["kwh_an"] == 1234
     assert v[app.cle_publique("e-" + SIRET)]["nom"] == "MARTIN"
+    assert m["compteurs"] == 4
     assert d["moteur"] == {"n": 35040} and d["reglages"]["rendements"] == [1]
     assert d["reglages"]["prix"] == PRIX and d["reglages"]["calcule_le"] == "2026-12-23"
+
+
+def test_les_reglages_de_la_batterie():
+    b = CFG["batterie"]
+    r = {x["cle"]: x for x in b["reglages"]}
+    assert [r["bat_baisse"][k] for k in ("prudent", "normal", "optimiste")] == [65, 28, 15]
+    assert [r["bat_plancher"][k] for k in ("prudent", "normal", "optimiste")] == [56, 72, 95]
+    assert all(re.search(r"20\d\d|datée", x["source"]) for x in r.values())      # une source porte sa date
+    assert all(x["preuve"] in ("texte", "vendeur", "supposé", "toi") for x in r.values())
+    assert all(x["min"] <= x[k] <= x["max"] for x in r.values() for k in ("prudent", "normal", "optimiste"))
 
 
 def test_jusqu_ou_une_commune_peut_aller(sortie):
@@ -275,6 +286,7 @@ def test_exporter_ecrit_les_fichiers(sortie, tmp_path, monkeypatch):
     app.exporter(cfg)
     reglages = json.loads((tmp_path / "app/donnees/zones/240100883/reglages.json").read_text())
     assert reglages["finance"] == CFG["finance"] and reglages["bp"] == CFG["bp"]["reglages"]
+    assert reglages["batterie"] == CFG["batterie"]
     assert reglages["regles"] == CFG["regles"] | {"puissance_min_kw": 36, "perimetre": CFG["perimetre"]}
     assert json.loads((tmp_path / "app/donnees/zones/240100883/baremes.json").read_text())["tranches"] == ["100", "500", "plus"]
     assert json.loads((tmp_path / "app/donnees/zones/240100883/carte.json").read_text())["communes"][0]["jusqua"] == 20
