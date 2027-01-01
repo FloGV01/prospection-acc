@@ -25,16 +25,17 @@ const Batterie = ((B, F) => {
   const arrondir = (kw, cfg) => kw < cfg.kw_min / 2 ? 0 : Math.max(cfg.kw_min, auPas(kw, cfg));
 
   /* permis : ce que dit le contrat de vente. Un voisin n'en a pas. */
-  const deCentrale = (p, cfg, annee) => ({ cle: p.id, centrale: true, limite: Math.min(cfg.kw_max, Math.floor(p.kw)), permis: contrat(p, annee), compteurs: null, averifier: false, fixe: false, boucle: true, kwh_an: null, source: null, secteur: null, confiance: null, courbe: false });
+  const deCentrale = (p, cfg, annee) => ({ cle: p.id, centrale: true, limite: Math.min(cfg.kw_max, Math.floor(p.kw)), permis: contrat(p, annee), compteurs: null, averifier: false, fixe: false, boucle: true, etat: null, kwh_an: null, source: null, secteur: null, confiance: null, courbe: false });
   /* La batterie se pose derrière un seul compteur. Une adresse mesurée par Enedis peut en réunir plusieurs ; une vraie courbe vient d'un seul. */
   function deVoisin(v, cfg, moteur, gardes) {
     const courbe = !!v.courbe, compteurs = v.compteurs >= 1 ? v.compteurs : null, sorte = v.signe?.sorte, kw = moteur.talon(v, cfg.talon) / (courbe ? 1 : compteurs ?? 1);
-    return { cle: v.cle, centrale: false, limite: Math.min(cfg.kw_max, Math.floor(kw + 1e-6)), permis: "possible", compteurs, averifier: !courbe && compteurs !== 1, fixe: sorte ? sorte === "fixe" : null, boucle: gardes.has(v.cle), kwh_an: v.kwh_an, source: v.source ?? null, secteur: v.secteur ?? null, confiance: v.confiance ?? null, courbe };
+    return { cle: v.cle, centrale: false, limite: Math.min(cfg.kw_max, Math.floor(kw + 1e-6)), permis: "possible", compteurs, averifier: !courbe && compteurs !== 1, fixe: sorte ? sorte === "fixe" : null, boucle: gardes.has(v.cle), etat: v.etat ?? null, kwh_an: v.kwh_an, source: v.source ?? null, secteur: v.secteur ?? null, confiance: v.confiance ?? null, courbe };
   }
 
   /* e : rendu d'Affinage.calculer, avec le détail. annee : mise en service. tailles : { hôte: kW } écrites pour cette centrale ou ce projet, 0 pour un hôte retiré.
      pris : rendu de pris(). Le groupe de départ ne dépend pas des tailles écrites : retirer un hôte n'en fait entrer aucun autre.
-     total : tous les voisins de la centrale, même ceux qui ne sont pas étudiés. reduite : la taille écrite ne tient plus sous la limite. */
+     total : tous les voisins de la centrale, même ceux qui ne sont pas étudiés. reduite : la taille écrite ne tient plus sous la limite.
+     maxi : la limite ramenée au pas, le bout du curseur. etat : celui du voisin dans le calcul affiché, pour dire pourquoi il est hors de la boucle. */
   function hotes({ e, moteur, cfg, annee, tailles = {}, pris = {} }) {
     const voisins = [...e.rangs, ...e.hors], gardes = new Set(e.gardes.map(v => v.cle));
     const vus = [
@@ -43,9 +44,9 @@ const Batterie = ((B, F) => {
     ].map(({ permis, ...h }) => ({ ...h, refus: h.limite < cfg.kw_min ? "petit" : permis === "possible" ? null : permis }));
     const libres = vus.filter(h => !h.refus), depart = new Set([...libres.filter(h => h.centrale), ...libres.filter(h => !h.centrale && !pris[h.cle]).slice(0, cfg.voisins_max)].map(h => h.cle));
     const l = vus.map(h => {
-      const ecrite = tailles[h.cle] ?? null, voulue = ecrite === null ? null : arrondir(ecrite, cfg), propose = h.refus ? 0 : Math.max(0, ...cfg.tailles.filter(t => t <= h.limite));
-      const kw = h.refus ? 0 : voulue === null ? depart.has(h.cle) ? propose : 0 : Math.min(voulue, auPas(h.limite, cfg));
-      return { ...h, propose, kw, ecrite, reduite: h.refus === "petit" ? voulue > 0 : !h.refus && ecrite > h.limite, pris: pris[h.cle] ?? null };
+      const maxi = auPas(h.limite, cfg), ecrite = tailles[h.cle] ?? null, voulue = ecrite === null ? null : arrondir(ecrite, cfg), propose = h.refus ? 0 : Math.max(0, ...cfg.tailles.filter(t => t <= h.limite));
+      const kw = h.refus ? 0 : voulue === null ? depart.has(h.cle) ? propose : 0 : Math.min(voulue, maxi);
+      return { ...h, maxi, propose, kw, ecrite, reduite: h.refus === "petit" ? voulue > 0 : !h.refus && ecrite > h.limite, pris: pris[h.cle] ?? null };
     });
     return { possibles: l.filter(h => !h.refus), exclus: l.filter(h => h.refus), total: voisins.length };
   }
@@ -124,7 +125,7 @@ const Batterie = ((B, F) => {
 
   /* hyp : rendu de lire(). null sans aucun hôte. Les trois listes de trois suivent prudent, normal, optimiste.
      Une offre et un devis déjà écrits comptent dans scenarios, fixe, un et part ; le devis seul, dans necessaire et offre ; ni l'un ni l'autre, dans offre_groupe, prix_max, leviers et part_deux.
-     offre et offre_groupe gardent la durée écrite. */
+     offre et offre_groupe gardent la durée écrite. prix_ensemble : le barème à la taille du groupe entier, en €/kWh, celui du levier « ensemble ». */
   function etudier(groupe, hyp, cfg) {
     if (!groupe.length) return null;
     const cas = [0, 1, 2].map(i => Object.fromEntries(Object.entries(hyp).map(([cle, l]) => [cle, l[i]]))), [prudent, normal] = cas, annee = normal.bat_annee, kw = puissance(groupe), kwh = kw * cfg.heures, parts = groupe.map(x => x.kw / kw * 100);
@@ -137,7 +138,7 @@ const Batterie = ((B, F) => {
     const fixe = groupe.some(x => x.fixe === null) ? cas.map(h => solde(flux(groupe.map(x => ({ ...x, fixe: x.fixe ?? true })), h, cfg))) : null;
     const un = { brut, agregateur, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * achat, achat: achat / cfg.duree }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
     return {
-      kw, kwh, achat, prix: prixDe(groupe, normal, cfg), prix_moyen: achat / kwh, parts, annee, scenarios, fixe,
+      kw, kwh, achat, prix: prixDe(groupe, normal, cfg), prix_moyen: achat / kwh, prix_ensemble: cout(kw, cfg), parts, annee, scenarios, fixe,
       un: { ...un, reste: brut - un.agregateur - un.hotes - un.entretien - un.achat },
       courbe: [cfg.annee_prix, ...[0, 1, 2, 4, 7, 14].map(n => annee + n)].map(an => [an, marche(normal, an, cfg)]),
       part: cas.map(h => partMax(groupe, h, cfg)), part_deux: cas.map(h => partMax(groupe, { ...h, ...ENSEMBLE, ...repere(cfg) }, cfg)),

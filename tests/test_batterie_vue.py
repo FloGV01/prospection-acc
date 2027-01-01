@@ -18,10 +18,9 @@ MONTER = """
 function monter(o) {
   const cfg = { ...CFG, ...o.cfg }, hyp = B.lire(cfg, { c1: o.regles || {} }, "c1"), annee = hyp.bat_annee[1], l = o.voisins, dedans = l.filter(x => ["recruter", "accord"].includes(x.etat)), producteurs = o.centrale.producteurs || [o.centrale];
   const h = B.hotes({ e: { centrale: o.centrale, rangs: dedans, gardes: dedans, hors: l.filter(x => !dedans.includes(x)) }, moteur: { talon: x => x.kw }, cfg, annee, tailles: o.tailles || {}, pris: o.pris || {} });
-  const groupe = h.possibles.filter(x => x.kw > 0).map(x => ({ ...x, ...(o.groupe || {})[x.cle] })), par = Object.fromEntries(l.map(x => [x.cle, x]));
+  const groupe = h.possibles.filter(x => x.kw > 0).map(x => ({ ...x, ...(o.groupe || {})[x.cle] }));
   return { ...h, groupe, hyp, cfg, etude: { ...B.etudier(groupe, hyp, cfg), ...o.etude }.kw ? { ...B.etudier(groupe, hyp, cfg), ...o.etude } : null, energie: o.energie === undefined ? ENERGIE : o.energie, alertes: B.alertes(groupe, annee, cfg),
-    contrats: producteurs.map(p => ({ cle: p.id, contrat: B.contrat(p, annee) })), nom: cle => (o.noms || {})[cle] || "Voisin " + cle.toUpperCase(), aussi: cle => (o.aussi || {})[cle] || 0, centrale_de: id => "Centrale " + id, etat: cle => par[cle]?.etat,
-    prix_ensemble: groupe.length ? B.cout(groupe.reduce((s, x) => s + x.kw, 0), cfg) : null, portee: "c1", id: "c1", projet: false, propres: false, ouvert: false, tout: false, crete_inconnue: false, ...o.v };
+    contrats: producteurs.map(p => ({ cle: p.id, contrat: B.contrat(p, annee) })), nom: cle => (o.noms || {})[cle] || "Voisin " + cle.toUpperCase(), aussi: cle => (o.aussi || {})[cle] || 0, centrale_de: id => "Centrale " + id, portee: "c1", id: "c1", projet: false, propres: false, ouvert: false, tout: false, crete_inconnue: false, ...o.v };
 }
 """
 
@@ -333,7 +332,20 @@ def test_sans_signe():
     r = ecrans()
     for k in ONGLETS:
         assert not re.search(r"\+(918 000|53 200|253 900|8 100|61 200)", texte(r[k]))
-    assert '<b class="nb pos">+4\u202f700' in r["bp"] and '<b class="nb neg">−30\u202f800' in r["bp"] and '<b class="nb">−50\u202f800' in r["bp"] and '<b class="nb">253\u202f900' in r["bp"]
+    assert '<b class="nb">+4\u202f700' in r["bp"] and '<b class="nb neg">−30\u202f800' in r["bp"] and '<b class="nb">−50\u202f800' in r["bp"] and '<b class="nb">253\u202f900' in r["bp"]
+
+
+@pytest.mark.parametrize("regles, tons", [({}, ["neg", "", "pos"]), ({"bat_rendement": 12}, ["neg", "", ""]), ({"bat_garanti": 150, "bat_groupe": 1}, ["pos", "pos", "pos"])])
+def test_la_couleur_du_resultat(regles, tons):
+    """Vert seulement si l'investisseur gagne ce qu'il vise, rouge s'il perd, neutre entre les deux. La même chose dans les trois écrans. Un hôte, qui ne paie rien, reste en vert."""
+    r = ecrans(regles=regles)
+    attendu = ["nb" + (" " + t if t else "") for t in tons]
+    for k in ("analyse", "bp"):
+        barres = r[k][r[k].index("g-mesures"):].split("</ul>")[0]
+        assert re.findall(r'<b class="([^"]+)">', barres) == attendu, k
+        assert [("vert" in x) for x in barres.split("<li>")[1:]] == [t == "pos" for t in tons]
+    trios = re.findall(r'<dl class="trio">.*?</dl>', r["parametres"], re.S)
+    assert re.findall(r'<dd class="(nb[^"]*)">', trios[0]) == attendu and set(re.findall(r'<dd class="(nb[^"]*)">', trios[1])) == {"nb pos"}
 
 
 def test_une_taille_ramenee():
@@ -411,15 +423,22 @@ def test_pas_de_tiret_long_et_noms_echappes():
 
 
 def test_aucun_hote():
-    r = ecrans(centrale=ACHAT, voisins=[C, *PETITS])
-    assert "Aucun site assez gros pour une batterie" in texte(r["analyse"]) and r["analyse"].count('class="pan"') == 1
+    r = ecrans(centrale=ACHAT | {"kw": 60}, voisins=[C, *PETITS])
+    assert "Aucun site assez gros pour une batterie." in texte(r["analyse"]) and "Aucun voisin" not in texte(r["analyse"]) and "contrat" not in texte(r["analyse"]) and r["analyse"].count('class="pan"') == 1
     assert [r[k] for k in ("prospect", "bp", "parametres")] == ["", "", ""]
-    ecarte, attente = "À la centrale, en obligation d'achat : charge au solaire seulement, donc hors du groupe.", "Contrat à demander au producteur avant d'y poser une batterie."
-    assert ecarte in texte(r["analyse"]) and attente in lus(centrale=CENTRALE | {"plancher": {"origine": "lauréat"}}, voisins=[C])["analyse"]      # la centrale est assez grosse : c'est son contrat qui bloque
-    petite = lus(centrale=ACHAT | {"kw": 60}, voisins=[C])["analyse"]
-    assert ecarte not in petite and attente not in petite
     t = lus(centrale=ACHAT, voisins=[C], tailles={"c": 150})["analyse"]
     assert "Voisin C : retiré, il ne consomme plus 100 kW 90 % du temps." in t      # seul endroit où le dire
+
+
+def test_aucun_hote_a_cause_du_contrat():
+    """La centrale est assez grosse, c'est son contrat qui bloque : on ne dit pas qu'aucun site ne l'est."""
+    ecarte, attente = "À la centrale, en obligation d'achat : charge au solaire seulement, donc hors du groupe.", "Contrat à demander au producteur avant d'y poser une batterie."
+    demander, petite = CENTRALE | {"plancher": {"origine": "lauréat"}}, CENTRALE | {"id": "c2", "kw": 60}
+    for centrale, raison, autre in ((ACHAT, ecarte, attente), (demander, attente, ecarte), ({"id": "c1", "producteurs": [petite, ACHAT]}, ecarte, attente)):
+        r = ecrans(centrale=centrale, voisins=[C, *PETITS])
+        t = texte(r["analyse"])
+        assert "Aucun voisin assez gros pour une batterie." in t and "Aucun site" not in t and raison in t and autre not in t
+        assert t.index("Aucun voisin") < t.index(raison) and r["analyse"].count('class="pan"') == 1 and [r[k] for k in ("prospect", "bp", "parametres")] == ["", "", ""]
 
 
 def test_tout_retire():

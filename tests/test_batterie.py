@@ -245,6 +245,20 @@ def test_dans_la_boucle_ou_non(brut):
     assert {h["cle"]: h["boucle"] for h in r["possibles"]} == {"c1": True, "a": True, "b": False}
 
 
+def test_l_etat_du_voisin(brut):
+    """Tel qu'affinage.js le rend, possible ou non : l'écran dit pourquoi il est hors de la boucle. Une centrale n'en a pas."""
+    r = hotes(brut, [v("a", 343.1, etat="accord"), v("b", 160.6, etat="prix"), v("d", 150, etat="optimum"), v("petit", 50)])
+    assert {h["cle"]: h["etat"] for h in r["possibles"] + r["exclus"]} == {"c1": None, "a": "accord", "b": "prix", "d": "optimum", "petit": "recruter"}
+
+
+def test_le_bout_du_curseur(brut):
+    """maxi : la plus grande taille qu'on peut écrire, au pas près. La limite, elle, garde ce que le site consomme."""
+    r = hotes(brut, [v("a", 343.1), v("b", 1500), v("petit", 93.99)], centrale=LIBRE | {"kw": 604})
+    assert {h["cle"]: (h["limite"], h["maxi"]) for h in r["possibles"] + r["exclus"]} == {"c1": (604, 600), "a": (343, 340), "b": (1000, 1000), "petit": (93, 90)}
+    assert seul(hotes(brut, [v("a", 343.1)], tailles={"a": 9999}))["kw"] == 340
+    assert seul(hotes(brut, [v("a", 343.1)], cfg=CFG | {"pas_kw": 50}))["maxi"] == 300
+
+
 def test_deja_une_batterie_ailleurs(brut):
     quatre = [v("f", 120), v("d", 130), v("b", 160), v("a", 343)]
     r = hotes(brut, quatre, pris={"a": "c2"})
@@ -492,6 +506,12 @@ def test_le_devis_passe_avant_le_bareme(reference):
     assert r["prix_max"] == reference["prix_max"] and r["leviers"] == reference["leviers"] and r["part_deux"] == reference["part_deux"]
     cher = etudier(prix=500)      # l'achat groupé à demander ne suit pas le devis
     assert cher["offre_groupe"] == reference["offre_groupe"] and cher["offre"] > reference["offre"]
+
+
+def test_le_prix_du_groupe_entier(reference):
+    """Le barème à la taille du groupe, quel que soit l'achat déjà choisi : c'est le prix du levier « achetées ensemble »."""
+    assert reference["prix_ensemble"] == etudier(prix=500)["prix_ensemble"] == etudier(groupe=1)["prix_ensemble"] == 300
+    assert etudier(REF[1:])["prix_ensemble"] == approx(364, abs=.01)      # 400 kW
 
 
 def test_un_achat_groupe():
