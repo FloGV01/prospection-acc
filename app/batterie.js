@@ -47,14 +47,14 @@ const Batterie = ((B, F) => {
      du calcul, hors du cercle, qui a signé ailleurs, a déjà une batterie prévue ailleurs ou passe sous la taille minimum laisse, lui, sa place au suivant. Une centrale
      qui a déjà une batterie dans le projet d'une autre reste proposée : pris le dit.
      ecartes : ceux qui ne sont pas étudiés alors qu'ils sont assez gros. total : tous les voisins de la centrale, même ceux-là. reduite : la taille écrite ne tient plus sous la limite.
-     lignes : { voisin: kW }, les raccordements que Florent a écrits. maxi : la limite ramenée au pas, le bout du curseur. etat : celui du voisin dans le calcul affiché, pour dire pourquoi il est hors de la boucle. */
-  function hotes({ e, moteur, cfg, annee, tailles = {}, pris = {}, lignes = {} }) {
+     vide : aucun groupe de départ, Florent choisit lui-même. lignes : { voisin: kW }, les raccordements que Florent a écrits. maxi : la limite ramenée au pas, le bout du curseur. etat : celui du voisin dans le calcul affiché, pour dire pourquoi il est hors de la boucle. */
+  function hotes({ e, moteur, cfg, annee, tailles = {}, pris = {}, lignes = {}, vide = false }) {
     const voisins = [...e.rangs, ...e.hors], gardes = new Set(e.gardes.map(v => v.cle)), lus = voisins.map(v => deVoisin(v, cfg, moteur, gardes, lignes[v.cle] ?? null)).sort((a, b) => b.limite - a.limite || (a.cle < b.cle ? -1 : 1));
     const vus = [
       ...(e.centrale.producteurs || [e.centrale]).map(p => deCentrale(p, cfg, annee)),
       ...lus.filter(h => !ECARTES.includes(h.etat)),
     ].map(({ permis, ...h }) => ({ ...h, refus: h.limite < cfg.kw_min ? h.solaire >= cfg.kw_min ? "tension" : h.consomme >= cfg.kw_min ? "ligne" : "petit" : permis === "possible" ? null : permis }));
-    const libres = vus.filter(h => !h.refus), depart = new Set([...libres.filter(h => h.centrale), ...libres.filter(h => !h.centrale && !pris[h.cle]).slice(0, cfg.voisins_max)].map(h => h.cle));
+    const libres = vide ? [] : vus.filter(h => !h.refus), depart = new Set([...libres.filter(h => h.centrale), ...libres.filter(h => !h.centrale && !pris[h.cle]).slice(0, cfg.voisins_max)].map(h => h.cle));
     const l = vus.map(h => {
       const maxi = auPas(h.limite, cfg), ecrite = tailles[h.cle] ?? null, voulue = ecrite === null ? null : arrondir(ecrite, cfg), propose = h.refus ? 0 : Math.max(0, ...cfg.tailles.filter(t => t <= h.limite));
       const kw = h.refus ? 0 : voulue === null ? depart.has(h.cle) ? propose : 0 : Math.min(voulue, maxi);
@@ -62,6 +62,14 @@ const Batterie = ((B, F) => {
     });
     return { possibles: l.filter(h => !h.refus), exclus: l.filter(h => h.refus), ecartes: lus.filter(h => ECARTES.includes(h.etat) && h.limite >= cfg.kw_min), total: voisins.length };
   }
+
+  /* Toute une zone, sans boucle solaire : chaque consommateur et chaque centrale peut héberger. voisins : tous ceux de la zone ; centrales : les siennes. Le reste comme hotes(). */
+  const zone = ({ voisins, centrales, ...x }) => hotes({ ...x, e: { rangs: voisins, hors: [], gardes: [], centrale: { producteurs: centrales } }, vide: true });
+  /* Le groupe de la zone ne montre que les sites choisis : ceux dont la taille est écrite, même 0, même ceux qui ne tiennent plus. */
+  const choisis = h => ({ ...h, possibles: h.possibles.filter(x => x.ecrite !== null), exclus: h.exclus.filter(x => x.ecrite !== null) });
+  /* Chaque site compté seul, en normal, à la taille choisie ou proposée : du meilleur rendement au moins bon, puis du plus gros au plus petit. */
+  const classer = (l, hyp, cfg) => l.map(h => ({ ...h, ...bref([{ ...h, kw: h.kw || h.propose }], hyp, cfg), choisi: h.kw > 0 }))
+    .sort((a, b) => (b.tri ?? -Infinity) - (a.tri ?? -Infinity) || b.solde - a.solde || (b.kwh_an ?? 0) - (a.kwh_an ?? 0) || (a.cle < b.cle ? -1 : 1));
 
   /* ---------- Un site, une batterie ---------- */
   /* Les sites où une batterie est déjà écrite pour une autre centrale : { hôte: cette centrale }. tailles : hors projet, { centrale: { hôte: kW } }.
@@ -159,6 +167,12 @@ const Batterie = ((B, F) => {
     return depuis === null ? null : annee + depuis - 1;
   }
 
+  /* Ce que l'investisseur gagne dans un scénario. h : une valeur par réglage. */
+  function gain(groupe, h, cfg) { const { investisseur: l, recettes } = flux(groupe, h, cfg); return { solde: somme(l) / cfg.duree, tri: F.tri(l), retour: retour(l, h.bat_annee), recettes }; }
+  /* Le seul résultat en normal : pour une liste de sites, ou une phrase. null sans aucun hôte. */
+  function bref(groupe, hyp, cfg) { if (!groupe.length) return null; const { recettes, ...r } = gain(groupe, scenario(hyp, 1), cfg); return { kw: puissance(groupe), ...r }; }
+  const scenario = (hyp, i) => Object.fromEntries(Object.entries(hyp).map(([cle, l]) => [cle, l[i]]));
+
   /* hyp : rendu de lire(). null sans aucun hôte. Les trois listes de trois suivent prudent, normal, optimiste.
      Une offre et un devis déjà écrits comptent dans scenarios, fixe, un et part ; le devis seul, dans necessaire et offre ; ni l'un ni l'autre, dans offre_groupe, prix_max, leviers et part_deux.
      offre et offre_groupe gardent la durée écrite, et comptent sur prudent ensuite ; necessaire, prix_max et leviers, sur normal. marche_bas : le moins que le marché paie en prudent, en euros de 2026.
@@ -166,15 +180,15 @@ const Batterie = ((B, F) => {
      declin : en normal, cet hôte touche plus que sa moyenne la première année et moins la dernière, à la centaine près. */
   function etudier(groupe, hyp, cfg) {
     if (!groupe.length) return null;
-    const cas = [0, 1, 2].map(i => Object.fromEntries(Object.entries(hyp).map(([cle, l]) => [cle, l[i]]))), [prudent, normal] = cas, annee = normal.bat_annee, kw = puissance(groupe), kwh = kw * cfg.heures, parts = groupe.map(x => x.kw / kw * 100);
-    const solde = f => somme(f.investisseur) / cfg.duree, { achat, batteries, raccordement, recettes, impots } = flux(groupe, normal, cfg), { brut, place, agregateur, reseau, nettes } = recettesDe(groupe, normal, cfg, 1);
+    const cas = [0, 1, 2].map(i => scenario(hyp, i)), [prudent, normal] = cas, annee = normal.bat_annee, kw = puissance(groupe), kwh = kw * cfg.heures, parts = groupe.map(x => x.kw / kw * 100);
+    const { achat, batteries, raccordement, recettes, impots } = flux(groupe, normal, cfg), { brut, place, agregateur, reseau, nettes } = recettesDe(groupe, normal, cfg, 1);
     const scenarios = cas.map((h, i) => {
-      const f = flux(groupe, h, cfg), commune = somme(f.recettes) / cfg.duree * h.bat_hotes / 100;
-      return { nom: ["prudent", "normal", "optimiste"][i], solde: solde(f), tri: F.tri(f.investisseur), retour: retour(f.investisseur, annee), hotes: parts.map(p => commune * p / 100) };
+      const { recettes, ...r } = gain(groupe, h, cfg), commune = somme(recettes) / cfg.duree * h.bat_hotes / 100;
+      return { nom: ["prudent", "normal", "optimiste"][i], ...r, hotes: parts.map(p => commune * p / 100) };
     });
     const centaines = (recette, p) => Math.round(recette * normal.bat_hotes / 100 * p / 100 / 100), moyenne = somme(recettes) / cfg.duree, declin = parts.map(p => centaines(recettes[1], p) > centaines(moyenne, p) && centaines(moyenne, p) > centaines(recettes.at(-1), p));
     /* Un contrat de voisin inconnu : le résultat s'il paie un prix fixe. */
-    const fixe = groupe.some(x => x.fixe === null) ? cas.map(h => solde(flux(groupe.map(x => ({ ...x, fixe: x.fixe ?? true })), h, cfg))) : null;
+    const fixe = groupe.some(x => x.fixe === null) ? cas.map(h => gain(groupe.map(x => ({ ...x, fixe: x.fixe ?? true })), h, cfg).solde) : null;
     const un = { brut, place, agregateur, reseau, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * batteries, achat: achat / cfg.duree, impot: impots[1] }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
     return {
       kw, kwh, achat, raccordement, prix: prixDe(groupe, normal, cfg), prix_moyen: batteries / kwh, prix_ensemble: cout(kw, cfg), parts, annee, scenarios, fixe, declin, marche_bas: Math.min(prudent.bat_depart, prudent.bat_plancher),
@@ -207,6 +221,6 @@ const Batterie = ((B, F) => {
     const batteries = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0)), achat = batteries + etude.raccordement * puissance(dedans) / etude.kw;
     return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * batteries }, tous, annee: moteur.annee };
   }
-  return { reglages, lire, lignes, TROP_PETITS, contrat, suppose, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
+  return { reglages, lire, lignes, TROP_PETITS, contrat, suppose, hotes, zone, choisis, classer, pris, aussi, alertes, cout, flux, bref, etudier, energie };
 })(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));
 if (typeof module !== "undefined") module.exports = Batterie;

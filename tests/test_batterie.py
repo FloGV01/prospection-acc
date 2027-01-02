@@ -370,6 +370,62 @@ def test_ce_que_rend_affinage(brut):
     assert g["prix"] == approx(r["haut"]) and g["vente"] == r["vente"] and g["cout_an"] == approx((2000 * 300 + 300 * 426.67) * (1 / 15 + .022), rel=1e-4)
 
 
+# Toute une zone, sans boucle solaire
+
+def zone(brut, voisins, centrales=(LIBRE,), **x):
+    return js(f"{REGLES} return B.zone({{ ...v.x, voisins: v.l, centrales: v.c, cfg: v.cfg, moteur: M }});", brut, l=voisins, c=list(centrales), cfg=CFG, x={"annee": 2028} | x)
+
+
+def test_le_groupe_d_une_zone_part_vide(brut):
+    """Personne n'est choisi d'avance, pas même une centrale. Le reste suit les mêmes règles que pour une boucle."""
+    l = [v("petit", 93.99), v("b", 160.6), v("a", 343.1, etat=None), v("z", 1500)]
+    r = zone(brut, l, (LIBRE, ACHAT | {"id": "c2", "kw": 900}))
+    assert [(h["cle"], h["limite"], h["propose"], h["kw"], h["ecrite"]) for h in r["possibles"]] == [("c1", 1000, 1000, 0, None), ("z", 1000, 1000, 0, None), ("a", 343, 250, 0, None), ("b", 160, 150, 0, None)]
+    assert [(h["cle"], h["refus"]) for h in r["exclus"]] == [("c2", "achat"), ("petit", "petit")] and r["ecartes"] == [] and r["total"] == 4
+    assert not any(h["boucle"] for h in r["possibles"] if not h["centrale"])
+    assert [h["cle"] for h in zone(brut, l, ())["possibles"]] == ["z", "a", "b"]
+
+
+def test_le_groupe_d_une_zone_ne_montre_que_ses_sites(brut):
+    """Une taille à 0 reste, pour la remonter. Un site choisi puis devenu trop petit aussi : il faut dire pourquoi il n'y est plus."""
+    l = [v("petit", 93.99), v("jamais", 40), v("b", 160.6), v("a", 343.1), v("z", 1500), v("serre", 300)]
+    x = {"tailles": {"z": 500, "a": 0, "petit": 150, "serre": 250, "parti": 200}, "lignes": {"serre": 320}}
+    r = js(f"{REGLES} return B.choisis(B.zone({{ ...v.x, voisins: v.l, centrales: [], cfg: v.cfg, moteur: M }}));", brut, l=l, cfg=CFG, x={"annee": 2028} | x)
+    assert [(h["cle"], h["kw"]) for h in r["possibles"]] == [("z", 500), ("a", 0)]
+    assert [(h["cle"], h["refus"], h["reduite"]) for h in r["exclus"]] == [("petit", "petit", True), ("serre", "ligne", True)]
+
+
+def test_les_sites_classes(brut):
+    """Chacun compté seul, à la taille choisie ou proposée : le même résultat que l'étude complète."""
+    l = [v("b", 160.6), v("a", 343.1), v("fixe", 343.1, signe={"sorte": "fixe"}), v("z", 1500), v("y", 1600)]
+    r, etudes = js(f"{REGLES} const h = B.zone({{ ...v.x, voisins: v.l, centrales: v.c, cfg: v.cfg, moteur: M }}), l = B.classer(h.possibles, v.h, v.cfg); return [l, l.map(x => B.etudier([x], v.h, v.cfg).scenarios[1])];", brut,
+                   l=l, c=[LIBRE], cfg=CFG, h=hypotheses(), x={"annee": 2028, "tailles": {"y": 500, "b": 0}})
+    assert [(h["cle"], h["kw"], h["choisi"]) for h in r] == [("z", 1000, False), ("y", 500, True), ("c1", 1000, False), ("a", 250, False), ("fixe", 250, False), ("b", 150, False)]
+    assert [(h["solde"], h["tri"], h["retour"]) for h in r] == [(s["solde"], s["tri"], s["retour"]) for s in etudes]
+    assert r[0]["tri"] == approx(5.2, abs=.05) and r[-1]["tri"] < 0
+
+
+def test_le_resultat_court_est_celui_de_l_etude(reference):
+    court = regles("return [B.bref(v.g, v.h, v.cfg), B.bref([], v.h, v.cfg)];", g=REF, h=hypotheses(), cfg=CFG)
+    s = reference["scenarios"][1]
+    assert court == [{"kw": 1400, "solde": s["solde"], "tri": s["tri"], "retour": s["retour"]}, None]
+
+
+def test_un_voisin_connu_hors_de_toute_centrale(brut):
+    """La même personne que dans la fiche d'une centrale : mêmes corrections, même talon."""
+    a = v("a", 343.1, nom=None, mention_nom="inconnue", adresse="RUE X", naf2="10", candidats=[], lieux=[], confiance="D")
+    del a["source"]
+    faits = {"a": {"nom": "Usine", "kwh_an": 876_000, "naf2": "55", "contrat": {"sorte": "fixe"}}}
+    centrale = LIBRE | {"nom": "Toit", "commune": "Blyes", "production": 0, "kwh_an": 300_000, "voisins": [["a", 300]]}
+    centrale["plancher"] = centrale["plancher"] | {"prix": [60, 65, 70], "source": ""}
+    connu, dedans, brute, rien = js(f"{AFFINAGE} const N = {{ ...M, forme: n => n === '55' ? 'NUIT' : 'PLAT' }}, e = A.calculer(N, v.c, {{ a: v.a }}, v.f, {{}}, v.prix), avant = JSON.stringify(v.a), x = A.connaitre(N, v.a, v.f.a); return [x, [...e.rangs, ...e.hors][0], JSON.stringify(v.a) === avant, A.connaitre(N, v.a, undefined)];",
+                                    brut, c=centrale, a=a, f=faits, prix=PRIX)
+    champs = ("nom", "mention_nom", "kwh_an", "naf2", "secteur", "forme", "source", "signe")
+    assert {k: connu[k] for k in champs} == {k: dedans[k] for k in champs} and brute
+    assert (connu["nom"], connu["kwh_an"], connu["secteur"], connu["forme"], connu["source"]) == ("Usine", 876_000, "TERTIAIRE", "NUIT", "confirmé par toi")
+    assert rien == a | {"source": "estimé"}
+
+
 def pris(hors_projet=None, *projets, boucle=("c1",), etats=None):
     """etats : { "c2" ou "P0": { hôte: son état là-bas, None s'il n'y est plus } }. Sans rien, il y est encore."""
     return regles("return B.pris({ ...v, etats: (id, projet) => cle => { const l = v.etats[projet ?? id] || {}; return cle in l ? l[cle] : 'recruter'; } });",
