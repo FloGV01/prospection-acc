@@ -2,6 +2,8 @@
 
 Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100 kW à 1 MW change pour une boucle, chez le producteur ou chez un voisin.
 
+**Complément du 02/01/2027 : partie 9** (les sept marchés, frais de réseau, inflation, impôt, usure, projets GitHub). Elle remplace les chiffres de rendement des parties 3, 5, 6 et 7, gardés pour contrôle. « À retenir » est à jour.
+
 **Statuts.** [S] lu à la source. [E] lu seulement en extrait de recherche, à relire avant de s'en servir. [C] calcul fait ici. Légifrance refuse les robots (403) : aucun texte de loi lu directement.
 
 ## À retenir
@@ -9,11 +11,11 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 2. **Le revenu vient du marché, surtout de la réserve secondaire (aFRR).** Il est élevé en 2025 et 2026, et très instable.
 3. **106 centrales sur 147 sont probablement sous obligation d'achat**, et 20 ont un contrat à demander [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
 4. **Le meilleur emplacement est chez un voisin** : aucune limite de charge dans le texte d'Enedis, et un acteur français vend déjà la réserve secondaire derrière le compteur de sites industriels [E].
-5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans.
+5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans si elle laisse 10 % à son hôte.
 6. **Le contrat d'électricité du voisin compte, moins que prévu.** À prix fixe, un opérateur d'effacement peut vendre ses décalages (NEBCO) : on perd alors environ 7 k€/MW/an, pas tout [C]. Sans opérateur, les trois scénarios perdent. Cumul avec la réserve : aucune interdiction trouvée, à confirmer.
-7. **La prévision se remplace par un prix à demander** : 146 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, suffisent pour 250 kW [C]. Voir la partie 5.
-8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale rapporte plus (6,1 % contre 3,9 %), car les petites batteries coûtent plus cher [C]. Voir la partie 6.
-9. **Avec un tiers investisseur qui paie tout, le scénario normal ne suffit pas** : 1,3 % par an s'il laisse 10 % des recettes aux hôtes, 3,9 % s'il ne laisse rien [C]. Il lui faut un prix garanti par l'agrégateur, et de préférence un achat groupé. Voir la partie 7.
+7. **La prévision se remplace par un prix à demander** : pour 250 kW, 177 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, ou 201 en laissant 10 % à l'hôte [C]. Méthode : partie 5.
+8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale rapporte plus (6,2 % contre 4,7 %, sans part aux hôtes), car les petites batteries coûtent plus cher [C]. Voir la partie 6.
+9. **Avec un tiers investisseur qui paie tout, le scénario normal ne suffit pas** : 2,4 % par an s'il laisse 10 % des recettes aux hôtes, 4,7 % s'il ne laisse rien [C]. Il lui faut un prix garanti par l'agrégateur, ou des batteries moins chères. Voir les parties 7 et 9.
 
 ## 1. Règles
 
@@ -41,7 +43,7 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 - **Puissance souscrite évitée** : 0 à 36 €/kW/an selon les plages vraiment effacées [C, grille [CRE 2026-105](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/260521_2026-105_Evolution_TURPE_7_HTA-BT.pdf)].
 - **Accise** : charge exonérée, restitution à un consommateur taxée. [BOFiP, 18/09/2024](https://bofip.impots.gouv.fr/bofip/14357-PGP.html/identifiant=BOI-RES-EAT-000164-20240918) [E]. Batterie chez un consommateur : cas non trouvé.
 - **Seuil de 250 kVA en basse tension** : en couplage alternatif, on additionne solaire et batterie. [Seuils, 26/11/2026](https://www.photovoltaique.info/fr/realiser-une-installation/raccordement/bien-choisir-sa-puissance-de-raccordement/connaitre-les-seuils-techniques-et-reglementaires/) [S]. Or 83 centrales sur 147 font 100 à 250 kW [C].
-- **Coût de raccordement d'une batterie ajoutée** : aucun montant type trouvé, devis Enedis nécessaire.
+- **Coût de raccordement d'une batterie ajoutée** : aucun montant type trouvé, devis Enedis nécessaire. Un minimum se calcule pour un raccordement neuf en moyenne tension : partie 9, projets GitHub.
 
 ### Sécurité
 - **Site classé** : déclaration au-delà de 600 kW de charge cumulés (rubrique 2925-2). [AIDA](https://aida.ineris.fr/reglementation/2925-ateliers-charge-daccumulateurs-electriques) [E]
@@ -285,3 +287,80 @@ Ce qui change le résultat, 10 % laissés aux hôtes :
 - Date réelle de la nouvelle convention Enedis.
 - Accise et puissance souscrite d'une batterie chez un voisin.
 - Coût de raccordement et exigences de l'assureur : devis.
+
+## 9. Complément du 02/01/2027
+Demandé par Florent : compter l'aFRR, la mFRR, la prime de capacité et l'infrajournalier, puis tout ce qui manquait encore.
+
+### Les sept marchés de 2026 [C]
+Batterie de 2 h sur le réseau, en k€ par MW et par an, avant la part de l'agrégateur.
+
+| Marché | Nous | Modo, 12 mois à octobre 2026 |
+|---|---|---|
+| Réserve secondaire, puissance (aFRR) | 186 | 192 |
+| Réserve secondaire, énergie appelée | repris : 54 | 54 |
+| Revente jour et nuit, veille | 54 | 54 |
+| Réserve primaire (FCR) | 27 | 24 |
+| Réserve tertiaire (mFRR) | 15 | non compté |
+| Prime de capacité (MECAPA) | 9 | non compté |
+| Revente le jour même (infrajournalier) | repris : 4 | 4 |
+| **Total** | **349** | **328** |
+
+- La colonne Modo est lue chez [Solmeria](https://solmeria.co/en/studies/standalone-bess-france-2026/france-bess-revenues-afrr), qui la cite. Page lue [S], étude d'origine non lue [E].
+- **Règles du calcul**, celles que Modo publie pour la France : 1 h 15 d'énergie gardée par MW de réserve, hausse et baisse réunies au plus à 117 % de la puissance, réserve primaire au plus à 80 %, 1,5 charge complète par jour au plus, rendement de 85 %. Les marchés sont optimisés ensemble, jour par jour : la même puissance n'est jamais vendue deux fois.
+- **80 % du meilleur score**, comme Modo. La première version prenait 90 %, sans mesure. Un projet indépendant mesure, pour la veille en France, 70 % avec une prévision simple et 79 à 83 % avec une meilleure ([battery-value-france](https://github.com/tianzhaowuu/battery-value-france), MIT) [S].
+- Détail : aFRR hausse 148,3 et baisse 37,3 ; mFRR hausse 5,9 et baisse 9,4 ; FCR 27,2 ; veille 54,1. Total calculé 282.
+- Par saison, marchés calculés seulement : 170 de janvier à mars, 329 d'avril à juin, 438 de juillet à septembre, 187 d'octobre à décembre.
+- **mFRR à la hausse** : ouverte aux batteries dans nos prix depuis le 18/11/2026 seulement. Une année pleine pourrait payer plus, ou moins : six semaines ne disent rien.
+- **Énergie appelée et infrajournalier : non mesurés par nous.** Le prix de l'énergie appelée existe chez ENTSO-E (compte gratuit). EPEX SPOT refuse la lecture automatique (403) : ses données se vendent.
+- Une batterie fait 1,15 charge complète par jour dans ce calcul. Ce nombre sert aux frais de réseau.
+
+### La baisse
+- Aucune prévision française chiffrée et gratuite trouvée, comme en partie 5. Solmeria résume des analystes : 70 à 80 % de moins de revenus de réserve entre 2026 et 2040, soit environ 9 % par an. C'est le nouveau scénario optimiste (15 % avant). L'étude d'origine n'a pas été trouvée [E].
+- Le rythme mesuré reste le scénario normal : 28 % en euros courants, soit **29 % hors inflation**. L'inflation s'ajoute à part : garder 28 la comptait deux fois et donnait 2,9 % au lieu de 2,4.
+
+### Frais de réseau
+- 7 à 20 €/MWh en moyenne tension pour se charger aux bonnes heures, 15 à 43 en basse tension. [Note CRE, 05/03/2026](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/260305_Note_PV_Stockage.pdf), p. 15 [S]. Elle dit aussi que cette part se paie sur l'énergie soutirée à un point de livraison.
+- D'où la règle : à la centrale, toute la charge (988 MWh par MW et par an) ; chez un voisin, seulement les pertes (148), car la batterie baisse ce qu'il soutire quand elle rend [C]. Cohérent avec Nexen sur NEBCO (partie 6) : ni réseau ni taxes en plus, hors pertes.
+
+### Inflation et impôt
+- 2 % par an : cible de la Banque centrale européenne depuis 2021, confirmée en 2025 ([BCE](https://www.ecb.europa.eu/mopo/strategy/strategy-review/ecb.strategyreview202506_strategy_statement.fr.html)) [E]. Le rendement visé, 8 %, est un taux en euros courants.
+- 25 % : taux normal depuis 2022, Code général des impôts, article 219 ([BOFiP](https://bofip.impots.gouv.fr/export/pdf/3296)) [E]. Achat amorti sur 15 ans, pertes reportées, comme dans le plan complet de la centrale.
+
+### Usure
+- [BLAST-Lite](https://pypi.org/project/BLAST-Lite/), modèle public du laboratoire américain NREL (licence BSD), lancé ici sur 15 ans, deux cellules LFP, 25 °C [C] : 1,1 à 1,4 point par an à 1,15 charge par jour, 1,5 à 1,6 à 1,5 charge par jour.
+- Gardé : 2,2, mesuré sur de vraies batteries de maison. Le modèle ne compte ni l'électronique, ni la chaleur, ni les écarts entre cellules.
+
+### Projets GitHub
+| Projet | Ce qu'il apporte | Limite |
+|---|---|---|
+| [acc-simulator](https://github.com/gabrielkasmi/acc-simulator) | Déjà utilisé par l'app | Le stockage est « hors champ » |
+| [BLAST-Lite](https://pypi.org/project/BLAST-Lite/) | Usure des batteries, utilisé plus haut | Cellule seule, pas le conteneur |
+| [balancing-observatory](https://github.com/LuisJimenezRubia/balancing-observatory) | Montre quels flux ENTSO-E donnent l'énergie aFRR appelée en France | Ni données, ni licence. Il faut un jeton ENTSO-E gratuit |
+| [battery-value-france](https://github.com/tianzhaowuu/battery-value-france) | 45 à 59 k€ par MW et par an sur la veille, 2023 à 2025, parfaitement prévus, et la part qu'on en capte vraiment (MIT) | Batterie seule sur le réseau |
+| [ou-brancher-mon-entreprise](https://github.com/Elias-Ouafi/ou-brancher-mon-entreprise) | **Le coût minimal pour rejoindre la ligne moyenne tension d'Enedis**, d'après son tracé publié et le barème d'Enedis (V8, CRE 2026-160) (MIT) | Un minimum, pas un devis. Raccordement neuf, pas une batterie derrière un compteur qui suffit |
+| [cer-dimensionnement-pv-stockage](https://github.com/hadrien-michel/cer-dimensionnement-pv-stockage) | Une communauté de 33 membres dans la Drôme : « ne pas installer de batterie », faute de surplus. Même constat que nous pour le solaire partagé | Sans licence, sans marché de réserve |
+| [institutional-design-community-energy-storage](https://github.com/nali-delft/institutional-design-community-energy-storage) | Cinq montages comparés, dont une batterie payée par un tiers (MIT) | Suisse, 7 unités, sans réserve |
+| [allocation-key-generation](https://github.com/OptimCE/allocation-key-generation) | Calcule des clés de répartition (Apache 2.0) | Belgique. L'app a déjà `app/optimum.js` |
+| [rte-balancing-forecast](https://github.com/pxsh78/rte-balancing-forecast) | Copie des enchères de RTE, source des prix de réserve | Pas de licence : analyse seulement |
+
+Aucun projet trouvé sur une boucle française avec une batterie en réserve, ni sur le tarif de réseau français d'une batterie.
+
+### Ce que cela change, centrale d'exemple [C]
+1 400 kW, 918 000 €, 10 % aux hôtes. Rendement de l'investisseur.
+
+| | Prudent | Normal | Optimiste |
+|---|---|---|---|
+| Avant ce complément | -8,9 % | 1,3 % | 11,8 % |
+| **Tout compté** | **-8,7 %** | **2,4 %** | **18,5 %** |
+| Tout compté, sans impôt | -8,7 % | 4,1 % | 24,6 % |
+| Tout compté, sans inflation | -11,0 % | 0,0 % | 15,8 % |
+| Tout compté, frais de réseau à 20 €/MWh | -14,7 % | -0,6 % | 17,1 % |
+| Tout compté, usure de 1,3 | -6,9 % | 3,6 % | 19,5 % |
+| Achat groupé, 300 €/kWh | -7,0 % | 4,3 % | 21,0 % |
+| Prix d'achat de 250 €/kWh | -3,5 % | 8,4 % | 26,9 % |
+| 126 k€/MW/an garantis 7 ans | 1,3 % | 3,9 % | 9,6 % |
+| Garantie et achat groupé | 3,4 % | 5,8 % | 11,1 % |
+
+- **Le prix d'achat est le levier le plus fort** : 254 €/kWh suffisent en normal, contre 328 en moyenne aujourd'hui.
+- **126 k€ garantis ne suffisent plus** : sans hausse avec l'inflation, avec les frais de réseau et l'impôt à payer. Il en faut 177, ou 159 avec un achat groupé.
+- Une garantie basse protège du prudent et coûte cher en optimiste : 9,6 au lieu de 18,5 %.
