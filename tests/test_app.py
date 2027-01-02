@@ -218,7 +218,7 @@ def test_les_reglages_de_la_batterie():
     # La page et les lignes enregistrées lisent ces noms : en changer un fait perdre ce que Florent a écrit.
     assert [x["cle"] for x in b["reglages"]] == ["bat_hotes", "bat_rendement", "bat_groupe", "bat_prix", "bat_raccordement", "bat_annee", "bat_baisse", "bat_plancher", "bat_agregateur", "bat_garanti", "bat_garanti_duree",
                                                  "bat_depart", "bat_reseau", "bat_abonnement", "bat_inflation", "bat_impot", "bat_entretien", "bat_usure", "bat_fixe"]
-    assert set(b) == {"kw_min", "kw_max", "pas_kw", "tailles", "heures", "rendement", "talon", "voisins_max", "groupe_min_kw", "certificats_fin", "annee_prix", "duree", "seuil_bt_kw", "partage", "charge_solaire", "cout", "repere", "cycles", "marches", "marche", "marche_source", "reglages"}
+    assert set(b) == {"kw_min", "kw_max", "pas_kw", "tailles", "heures", "rendement", "talon", "pointe", "ligne_max", "voisins_max", "groupe_min_kw", "certificats_fin", "annee_prix", "duree", "seuil_bt_kw", "partage", "charge_solaire", "cout", "repere", "cycles", "marches", "marche", "marche_source", "reglages"}
     assert [k for k, x in r.items() if x.get("normal_seul")] == ["bat_baisse", "bat_plancher"] and r["bat_baisse"]["mesure"] in r["bat_baisse"]["source"]
     assert [r["bat_baisse"][k] for k in ("prudent", "normal", "optimiste")] == [65, 29, 9]      # la baisse mesurée est de 28 % en euros courants ; l'inflation s'ajoute à part
     assert [r["bat_plancher"][k] for k in ("prudent", "normal", "optimiste", "min")] == [56, 72, 95, 20]      # 20 : pour essayer le mauvais cas, 24 avant 2021

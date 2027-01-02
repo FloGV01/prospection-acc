@@ -1,8 +1,8 @@
 /* Une batterie commune, payée par un tiers investisseur : qui peut l'héberger, de quelle taille, ce que chacun y gagne et quel prix demander. Aucun écran ici.
    Testé par tests/test_batterie.py. Règles : docs/specs/2027-01-01-batteries.md. cfg : [batterie] de config.toml. */
 const Batterie = ((B, F) => {
-  /* Des données préparées avant les marchés détaillés, puis avant le raccordement, n'ont pas tous les coûts : rien ne s'affiche tant qu'elles n'ont pas été refaites, plutôt que de faux zéros. */
-  const reglages = b => b?.marches && b.partage ? b : null;
+  /* Des données préparées avant les marchés détaillés, puis avant le raccordement, n'ont pas toutes les règles : rien ne s'affiche tant qu'elles n'ont pas été refaites, plutôt que de faux zéros. */
+  const reglages = b => b?.marches && b.partage && b.pointe ? b : null;
   /* [prudent, normal, optimiste] pour chaque réglage. Une valeur de Florent, pour cette centrale d'abord, sinon pour toutes, remplace les trois.
      normal_seul : elle ne change que « normal », sinon les trois scénarios deviendraient identiques. */
   const lire = (cfg, corrections, id) => Object.fromEntries(cfg.reglages.map(r => {
@@ -24,7 +24,7 @@ const Batterie = ((B, F) => {
   /* Le contrat vient-il de Florent ? Il l'a écrit, ou il a dit que l'ancien s'arrête. Sinon l'app le suppose, d'après la date et la puissance. */
   const suppose = x => !(x.origines?.contrat || x.fin_loi);
 
-  const ECARTES = ["refus", "retire", "loin", "ailleurs"];
+  const ECARTES = ["refus", "retire", "loin", "ailleurs"], TROP_PETITS = ["petit", "tension", "ligne"];
   const auPas = (kw, cfg) => Math.floor(kw / cfg.pas_kw) * cfg.pas_kw;
   /* Une taille écrite, de 10 en 10 : jamais entre zéro et la plus petite batterie. */
   const arrondir = (kw, cfg) => kw < cfg.kw_min / 2 ? 0 : Math.max(cfg.kw_min, auPas(kw, cfg));
@@ -32,11 +32,14 @@ const Batterie = ((B, F) => {
   /* La place qu'une centrale laisse à une batterie sur sa ligne. En basse tension, solaire et batterie s'additionnent : passer le seuil voudrait dire se raccorder à neuf. */
   const place = (kw, cfg) => kw > cfg.seuil_bt_kw ? kw : Math.min(kw, cfg.seuil_bt_kw - kw);
   /* permis : ce que dit le contrat de vente. Un voisin n'en a pas. solaire : la puissance de la centrale, pour savoir ce que la ligne partagée fait perdre. */
-  const deCentrale = (p, cfg, annee) => ({ cle: p.id, centrale: true, solaire: p.kw, limite: Math.min(cfg.kw_max, Math.floor(place(p.kw, cfg) + 1e-6)), permis: contrat(p, annee), compteurs: null, averifier: false, fixe: false, boucle: true, etat: null, kwh_an: null, source: null, secteur: null, confiance: null, courbe: false });
-  /* La batterie se pose derrière un seul compteur. Une adresse mesurée par Enedis peut en réunir plusieurs ; une vraie courbe vient d'un seul. */
-  function deVoisin(v, cfg, moteur, gardes) {
-    const courbe = !!v.courbe, compteurs = v.compteurs >= 1 ? v.compteurs : null, sorte = v.signe?.sorte, kw = moteur.talon(v, cfg.talon) / (courbe ? 1 : compteurs ?? 1);
-    return { cle: v.cle, centrale: false, solaire: null, limite: Math.min(cfg.kw_max, Math.floor(kw + 1e-6)), permis: "possible", compteurs, averifier: !courbe && compteurs !== 1, fixe: sorte ? sorte === "fixe" : null, boucle: gardes.has(v.cle), etat: v.etat ?? null, kwh_an: v.kwh_an, source: v.source ?? null, secteur: v.secteur ?? null, confiance: v.confiance ?? null, courbe };
+  const deCentrale = (p, cfg, annee) => ({ cle: p.id, centrale: true, solaire: p.kw, limite: Math.min(cfg.kw_max, Math.floor(place(p.kw, cfg) + 1e-6)), consomme: null, ligne: null, serree: false, permis: contrat(p, annee), compteurs: null, averifier: false, fixe: false, boucle: true, etat: null, kwh_an: null, source: null, secteur: null, confiance: null, courbe: false });
+  /* La batterie se pose derrière un seul compteur. Une adresse mesurée par Enedis peut en réunir plusieurs ; une vraie courbe vient d'un seul.
+     Deux limites. Quand elle rend, jamais plus que ce que le site consomme presque tout le temps (consomme) : rien ne part sur le réseau. Quand elle se charge, elle
+     s'ajoute à sa consommation : le tout tient dans le raccordement déjà en place, même aux heures chargées. ligne : ce raccordement en kW, null tant que Florent ne l'a pas écrit. */
+  function deVoisin(v, cfg, moteur, gardes, ligne = null) {
+    const courbe = !!v.courbe, compteurs = v.compteurs >= 1 ? v.compteurs : null, sorte = v.signe?.sorte, puissance = centile => moteur.talon(v, centile) / (courbe ? 1 : compteurs ?? 1);
+    const consomme = Math.min(cfg.kw_max, Math.floor(puissance(cfg.talon) + 1e-6)), reste = ligne === null ? Infinity : Math.max(0, Math.floor(ligne - puissance(cfg.pointe) + 1e-6));
+    return { cle: v.cle, centrale: false, solaire: null, limite: Math.min(consomme, reste), consomme, ligne, serree: reste < consomme, permis: "possible", compteurs, averifier: !courbe && compteurs !== 1, fixe: sorte ? sorte === "fixe" : null, boucle: gardes.has(v.cle), etat: v.etat ?? null, kwh_an: v.kwh_an, source: v.source ?? null, secteur: v.secteur ?? null, confiance: v.confiance ?? null, courbe };
   }
 
   /* e : rendu d'Affinage.calculer, avec le détail. annee : mise en service. tailles : { hôte: kW } écrites pour cette centrale ou ce projet, 0 pour un hôte retiré.
@@ -44,18 +47,18 @@ const Batterie = ((B, F) => {
      du calcul, hors du cercle, qui a signé ailleurs, a déjà une batterie prévue ailleurs ou passe sous la taille minimum laisse, lui, sa place au suivant. Une centrale
      qui a déjà une batterie dans le projet d'une autre reste proposée : pris le dit.
      ecartes : ceux qui ne sont pas étudiés alors qu'ils sont assez gros. total : tous les voisins de la centrale, même ceux-là. reduite : la taille écrite ne tient plus sous la limite.
-     maxi : la limite ramenée au pas, le bout du curseur. etat : celui du voisin dans le calcul affiché, pour dire pourquoi il est hors de la boucle. */
-  function hotes({ e, moteur, cfg, annee, tailles = {}, pris = {} }) {
-    const voisins = [...e.rangs, ...e.hors], gardes = new Set(e.gardes.map(v => v.cle)), lus = voisins.map(v => deVoisin(v, cfg, moteur, gardes)).sort((a, b) => b.limite - a.limite || (a.cle < b.cle ? -1 : 1));
+     lignes : { voisin: kW }, les raccordements que Florent a écrits. maxi : la limite ramenée au pas, le bout du curseur. etat : celui du voisin dans le calcul affiché, pour dire pourquoi il est hors de la boucle. */
+  function hotes({ e, moteur, cfg, annee, tailles = {}, pris = {}, lignes = {} }) {
+    const voisins = [...e.rangs, ...e.hors], gardes = new Set(e.gardes.map(v => v.cle)), lus = voisins.map(v => deVoisin(v, cfg, moteur, gardes, lignes[v.cle] ?? null)).sort((a, b) => b.limite - a.limite || (a.cle < b.cle ? -1 : 1));
     const vus = [
       ...(e.centrale.producteurs || [e.centrale]).map(p => deCentrale(p, cfg, annee)),
       ...lus.filter(h => !ECARTES.includes(h.etat)),
-    ].map(({ permis, ...h }) => ({ ...h, refus: h.limite < cfg.kw_min ? h.solaire >= cfg.kw_min ? "tension" : "petit" : permis === "possible" ? null : permis }));
+    ].map(({ permis, ...h }) => ({ ...h, refus: h.limite < cfg.kw_min ? h.solaire >= cfg.kw_min ? "tension" : h.consomme >= cfg.kw_min ? "ligne" : "petit" : permis === "possible" ? null : permis }));
     const libres = vus.filter(h => !h.refus), depart = new Set([...libres.filter(h => h.centrale), ...libres.filter(h => !h.centrale && !pris[h.cle]).slice(0, cfg.voisins_max)].map(h => h.cle));
     const l = vus.map(h => {
       const maxi = auPas(h.limite, cfg), ecrite = tailles[h.cle] ?? null, voulue = ecrite === null ? null : arrondir(ecrite, cfg), propose = h.refus ? 0 : Math.max(0, ...cfg.tailles.filter(t => t <= h.limite));
       const kw = h.refus ? 0 : voulue === null ? depart.has(h.cle) ? propose : 0 : Math.min(voulue, maxi);
-      return { ...h, maxi, propose, kw, ecrite, reduite: ["petit", "tension"].includes(h.refus) ? voulue > 0 : !h.refus && ecrite > h.limite, pris: pris[h.cle] ?? null };
+      return { ...h, maxi, propose, kw, ecrite, reduite: TROP_PETITS.includes(h.refus) ? voulue > 0 : !h.refus && ecrite > h.limite, pris: pris[h.cle] ?? null };
     });
     return { possibles: l.filter(h => !h.refus), exclus: l.filter(h => h.refus), ecartes: lus.filter(h => ECARTES.includes(h.etat) && h.limite >= cfg.kw_min), total: voisins.length };
   }
@@ -73,6 +76,8 @@ const Batterie = ((B, F) => {
     }
     return r;
   }
+  /* Les raccordements écrits, lus avec les réglages : un fait sur le site, le même pour toutes les centrales et tous les projets. { voisin: kW } */
+  const lignes = (corrections, cfg) => Object.fromEntries(Object.entries(corrections).map(([cle, l]) => [cle, l.bat_ligne]).filter(([, x]) => typeof x === "number" && x >= 1 && x <= cfg.ligne_max));
   /* De combien d'autres centrales ce site est voisin. siennes : celles de la boucle affichée. */
   const aussi = (cle, centrales, siennes) => centrales.filter(c => !siennes.some(s => s.id === c.id) && c.voisins.some(([k]) => k === cle)).length;
 
@@ -202,6 +207,6 @@ const Batterie = ((B, F) => {
     const batteries = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0)), achat = batteries + etude.raccordement * puissance(dedans) / etude.kw;
     return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * batteries }, tous, annee: moteur.annee };
   }
-  return { reglages, lire, contrat, suppose, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
+  return { reglages, lire, lignes, TROP_PETITS, contrat, suppose, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
 })(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));
 if (typeof module !== "undefined") module.exports = Batterie;

@@ -17,11 +17,11 @@ ANCIEN = {"reglages": [r | ANCIENS.get(r["cle"], {}) for r in CFG["reglages"]], 
 ONGLETS = ("analyse", "prospect", "bp", "parametres")
 
 # Le moteur est remplacé par la puissance écrite sur chaque voisin : seule l'énergie a besoin du vrai, et elle est donnée toute faite.
-# o.tailles et o.pris : ceux de hotes. o.regles : les réglages écrits pour cette centrale. o.v : ce qui change dans la vue.
+# o.tailles, o.pris et o.lignes : ceux de hotes. o.regles : les réglages écrits pour cette centrale. o.v : ce qui change dans la vue.
 MONTER = """
 function monter(o) {
   const cfg = { ...CFG, ...o.cfg }, hyp = B.lire(cfg, { c1: o.regles || {} }, "c1"), annee = hyp.bat_annee[1], l = o.voisins, dedans = l.filter(x => ["recruter", "accord"].includes(x.etat)), producteurs = o.centrale.producteurs || [o.centrale];
-  const h = B.hotes({ e: { centrale: o.centrale, rangs: dedans, gardes: dedans, hors: l.filter(x => !dedans.includes(x)) }, moteur: { talon: x => x.kw }, cfg, annee, tailles: o.tailles || {}, pris: o.pris || {} });
+  const h = B.hotes({ e: { centrale: o.centrale, rangs: dedans, gardes: dedans, hors: l.filter(x => !dedans.includes(x)) }, moteur: { talon: x => x.kw }, cfg, annee, tailles: o.tailles || {}, pris: o.pris || {}, lignes: o.lignes || {} });
   const groupe = h.possibles.filter(x => x.kw > 0).map(x => ({ ...x, ...(o.groupe || {})[x.cle] }));
   return { ...h, groupe, hyp, cfg, etude: { ...B.etudier(groupe, hyp, cfg), ...o.etude }.kw ? { ...B.etudier(groupe, hyp, cfg), ...o.etude } : null, energie: o.energie === undefined ? ENERGIE : o.energie && { annee: 2025, ...o.energie }, alertes: B.alertes(groupe, annee, cfg),
     contrats: producteurs.map(p => ({ cle: p.id, contrat: B.contrat(p, annee), suppose: B.suppose(p) })), nom: cle => (o.noms || {})[cle] || "Voisin " + cle.toUpperCase(), aussi: cle => (o.aussi || {})[cle] || 0, centrale_de: id => "Centrale " + id, portee: "c1", id: "c1", projet: false, propres: false, ecrits: false, ouvert: false, tout: false, crete_inconnue: false, ...o.v };
@@ -128,9 +128,9 @@ def etude():
     return appeler("return v.etude;")
 
 
-SCENARIOS = [("Prudent", "−66 900 €", "Jamais remboursée"), ("Normal", "−4 200 €", "Jamais remboursée"), ("Optimiste", "+84 300 €", "16,4 % par an")]
+SCENARIOS = [("Prudent", "−57 500 €", "Jamais remboursée"), ("Normal", "0 €", "0 % par an"), ("Optimiste", "+85 700 €", "17,1 % par an")]
 TOUCHENT = [("Centrale", "+7 100 €"), ("Voisin A", "+1 800 €"), ("Voisin B", "+1 100 €")]
-PARTS = [("Prudent", "Rien"), ("Normal", "Rien"), ("Optimiste", "37,5 %", "des recettes")]
+PARTS = [("Prudent", "Rien"), ("Normal", "Rien"), ("Optimiste", "39 %", "des recettes")]
 
 
 def test_les_chiffres_de_reference_dans_l_analyse(reference):
@@ -139,14 +139,14 @@ def test_les_chiffres_de_reference_dans_l_analyse(reference):
         "Une batterie commune ?": SCENARIOS,
         "Trois batteries, pilotées comme une seule": [("Centrale", "1 000 kW", "71 % du groupe"), ("Voisin A", "250 kW", "18 %, taille estimée"), ("Voisin B", "150 kW", "11 %, taille estimée")],
         "Ce que touchent les hôtes, en normal": TOUCHENT,
-        "Ce qui ferait entrer l'investisseur": [("Batteries achetées une par une", "Jamais remboursée"), ("Achetées ensemble, à 300 €/kWh", "0,7 %"), ("126 k€ par MW garantis 7 ans", "1 %"), ("Les deux", "2,8 %")],
+        "Ce qui ferait entrer l'investisseur": [("Batteries achetées une par une", "0 %"), ("Achetées ensemble, à 300 €/kWh", "2 %"), ("126 k€ par MW garantis 7 ans", "2,2 %"), ("Les deux", "4,1 %")],
         "Où la règle le permet": [("Chez les voisins", "Elle se charge librement sur le réseau. La réserve s'ouvre par un agrégateur."),
             ("À la centrale, si elle vend au marché", "Complément de rémunération, vente libre ou ancien contrat arrêté. Possible avec un comptage séparé. Si elle se charge sur le réseau, ce qu'elle rend ne compte plus dans la boucle. C'est le cas ici, d'après un contrat supposé, à confirmer."),
             ("À la centrale, sur la ligne du solaire", "Ajoutée sur devis d'Enedis, sans ligne neuve, tant que le tout ne dépasse pas la puissance de raccordement actuelle : un appareil bride la batterie quand le solaire prend la place. En basse tension, solaire et batterie réunis s'arrêtent à 250 kW."),
             ("À la centrale, en obligation d'achat", "Charge au solaire seulement, donc hors du groupe : il ne reste que les voisins.")]}
     assert re.findall(r'<i class="pt (\w+)">', reference["analyse"]) == ["bon", "moyen", "moyen", "non"]
-    assert manquants(t, "En normal, l'investisseur ne récupère pas sa mise.",
-        "Solde par an pour l'investisseur, sur 15 ans, achat compris, 10 % des recettes laissés aux hôtes. 1 400 kW, 2 800 kWh, 988 000 € dont 70 000 € de raccordement. Après impôt, raccordement et frais de réseau, inflation comprise, estimé.",
+    assert manquants(t, "En normal, 0 % par an pour l'investisseur. Il faudrait 8 %.",
+        "Solde par an pour l'investisseur, sur 15 ans, achat compris, 10 % des recettes laissés aux hôtes. 1 400 kW, 2 800 kWh, 918 000 €. Après impôt et frais de réseau, inflation comprise, estimé.",
         "Marché instable, règle provisoire. La réserve a baissé de 29 % de 2025 à 2026 hors inflation. La réserve par batterie est ouverte à titre d'essai : les certificats s'arrêtent au 01/10/2027, avant la mise en service. Réunir une centrale et des voisins est aussi un essai de RTE.",
         "Une seule pour le marché. Trois pour Enedis : chacune reste derrière son compteur.",
         "Par an, en moyenne sur 15 ans. Un tiers investisseur paie tout. Les hôtes ne paient rien et se partagent 10 % des recettes, selon les kWh installés chez chacun.", "Voir le plan", "Changer la part",
@@ -167,7 +167,7 @@ def test_les_chiffres_de_reference_dans_prospect(reference):
             ("Qui paie l'électricité de la batterie", "La batterie passe par son compteur : sa facture change. L'investisseur doit la compenser, c'est à écrire au contrat."),
             ("Son contrat d'électricité", "À prix fixe, un opérateur peut quand même vendre ses décalages de consommation. À confirmer avec lui."),
             ("Combien de compteurs à son adresse", "La batterie se pose derrière un seul. Enedis ne publie que le total."), ("Sa vraie courbe de consommation", "Elle confirme les 343 kW, donc la taille de la batterie."),
-            ("Sa puissance souscrite", "La recharge ne doit pas la dépasser."), ("Une place dehors", "7 m entre deux blocs dans le projet de règle, pas encore paru."), ("L'avis de son assureur", "Aucun critère français publié trouvé.")]}
+            ("Sa puissance de raccordement", "En se chargeant, la batterie s'ajoute à sa consommation. Écris-la dans Paramètres : la taille s'adapte."), ("Sa puissance souscrite", "Si la recharge la dépasse, son abonnement monte : environ 15 € par kW et par an, non comptés ici."), ("Une place dehors", "7 m entre deux blocs dans le projet de règle, pas encore paru."), ("L'avis de son assureur", "Aucun critère français publié trouvé.")]}
     assert manquants(t, "2 voisins sur 17", "Il faut un site qui consomme au moins 100 kW presque tout le temps. Sinon la batterie renverrait du courant sur le réseau.", "Voir les 14 autres", "Changer les tailles",
         "Par an, en normal, en moyenne sur 15 ans, sans rien acheter : sa part des 10 % laissés aux hôtes, selon les kWh posés chez lui. La centrale touche 7 100 €. Estimé : marché instable, règle provisoire.",
         "Hors de la boucle : au prix du solaire actuel, il n'y gagne pas assez. Il peut quand même héberger une batterie.",
@@ -178,24 +178,24 @@ def test_les_chiffres_de_reference_dans_prospect(reference):
 def test_les_chiffres_de_reference_dans_bp(reference):
     t, moyenne = texte(reference["bp"]), "en moyenne, avant l'agrégateur"
     assert listes(reference["bp"]) == {
-        "L'investisseur, par an": [("Prudent", "−66 900 €", "Jamais remboursée"), ("Normal", "−4 200 €", "Jamais remboursée"), ("Optimiste", "+84 300 €", "16,4 % par an, remboursée en 2032")],
+        "L'investisseur, par an": [("Prudent", "−57 500 €", "Jamais remboursée"), ("Normal", "0 €", "0 % par an, remboursée en 2042"), ("Optimiste", "+85 700 €", "17,1 % par an, remboursée en 2032")],
         "Centrale, 1 000 kW": [("Prudent", "+2 500 €"), ("Normal", "+7 100 €"), ("Optimiste", "+15 800 €")],
         "Voisin A, 250 kW, taille estimée": [("Prudent", "+600 €"), ("Normal", "+1 800 €"), ("Optimiste", "+3 900 €")],
         "Voisin B, 150 kW, taille estimée": [("Prudent", "+400 €"), ("Normal", "+1 100 €"), ("Optimiste", "+2 400 €")],
         "Combien peut-il laisser aux hôtes ?": PARTS,
-        "Combien faut-il gagner ?": [("Pour se rembourser", "126", moyenne), ("Pour gagner 8 %", "196", moyenne), ("À demander, garanti 7 ans", "247", "net de l'agrégateur, pour 8 %")],
+        "Combien faut-il gagner ?": [("Pour se rembourser", "121", moyenne), ("Pour gagner 8 %", "185", moyenne), ("À demander, garanti 7 ans", "221", "net de l'agrégateur, pour 8 %")],
         "Ce que le marché paierait, en normal": [("2026, estimé", "349"), ("2028", "220"), ("2029", "182"), ("2030", "154"), ("2032", "121"), ("2035", "101"), ("2042", "100")],
         "Ce que le marché aurait payé en 2026": [("Réserve secondaire, puissance (aFRR)", "186", "calculé"), ("Réserve secondaire, énergie appelée (aFRR)", "54", "Solmeria"), ("Revente jour et nuit, veille (SPOT)", "54", "calculé"), ("Réserve primaire (FCR)", "27", "calculé"),
             ("Réserve tertiaire (mFRR)", "15", "calculé"), ("Prime de capacité (MECAPA)", "9", "enchère de RTE"), ("Revente le jour même (INTRADAY)", "4", "Solmeria")],
         "Selon la saison, marchés calculés seulement": [("Janvier à mars", "170"), ("Avril à juin", "329"), ("Juillet à septembre", "438"), ("Octobre à décembre", "187")],
         "La première année, en normal": [("Réserve et marché", "308 300 €", "220 k€ par MW"), ("Place laissée au solaire", "−8 500 €", "Une seule ligne pour les deux"), ("Part de l'agrégateur", "−59 900 €", "20 %"), ("Frais de réseau", "−14 400 €", "Énergie et puissance souscrite"), ("Part des hôtes", "−22 500 €", "10 % du reste"), ("Entretien et assurance", "−20 200 €"),
-            ("Achat et raccordement, étalés sur 15 ans", "−65 900 €"), ("Impôt", "−29 200 €", "25 % du bénéfice"), ("Reste à l'investisseur", "+87 600 €")],
+            ("Achat, étalé sur 15 ans", "−61 200 €"), ("Impôt", "−30 400 €", "25 % du bénéfice"), ("Reste à l'investisseur", "+91 100 €")],
         "Effet sur la boucle": [("En réserve", "0 MWh", "L'énergie partagée ne change pas"), ("En solaire partagé seulement", "+541 MWh par an", "Sur 792 partagés aujourd'hui")]}
-    assert manquants(t, "988 000 € dont 70 000 € de raccordement, départ en 2028. Après impôt, raccordement et frais de réseau, inflation comprise, estimé. Marché instable, règle provisoire.", "Si les voisins paient un prix fixe : −68 900, −6 100 et +82 800 € par an. Il faut alors un opérateur qui vende leurs décalages.",
+    assert manquants(t, "918 000 €, départ en 2028. Après impôt et frais de réseau, inflation comprise, estimé. Marché instable, règle provisoire.", "Si les voisins paient un prix fixe : −59 600, −1 800 et +84 200 € par an. Il faut alors un opérateur qui vende leurs décalages.",
         "En moyenne sur 15 ans. Ils ne paient rien. La part commune est divisée selon les kWh installés. Avant leur impôt, inflation comprise.", "Centrale, 1 000 kW\n\n71 % de la part commune", "Voisin A, 250 kW, taille estimée\n\n18 % de la part commune", "Voisin B, 150 kW, taille estimée\n\n11 % de la part commune",
-        "La plus grande part qui lui laisse 8 % par an. « Rien » : il n'atteint pas 8 %, même sans rien laisser. Avec 126 k€ garantis 7 ans et un achat groupé : rien, rien et 19 %.", "En k€ par MW et par an, 10 % laissés aux hôtes. Les deux premiers sont calculés en normal, l'offre en prudent.", "Une offre est comptée sans hausse avec l'inflation. Ces prix couvrent les frais de réseau, que l'investisseur paie en plus de l'agrégateur.",
-        "247 garantis pendant 7 ans suffisent si le marché suit ensuite le scénario prudent : au moins 56 k€ par MW, plus l'inflation. Avec un achat groupé : 229. Autre voie, sans garantie, si le marché suit le scénario normal : acheter à 209 €/kWh, au lieu de 328 en moyenne.",
-        "k€ par MW et par an. Ligne orange : 196. La réserve baisse de 29 % par an, comme de 2025 à 2026 hors inflation, jusqu'au plancher de 72 : revente jour et nuit, plus la prime de capacité. L'inflation s'ajoute, 2 % par an.",
+        "La plus grande part qui lui laisse 8 % par an. « Rien » : il n'atteint pas 8 %, même sans rien laisser. Avec 126 k€ garantis 7 ans et un achat groupé : rien, rien et 21 %.", "En k€ par MW et par an, 10 % laissés aux hôtes. Les deux premiers sont calculés en normal, l'offre en prudent.", "Une offre est comptée sans hausse avec l'inflation. Ces prix couvrent les frais de réseau, que l'investisseur paie en plus de l'agrégateur.",
+        "221 garantis pendant 7 ans suffisent si le marché suit ensuite le scénario prudent : au moins 56 k€ par MW, plus l'inflation. Avec un achat groupé : 203. Autre voie, sans garantie, si le marché suit le scénario normal : acheter à 230 €/kWh, au lieu de 328 en moyenne.",
+        "k€ par MW et par an. Ligne orange : 185. La réserve baisse de 29 % par an, comme de 2025 à 2026 hors inflation, jusqu'au plancher de 72 : revente jour et nuit, plus la prime de capacité. L'inflation s'ajoute, 2 % par an.",
         "349 k€ par MW et par an en tout, avant la part de l'agrégateur.", "k€ par MW, comme si toute l'année ressemblait à la saison.", CFG["marche_source"], "Ensuite le marché baisse et la batterie perd 2,2 points de capacité par an.",
         "Avec les 5 voisins de la boucle et la seule batterie de la centrale. Voisin A et Voisin B n'y sont pas. Barre entière : 1 988 MWh de surplus par an. Les deux usages ne s'additionnent pas.",
         "Ce solaire se vendait déjà 62 €/MWh. Partagé, il rapporterait au plus 8 100 € par an, pour 53 200 € de coût : il ne paie pas la batterie.",
@@ -214,13 +214,13 @@ def test_les_chiffres_de_reference_dans_parametres():
     assert listes(h) == {
         "L'investisseur, par an": SCENARIOS, "Les hôtes, en normal": TOUCHENT, "La plus grande part possible pour les hôtes": PARTS,
         "Le partage": [("Ces réglages valent pour", "Cette centrale", "Toutes"), ("Part laissée aux hôtes", "10 %", r["bat_hotes"]), ("Rendement visé par l'investisseur", "8 %", r["bat_rendement"])],
-        "Les batteries": [("À la centrale", "1 000 kW", "De 100 à 1 000 kW, sur la ligne du solaire. 0 : pas de batterie ici."), ("Chez Voisin A", "250 kW", "343 kW au plus, pour ne rien renvoyer sur le réseau. Taille estimée."), ("Chez Voisin B", "150 kW", "160 kW au plus, pour ne rien renvoyer sur le réseau. Taille estimée."),
-            ("Prix d'achat", "Séparées", "Ensemble"), ("Raccordement", "50 €/kW", r["bat_raccordement"]), ("Mise en service", "2027", "2028", "2029")],
+        "Les batteries": [("À la centrale", "1 000 kW", "De 100 à 1 000 kW, sur le raccordement du solaire, déjà en place. 0 : pas de batterie ici."), ("Chez Voisin A", "250 kW", "343 kW au plus, pour ne rien renvoyer sur le réseau. Taille estimée."), ("Chez Voisin B", "150 kW", "160 kW au plus, pour ne rien renvoyer sur le réseau. Taille estimée."),
+            ("Prix d'achat", "Séparées", "Ensemble"), ("Travaux de raccordement", "0 €/kW", r["bat_raccordement"]), ("Mise en service", "2027", "2028", "2029")],
         "Le marché": [("Contrat des voisins : inconnu, compté au prix du marché", "Il s'écrit dans la fiche de chaque voisin, dans Prospect. À prix fixe, on retire 7 k€ par MW chez lui."),
             ("Baisse de la réserve, par an", "29 %", r["bat_baisse"]), ("Plancher", "72 k€ par MW", r["bat_plancher"]), ("Part de l'agrégateur", "20 %", r["bat_agregateur"])],
         "Autres hypothèses": [(x["nom"], lu, r[x["cle"]]) for cle, lu in (("bat_depart", "349 k€ par MW"), ("bat_reseau", "14 €/MWh"), ("bat_abonnement", "7,5 €/kW par an"), ("bat_inflation", "2 %"), ("bat_impot", "25 %"), ("bat_entretien", "2,2 %"), ("bat_usure", "2,2 points par an"), ("bat_fixe", "7 k€ par MW")) for x in CFG["reglages"] if x["cle"] == cle],
         "Une offre d'agrégateur ?": [(x["nom"], lu, r[x["cle"]]) for cle, lu in (("bat_garanti", "Aucune offre"), ("bat_garanti_duree", "7 ans")) for x in CFG["reglages"] if x["cle"] == cle]}
-    assert manquants(t, "Par an, en moyenne sur 15 ans, sans rien acheter.", "Pour que l'investisseur garde 8 % par an. Sinon, offre à demander, calculée en prudent : 247 k€ par MW et par an, garantis 7 ans, part déduite.", "Les tailles des batteries restent propres à cette centrale.", "Groupe de 1 400 kW, achat et raccordement", "988 000 €",
+    assert manquants(t, "Par an, en moyenne sur 15 ans, sans rien acheter.", "Pour que l'investisseur garde 8 % par an. Sinon, offre à demander, calculée en prudent : 221 k€ par MW et par an, garantis 7 ans, part déduite.", "Les tailles des batteries restent propres à cette centrale.", "Groupe de 1 400 kW, achat", "918 000 €", "Son raccordement : facultatif. Sa consommation et la recharge doivent y tenir ensemble. Vide, rien n'est vérifié.",
         "€/kWh", r["bat_prix"], r["bat_annee"], r["bat_groupe"], "Elle remplace l'estimation pendant la durée garantie. Laisse à 0 si tu n'en as pas.", "Revenir aux valeurs de départ") == []
     ferme = lus()["parametres"]
     assert "Autres hypothèses" in ferme and not re.search("fourchette|Ramenée|retiré|Entretien", ferme)
@@ -229,8 +229,8 @@ def test_les_chiffres_de_reference_dans_parametres():
 def test_le_dessin_de_reference(reference, etude):
     """Chaque barre a la longueur de son chiffre, et le trait orange est là où il faut, sur chaque graphique qui en parle."""
     soldes, tris, courbe, viser, un = [s["solde"] for s in etude["scenarios"]], [x["tri"] for x in etude["leviers"]], [x for _, x in etude["courbe"]], etude["necessaire"]["viser"], etude["un"]
-    assert [x["cle"] for x in etude["leviers"]] == ["seules", "ensemble", "garanti", "deux"] and viser == pytest.approx(195.8, abs=.1)
-    scenarios = attendu(soldes, ["perte", "perte", "vert"])
+    assert [x["cle"] for x in etude["leviers"]] == ["seules", "ensemble", "garanti", "deux"] and viser == pytest.approx(184.9, abs=.1)
+    scenarios = attendu(soldes, ["perte", "", "vert"])
     assert dessins(reference["analyse"]) == {"Une batterie commune ?": scenarios, "Trois batteries, pilotées comme une seule": attendu([1000, 250, 150]), "Ce qui ferait entrer l'investisseur": attendu([x if x and x > 0 else 0 for x in tris], repere=8)}      # un rendement négatif n'a pas de barre
     assert dessins(reference["prospect"]) == {"Ce que chaque site consomme 90 % du temps": attendu([343, 160, 93], ["", "", "gris"], repere=100)}
     assert dessins(reference["bp"]) == {
@@ -269,7 +269,7 @@ def test_les_commandes_de_parametres():
     assert 'data-bat="bat_prix" data-f="bat-prix" value="" placeholder="328"' in h
     assert 'data-fiche="batOuvrir"' in h and 'data-fiche="batDepart"' in h and 'aria-expanded="true"' in h
     bloc = re.search(r'<div class="pan"><h3>Les batteries</h3>.*?(?=<div class="pan">)', h, re.S).group(0)
-    assert bloc.count('<p class="err" role="alert"></p>') == 1 and len(set(re.findall(r'data-f="([^"]+)"', h))) == h.count("data-f=")
+    assert bloc.count('<p class="err" role="alert"></p>') == 3 and re.findall(r'data-bat="bat_ligne" data-site="(\w+)" data-f="([\w-]+)" value=""', h) == [("a", "bat-l-a"), ("b", "bat-l-b")] and len(set(re.findall(r'data-f="([^"]+)"', h))) == h.count("data-f=")
 
 
 def test_la_valeur_en_face_de_chaque_curseur():
@@ -283,17 +283,17 @@ def test_la_valeur_en_face_de_chaque_curseur():
 
 
 @pytest.mark.parametrize("regles, dit", [
-    ({}, "Après impôt, raccordement et frais de réseau, inflation comprise, estimé."), ({"bat_reseau": 0}, "Après impôt, raccordement et frais de réseau, inflation comprise, estimé."),
-    ({"bat_reseau": 0, "bat_abonnement": 0}, "Après impôt et raccordement, hors frais de réseau, inflation comprise, estimé."), ({"bat_raccordement": 0}, "Après impôt et frais de réseau, hors raccordement, inflation comprise, estimé."),
-    ({"bat_impot": 0}, "Avant impôt, après raccordement et frais de réseau, inflation comprise, estimé."), ({"bat_impot": 0, "bat_reseau": 0, "bat_abonnement": 0, "bat_raccordement": 0}, "Avant impôt, hors raccordement et frais de réseau, inflation comprise, estimé."),
-    ({"bat_inflation": 0}, "Après impôt, raccordement et frais de réseau, estimé.")])
+    ({}, "Après impôt et frais de réseau, inflation comprise, estimé."), ({"bat_reseau": 0}, "Après impôt et frais de réseau, inflation comprise, estimé."),
+    ({"bat_reseau": 0, "bat_abonnement": 0}, "Après impôt, hors frais de réseau, inflation comprise, estimé."), ({"bat_raccordement": 50}, "Après impôt, travaux de raccordement et frais de réseau, inflation comprise, estimé."),
+    ({"bat_impot": 0}, "Avant impôt, après frais de réseau, inflation comprise, estimé."), ({"bat_impot": 0, "bat_raccordement": 50}, "Avant impôt, après travaux de raccordement et frais de réseau, inflation comprise, estimé."),
+    ({"bat_impot": 0, "bat_reseau": 0, "bat_abonnement": 0}, "Avant impôt, hors frais de réseau, inflation comprise, estimé."), ({"bat_inflation": 0}, "Après impôt et frais de réseau, estimé.")])
 def test_ce_que_le_resultat_compte(regles, dit):
     """Un coût mis à zéro n'est pas compté : la phrase le dit, et sa ligne disparaît de la première année."""
     h = ecrans(regles=regles)
     lignes = [x[0] for x in listes(h["bp"])["La première année, en normal"]]
     assert all(dit in texte(h[k]) for k in ("analyse", "bp")) and ("Impôt" in lignes, "Frais de réseau" in lignes) == ("bat_impot" not in regles, "bat_abonnement" not in regles)
     assert ("Ces prix couvrent les frais de réseau" in texte(h["bp"])) == ("bat_abonnement" not in regles)
-    raccorde = "bat_raccordement" not in regles
+    raccorde = "bat_raccordement" in regles      # à zéro il ne manque rien : derrière le compteur, pas de raccordement neuf
     assert ("de raccordement. " in texte(h["analyse"]), "Achat et raccordement, étalés sur 15 ans" in lignes, "achat et raccordement" in texte(h["parametres"])) == (raccorde,) * 3 and ("Achat, étalé sur 15 ans" in lignes) == (not raccorde)
 
 
@@ -338,7 +338,7 @@ def test_la_centrale_seule():
     assert "Aucun voisin sur 15" in r["prospect"] and "À demander à" not in r["prospect"] and "sa part des" not in r["prospect"] and "Hors de la boucle" not in r["prospect"]
     assert manquants(r["bp"], "L'hôte, par an", "En moyenne sur 15 ans. Il ne paie rien.", "Marché instable, règle provisoire.", "Combien peut-il laisser à l'hôte ?", "et la batterie de la centrale.", "la batterie en rattraperait 144.") == []
     assert not re.search("n'y sont pas|n'y est pas|prix fixe|achat groupé|aux hôtes|Les hôtes", r["bp"])
-    assert "Contrat d" not in r["parametres"] and "Batterie de 1 000 kW, achat et raccordement" in r["parametres"] and "aux hôtes" not in r["parametres"].replace("Part laissée aux hôtes", "")
+    assert "Contrat d" not in r["parametres"] and "Batterie de 1 000 kW, achat\n" in r["parametres"] and "aux hôtes" not in r["parametres"].replace("Part laissée aux hôtes", "")
 
 
 def test_un_seul_voisin_sans_la_centrale():
@@ -411,7 +411,7 @@ BASSE = "En basse tension, solaire et batterie réunis s'arrêtent à 250 kW."
 
 def test_une_petite_centrale_garde_un_peu_de_place():
     r = lus(centrale=CENTRALE | {"kw": 130})
-    assert manquants(r["parametres"], f"De 100 à 120 kW, sur la ligne du solaire. 0 : pas de batterie ici. {BASSE}") == [] and f"{BASSE}\n" in r["analyse"] and BASSE not in lus()["parametres"]
+    assert manquants(r["parametres"], f"De 100 à 120 kW, sur le raccordement du solaire, déjà en place. 0 : pas de batterie ici. {BASSE}") == [] and f"{BASSE}\n" in r["analyse"] and BASSE not in lus()["parametres"]
 
 
 def test_plus_de_place_en_basse_tension():
@@ -436,7 +436,7 @@ def test_plusieurs_centrales():
     assert manquants(r["analyse"], "Parking nord", "Entrepôt sud", "C'est le cas de Parking nord et Entrepôt sud, d'après des contrats supposés, à confirmer.", "C'est le cas d'Aire est, d'après un contrat supposé, à confirmer.") == [] and "C'est le cas ici" not in r["analyse"]
     assert "Parking nord touche" in r["prospect"] and "Entrepôt sud touche" in r["prospect"] and "La centrale touche" not in r["prospect"]
     assert manquants(r["bp"], "et les seules batteries de Parking nord et d'Entrepôt sud.", "il ne paie pas les batteries.") == []
-    assert manquants(r["parametres"], "À la centrale, Parking nord", "De 100 à 300 kW, sur la ligne du solaire. 0 : pas de batterie ici.") == []
+    assert manquants(r["parametres"], "À la centrale, Parking nord", "De 100 à 300 kW, sur le raccordement du solaire, déjà en place. 0 : pas de batterie ici.") == []
 
 
 SANS = "Aucun voisin n'est dans la boucle au prix actuel : la batterie ne change rien au solaire partagé."
@@ -485,7 +485,7 @@ def test_les_seuils_viennent_des_reglages():
     r = lus(cfg=cfg)
     assert manquants(r["analyse"], "s'arrêtent au 15/06/2030, pendant l'étude.", "Tous les sites font moins de 900 kW : la règle de RTE exclut ce groupe.", "140 k€ par MW garantis 5 ans", "140 : contrat italien, 11/2026.", "sur 12 ans") == []
     assert manquants(r["prospect"], "au moins 120 kW", "Ce que chaque site consomme 80 % du temps", "Ligne orange : 120 kW") == []
-    assert manquants(r["bp"], "Avec 140 k€ garantis 5 ans", "Achat et raccordement, étalés sur 12 ans", "Ce que le marché aurait payé en 2027", "2027, estimé", "Toute l'année", "Un seul marché", "231 k€ par MW et par an en tout", "\nRelevé de 2028.\n") == [] and "enchères" not in r["bp"] and "De 120 à 800 kW, sur la ligne du solaire." in r["parametres"]
+    assert manquants(r["bp"], "Avec 140 k€ garantis 5 ans", "Achat, étalé sur 12 ans", "Ce que le marché aurait payé en 2027", "2027, estimé", "Toute l'année", "Un seul marché", "231 k€ par MW et par an en tout", "\nRelevé de 2028.\n") == [] and "enchères" not in r["bp"] and "De 120 à 800 kW, sur le raccordement du solaire, déjà en place." in r["parametres"]
     prix = re.sub(r"\s+", " ", next(x["source"] for x in CFG["reglages"] if x["cle"] == "bat_prix"))      # le barème y cite ses propres tailles
     for k in ONGLETS:
         assert not re.search(r"\b100 kW|01/10/2027|\b126\b|15 ans|90 % du temps", r[k].replace(prix, "")), k
@@ -535,11 +535,11 @@ def test_jamais_rembourse():
 def test_sans_signe():
     r = ecrans()
     for k in ONGLETS:
-        assert not re.search(r"\+(988 000|70 000|53 200|308 300|8 500|14 400|29 200|65 900)", texte(r[k]))
-    assert '<b class="nb pos">+84\u202f300' in r["bp"] and '<b class="nb neg">−66\u202f900' in r["bp"] and '<b class="nb">−59\u202f900' in r["bp"] and '<b class="nb">308\u202f300' in r["bp"]
+        assert not re.search(r"\+(918 000|53 200|308 300|8 500|14 400|30 400|61 200)", texte(r[k]))
+    assert '<b class="nb pos">+85\u202f700' in r["bp"] and '<b class="nb neg">−57\u202f500' in r["bp"] and '<b class="nb">−59\u202f900' in r["bp"] and '<b class="nb">308\u202f300' in r["bp"]
 
 
-@pytest.mark.parametrize("regles, tons", [({}, ["neg", "neg", "pos"]), ({"bat_prix": 250}, ["neg", "", "pos"]), ({"bat_prix": 270, "bat_depart": 250, "bat_rendement": 15}, ["neg", "", ""]), ({"bat_garanti": 250, "bat_groupe": 1}, ["pos", "pos", "pos"])])
+@pytest.mark.parametrize("regles, tons", [({}, ["neg", "", "pos"]), ({"bat_raccordement": 50}, ["neg", "neg", "pos"]), ({"bat_prix": 250}, ["neg", "", "pos"]), ({"bat_prix": 270, "bat_depart": 250, "bat_rendement": 15}, ["neg", "", ""]), ({"bat_garanti": 250, "bat_groupe": 1}, ["pos", "pos", "pos"])])
 def test_la_couleur_du_resultat(regles, tons):
     """Vert seulement si l'investisseur gagne ce qu'il vise, rouge s'il perd, neutre entre les deux. La même chose dans les trois écrans. Un hôte, qui ne paie rien, reste en vert."""
     r = ecrans(regles=regles)
@@ -552,9 +552,33 @@ def test_la_couleur_du_resultat(regles, tons):
     assert re.findall(r'<dd class="(nb[^"]*)">', trios[0]) == attendu and set(re.findall(r'<dd class="(nb[^"]*)">', trios[1])) == {"nb pos"}
 
 
+def test_son_raccordement_limite_la_batterie():
+    """Le champ suit le curseur de son site. La taille proposée tient avec sa consommation, et l'écran dit pourquoi."""
+    h = ecrans(lignes={"a": 500, "b": 900}, tailles={"a": 300})
+    r = {k: texte(x) for k, x in h.items()}
+    assert re.findall(r'data-site="(\w+)" data-f="[\w-]+" value="([^"]*)"', h["parametres"]) == [("b", "900"), ("a", "500")]      # du plus gros au plus petit
+    assert manquants(r["parametres"], "156 kW au plus, pour tenir avec sa consommation dans ses 500 kW. Taille estimée. Ramenée à 150 kW : son raccordement ne permet pas plus.", "160 kW au plus, pour ne rien renvoyer sur le réseau.") == []
+    assert "343 kW" in r["prospect"] and "Sa puissance de raccordement" not in r["prospect"] and "Sa puissance souscrite" in r["prospect"]      # ce qu'il consomme ne change pas
+
+
+def test_un_site_que_son_raccordement_ecarte():
+    """Il garde son champ : une faute de frappe se corrige au même endroit, même quand plus personne ne peut héberger."""
+    h = ecrans(lignes={"a": 360})
+    assert manquants(texte(h["prospect"]), "Avec sa consommation, elle dépasserait son raccordement de 360 kW.", "de place") == []
+    assert "Voisin A : avec sa consommation, elle dépasserait son raccordement de 360 kW." in texte(h["parametres"]) and 'data-site="a"' in h["parametres"] and 'data-hote="a"' not in h["parametres"]
+    seul = ecrans(centrale=ACHAT, voisins=[A], lignes={"a": 360}, energie=None)["parametres"]
+    assert "Aucun site ne peut en héberger une aujourd'hui." in texte(seul) and seul.count('data-site="a"') == 1 and "batDepart" not in seul
+    sorti = ecrans(lignes={"a": 360}, tailles={"a": 250})["parametres"]
+    assert "Voisin A : retiré, avec sa consommation, elle dépasserait son raccordement de 360 kW." in texte(sorti) and sorti.count('data-site="a"') == 1
+
+
+def test_le_refus_d_un_champ():
+    assert appeler("return [V.refus(CFG), V.refus(CFG, 'bat_ligne')];") == ["Écris un prix de 1 à 2\u202f000\u00a0€/kWh.", "Écris un raccordement de 1 à 40\u202f000\u00a0kW."]
+
+
 def test_une_taille_ramenee():
     r = lus(tailles={"a": 500, "c1": 900}, centrale=CENTRALE | {"kw": 604})
-    assert manquants(r["parametres"], "Ramenée à 340 kW : il consomme moins qu'avant.", "Ramenée à 600 kW : la centrale est moins puissante qu'avant.", "De 100 à 600 kW, sur la ligne du solaire.") == []
+    assert manquants(r["parametres"], "Ramenée à 340 kW : il consomme moins qu'avant.", "Ramenée à 600 kW : la centrale est moins puissante qu'avant.", "De 100 à 600 kW, sur le raccordement du solaire, déjà en place.") == []
 
 
 def test_un_hote_sorti():
@@ -580,7 +604,7 @@ def test_la_centrale_deja_hote_dans_le_projet_d_une_autre():
     for o in ({}, {"tailles": {"c1": 0, "a": 0, "b": 0}, "energie": None}):
         r = lus(pris={"c1": "c9"}, **o)
         assert r["analyse"].count("Une batterie est déjà prévue à la centrale, dans un projet pour Centrale c9. Une seule est possible par site.") == 1
-        assert "De 100 à 1 000 kW, sur la ligne du solaire. 0 : pas de batterie ici. Une batterie y est déjà prévue, dans un projet pour Centrale c9." in r["parametres"] and ("1 000 kW\n" in r["parametres"]) == (not o)
+        assert "De 100 à 1 000 kW, sur le raccordement du solaire, déjà en place. 0 : pas de batterie ici. Une batterie y est déjà prévue, dans un projet pour Centrale c9." in r["parametres"] and ("1 000 kW\n" in r["parametres"]) == (not o)
     deux = {"id": "c1", "producteurs": [CENTRALE, CENTRALE | {"id": "c2", "kw": 300}]}
     t = lus(centrale=deux, pris={"c2": "c9"}, noms={"c1": "Parking nord", "c2": "Entrepôt sud"})["analyse"]
     assert "Une batterie est déjà prévue sur Entrepôt sud, dans un projet pour Centrale c9." in t and t.count("déjà prévue") == 1
@@ -751,7 +775,7 @@ def test_tout_retire():
     for k in ("analyse", "prospect", "parametres"):
         assert "Aucune batterie choisie." in texte(r[k]), k
     assert 'data-z="bat-h-c1"' in r["analyse"] and 'data-z="bat-h-c1"' in r["prospect"] and r["parametres"].count('data-bat="h"') == 3 and r["bp"] == ""
-    assert "Où la règle le permet" in r["analyse"] and not re.search(r"\b0 €", texte(r["parametres"])) and "À demander" not in r["prospect"]
+    assert "Où la règle le permet" in r["analyse"] and not re.search(r"\b0 €(?!/kW)", texte(r["parametres"])) and "À demander" not in r["prospect"]
     assert "Possibles" in texte(r["prospect"]) and "Possibles aussi" not in r["prospect"]      # personne d'autre n'est retenu
 
 

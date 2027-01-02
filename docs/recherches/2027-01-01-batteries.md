@@ -14,8 +14,8 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans si elle laisse 10 % à son hôte.
 6. **Le contrat d'électricité du voisin compte, moins que prévu.** À prix fixe, un opérateur d'effacement peut vendre ses décalages (NEBCO) : on perd alors environ 7 k€/MW/an, pas tout [C]. Sans opérateur, les trois scénarios perdent. Cumul avec la réserve : aucune interdiction trouvée, à confirmer.
 7. **La prévision se remplace par un prix à demander** : pour 250 kW chez un voisin, 218 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, ou 246 en laissant 10 % à l'hôte [C]. Méthode : partie 5.
-8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale ne rapporte presque rien de plus (1,3 % contre 1,1 %, sans part aux hôtes) : les petites batteries coûtent plus cher, mais la centrale paie plus au réseau [C]. Voir les parties 6 et 10.
-9. **Avec un tiers investisseur qui paie tout, le scénario normal ne suffit pas** : il perd 1,2 % par an s'il laisse 10 % des recettes aux hôtes, en gagne 1,1 % s'il ne laisse rien [C]. Il lui faut un prix garanti par l'agrégateur, ou des batteries moins chères. Voir les parties 7, 9 et 10.
+8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale ne rapporte presque rien de plus (2,6 % contre 2,3 %, sans part aux hôtes) : les petites batteries coûtent plus cher, mais la centrale paie plus au réseau [C]. Voir les parties 6 et 10.
+9. **Avec un tiers investisseur qui paie tout, le scénario normal ne suffit pas** : il gagne 0,0 % par an s'il laisse 10 % des recettes aux hôtes, 2,3 % s'il ne laisse rien [C]. Il lui faut un prix garanti par l'agrégateur, ou des batteries moins chères. Voir les parties 7, 9 et 10.
 
 ## 1. Règles
 
@@ -396,7 +396,7 @@ Demandé par Florent : ajouter le raccordement, en tenant compte du partage avec
 
 - Ce sont des vendeurs et un courtier, pas des sources indépendantes.
 - Étude et protection : 15 000 à 40 000 €, soit 15 à 40 €/kW pour 1 000 kW, mais **60 à 160 pour 250 kW** [C]. Une petite batterie paie plus par kW ; notre réglage, lui, est le même pour tous.
-- Retenu : 50 €/kW ; 20 si presque tout est déjà là ; 150 avec un transformateur à changer. Un **poste neuf** coûte 200 à 350 €/kW : hors du scénario prudent, à régler dans Paramètres. **Supposé**, à remplacer par le devis.
+- **Retenu le 02/01/2027, sur décision de Florent : 0 en normal et en optimiste, 50 en prudent.** Derrière le compteur, pas de raccordement neuf : la batterie s'adapte à la puissance en place. Avant, ce lot prenait 50, 20 et 150. Un transformateur à changer, environ 75 €/kVA, ou un **poste neuf**, 200 à 350 €/kW, se règlent dans Paramètres.
 - **Risque de compter deux fois** : ACIE Énergie met l'installation et le raccordement, 50 à 100 €/kWh, dans ses [300 à 500 €/kWh](https://www.aciebenergie.fr/guides/stockage-batterie-entreprise-guide-bess-2026/) [S]. Pour le même prix, Green Contracting [exclut](https://contracting.green/grossspeicher) le raccordement, le poste, les fondations et l'étude [S]. Demander ce que couvre le devis.
 
 ### Ce que le partage coûte
@@ -411,7 +411,7 @@ Demandé par Florent : ajouter le raccordement, en tenant compte du partage avec
 - **La puissance souscrite.** Une centrale n'en paie presque pas ; une batterie qui se charge au réseau, si. Tarif du 01/08/2026 : 14,85 €/kW par an en moyenne tension. [CRE 2026-105](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/260521_2026-105_Evolution_TURPE_7_HTA-BT.pdf), p. 24-26 [S]
 - La moitié suffit : 261 k€ net par MW, contre 260 pour toute la puissance et 251 sans rien [C].
 - **L'énergie.** 56 à 80 % de la charge vient du solaire sur place, sans rien payer au réseau. Le reste, aux heures choisies par la batterie, coûte 14 €/MWh en moyenne [C]. Les 7 €/MWh de la partie 9 étaient le tarif des heures les moins chères de l'année : trop optimiste.
-- Chez un voisin : ni l'un ni l'autre. Il souscrit déjà assez pour sa consommation, la taille de la batterie en vient.
+- Chez un voisin : ni l'un ni l'autre dans le calcul. **À vérifier site par site** : mesuré sur les 57 sites assez gros, courbes types, en supposant la puissance souscrite égale à leur pointe de l'année, la moitié de la recharge tient dessous 78 % du temps, la totalité 47 % [C].
 
 ### Ce que cela change, centrale d'exemple [C]
 1 000 kW à une centrale de 2 365, 250 et 150 kW chez deux voisins, 10 % aux hôtes. Rendement de l'investisseur, en normal, chaque ligne ajoutée à la précédente.
@@ -422,20 +422,20 @@ Demandé par Florent : ajouter le raccordement, en tenant compte du partage avec
 | Énergie au vrai tarif, solaire sur place déduit | 2,6 % | +9 900 € |
 | Puissance souscrite, **oubliée en partie 9** | 0,7 % | +2 600 € |
 | Place laissée au solaire | 0,0 % | 0 € |
-| **Raccordement, 50 €/kW** | **−1,2 %** | **−4 200 €** |
+| **Raccordement en place, rien de neuf** | **0,0 %** | **0 €** |
 
 | | Prudent | Normal | Optimiste |
 |---|---|---|---|
-| **Tout compté** | **jamais** | **−1,2 %** | **16,4 %** |
-| Raccordement à 20 €/kW | jamais | −0,5 % | 16,4 % |
-| Raccordement à 150 €/kW | jamais | −3,1 % | 12,6 % |
-| Achat groupé, 300 €/kWh | jamais | 0,7 % | 18,7 % |
-| Prix d'achat de 250 €/kWh | −19,3 % | 4,3 % | 24,0 % |
-| 126 k€/MW/an garantis 7 ans | jamais | 1,0 % | 8,3 % |
-| Garantie et achat groupé | jamais | 2,8 % | 9,8 % |
-| 1 400 kW à la centrale, rien aux hôtes | jamais | 1,3 % | 20,7 % |
-| Les deux voisins seuls, rien aux hôtes | −11,5 % | 0,5 % | 16,0 % |
+| **Tout compté** | **jamais** | **0,0 %** | **17,1 %** |
+| Travaux à 50 €/kW | jamais | −1,1 % | 15,4 % |
+| Travaux à 150 €/kW | jamais | −3,1 % | 12,6 % |
+| Achat groupé, 300 €/kWh | jamais | 2,0 % | 19,6 % |
+| Prix d'achat de 250 €/kWh | −17,7 % | 6,1 % | 25,2 % |
+| 126 k€/MW/an garantis 7 ans | jamais | 2,2 % | 8,8 % |
+| Garantie et achat groupé | jamais | 4,1 % | 10,3 % |
+| 1 400 kW à la centrale, rien aux hôtes | jamais | 2,6 % | 21,6 % |
+| Les deux voisins seuls, rien aux hôtes | −10,4 % | 1,4 % | 16,6 % |
 
-- Pour 8 % en normal : 209 €/kWh, batteries seules, ou 247 k€/MW/an garantis 7 ans.
+- Pour 8 % en normal : 230 €/kWh, ou 221 k€/MW/an garantis 7 ans.
 - Poste neuf, 300 €/kW : −5,5 % en normal, 9,4 % en optimiste.
-- **Demander d'abord le devis de raccordement** : aucun prix français pour ce cas précis, et il fait basculer le résultat.
+- **À demander au vendeur : ce que couvre son prix.** Coffrets et câbles en plus, le résultat bascule sous zéro.

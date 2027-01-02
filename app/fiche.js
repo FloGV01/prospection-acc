@@ -496,7 +496,7 @@ const porteeBat = () => onglet === "parametres" && batv.portee === "tous" ? "tou
 /* tenu : le curseur qu'on tire, pas encore écrit. { cle, valeur } pour un réglage, { hote, valeur } pour une taille. */
 function batterie(tenu = {}) {
   const cfg = app.batterie, plan = app.plan(c), portee = porteeBat(), lus = portee === "tous" ? { tous: plan.tous } : plan, hyp = Batterie.lire(cfg, tenu.cle ? { ...lus, [portee]: { ...lus[portee], [tenu.cle]: tenu.valeur } } : lus, c.id), annee = hyp.bat_annee[1];
-  const siennes = tous().producteurs || [tous()], tailles = tenu.hote ? { ...app.taillesDe(c), [tenu.hote]: tenu.valeur } : app.taillesDe(c), h = Batterie.hotes({ e, moteur: app.moteur, cfg, annee, tailles, pris: Batterie.pris({ tailles: app.tailles, projets: app.projets, centrales: siennes, etats: app.etatsDe }) });
+  const siennes = tous().producteurs || [tous()], tailles = tenu.hote ? { ...app.taillesDe(c), [tenu.hote]: tenu.valeur } : app.taillesDe(c), h = Batterie.hotes({ e, moteur: app.moteur, cfg, annee, tailles, lignes: app.raccordements, pris: Batterie.pris({ tailles: app.tailles, projets: app.projets, centrales: siennes, etats: app.etatsDe }) });
   const groupe = h.possibles.filter(x => x.kw > 0), propres = Object.keys(plan[c.id] || {}).some(k => k.startsWith("bat_")), etude = Batterie.etudier(groupe, hyp, cfg), energie = onglet === "prix" && etude ? Batterie.energie({ moteur: { ...app.moteur, stocker: simuler }, e, groupe, etude, cfg, entretien: hyp.bat_entretien[1] }) : null;
   return { ...h, groupe, hyp, cfg, etude, energie, alertes: Batterie.alertes(groupe, annee, cfg), contrats: siennes.map(p => ({ cle: p.id, contrat: Batterie.contrat(p, annee), suppose: Batterie.suppose(p) })), crete_inconnue: siennes.some(p => p.crete_inconnue), aussi: cle => Batterie.aussi(cle, app.centrales, siennes), centrale_de: app.nomDe,
     nom: cle => { const p = siennes.find(p => p.id === cle); return p ? p.titre || titre(p) : sur(voisin(cle)); }, portee, id: c.id, projet: !!app.leProjet(c), propres, ecrits: propres || Object.keys(app.taillesDe(c)).length > 0, ouvert: batv.ouvert, tout: batv.tout };
@@ -524,16 +524,17 @@ function sauterBatterie(x) {
   const z = x.target, sens = { ArrowRight: 1, ArrowUp: 1, PageUp: 1, ArrowLeft: -1, ArrowDown: -1, PageDown: -1 }[x.key]; if (!z.dataset.hote || !sens) return;
   const mini = app.batterie.kw_min; if (+z.value !== (sens > 0 ? 0 : mini)) return; x.preventDefault(); z.value = sens > 0 ? mini : 0; tirerBatterie(z); lacherBatterie(z);
 }
-/* Le prix d'un devis. Sa ligne se choisit en quittant le champ : au doigt, le même geste peut déjà changer d'onglet, de portée, de projet ou de centrale. Vide : retour au barème. */
-let devis = null; const enSaisie = () => { const z = document.activeElement; return z?.dataset.bat === "bat_prix" ? z : null; };
+/* Le prix d'un devis, ou le raccordement d'un voisin. Sa ligne se choisit en quittant le champ : au doigt, le même geste peut déjà changer d'onglet, de portée, de projet ou de centrale.
+   Vide : retour au barème, ou raccordement inconnu. Un raccordement est un fait : il s'écrit sur le site, quels que soient le projet et la portée. */
+const ECRITS = ["bat_prix", "bat_ligne"]; let devis = null; const enSaisie = () => { const z = document.activeElement; return ECRITS.includes(z?.dataset.bat) ? z : null; };
 function lireDevis(z) {
-  if (!c) return; const k = z.dataset.bat, t = z.value.trim(), r = app.batterie.reglages.find(r => r.cle === k), n = t ? A.lireNombre(t, r.max) : null; z.repris = false;
-  devis = { z, lignes: t && (n === null || n < BatterieVue.prixMin(app.batterie) || !Bp.valable(n, r)) ? null : { [A.ligne.bp(ecrireSur(porteeBat()), k)]: { valeur: n } } }; setTimeout(garderDevis);
+  if (!c) return; const k = z.dataset.bat, { site } = z.dataset, t = z.value.trim().replace(/\s*kW$/i, ""), r = app.batterie.reglages.find(r => r.cle === k), n = t ? A.lireNombre(t, r ? r.max : app.batterie.ligne_max) : null; z.repris = false;
+  devis = { z, lignes: t && (n === null || n < (r ? BatterieVue.prixMin(app.batterie) : 1) || r && !Bp.valable(n, r)) ? null : { [A.ligne.bp(site || ecrireSur(porteeBat()), k)]: { valeur: n } } }; setTimeout(garderDevis);
 }
 /* Il s'écrit une fois le champ suivant atteint : redessiner avant ferait perdre le curseur. Ou juste avant le bouton touché, qui a le dernier mot.
    Redessiné en pleine frappe, le champ neuf a repris le texte : lui seul sera écrit, une fois quitté. */
 function garderDevis() {
-  if (!devis) return; const { z, lignes } = devis; devis = null; if (z.isConnected) return lignes ? pris(z, lignes) : dire(z, BatterieVue.refus(app.batterie)); if (lignes && !enSaisie()?.repris) ecrire(lignes);
+  if (!devis) return; const { z, lignes } = devis; devis = null; if (z.isConnected) return lignes ? pris(z, lignes) : dire(z, BatterieVue.refus(app.batterie, z.dataset.bat)); if (lignes && !enSaisie()?.repris) ecrire(lignes);
 }
 const finirDevis = () => { enSaisie()?.blur(); garderDevis(); };
 const BATTERIE = {
@@ -990,7 +991,7 @@ $("#fiche").addEventListener("click", x => {
 $("#fiche").addEventListener("change", x => { const z = x.target; if (z.dataset.saison) garderPrix(z); else if (z.dataset.projets) changerProjet(z.value); else if (z.dataset.boucle) saisirBoucle(z); else if (z.closest("#lecture")) { if (z.type === "file") lireFacture(z.files[0]); else if (z.type === "checkbox") { papier.f.accord = z.checked; rafraichir(); } } else if (z.closest("#c68")) { if (z.type === "file") lireContrat(z.files[0]); else if (z.type === "checkbox") { engage.f.accord = z.checked; rafraichir(); } } else if (z.closest("#releve")) { if (z.type !== "date") releve.changer(z); } else if (z.dataset.champV || z.dataset.prix) saisir(z); else if (z.dataset.bp) { if (z.type !== "date") setTimeout(saisirPlan, 0, z); } else if (z.dataset.bat) lacherBatterie(z); else if (z.dataset.centrale && z.tagName !== "BUTTON" && z.type !== "date") saisirCentrale(z); });
 /* Une date change à chaque chiffre tapé : elle n'est lue qu'en quittant le champ, ou avec Entrée. */
 $("#fiche").addEventListener("keydown", x => { if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.centrale) saisirCentrale(x.target); if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.bp) saisirPlan(x.target); sauterBatterie(x); });
-$("#fiche").addEventListener("focusout", x => { const z = x.target; if (c && z.dataset.centrale && (z.type === "date" || z.repris && z.tagName === "INPUT")) { z.repris = false; return saisirCentrale(z); } if (c && e && z.dataset.bp && (z.type === "date" ? z.value !== z.defaultValue || z.validity.badInput : z.repris)) { z.repris = false; return setTimeout(saisirPlan, 0, z); } if (z.repris && c && e && (z.dataset.champV || z.dataset.prix)) { z.repris = false; saisir(z); } if (z.repris && c && e && z.dataset.boucle === "vente") saisirBoucle(z); if (z.repris && z.dataset.bat === "bat_prix") lireDevis(z); });
+$("#fiche").addEventListener("focusout", x => { const z = x.target; if (c && z.dataset.centrale && (z.type === "date" || z.repris && z.tagName === "INPUT")) { z.repris = false; return saisirCentrale(z); } if (c && e && z.dataset.bp && (z.type === "date" ? z.value !== z.defaultValue || z.validity.badInput : z.repris)) { z.repris = false; return setTimeout(saisirPlan, 0, z); } if (z.repris && c && e && (z.dataset.champV || z.dataset.prix)) { z.repris = false; saisir(z); } if (z.repris && c && e && z.dataset.boucle === "vente") saisirBoucle(z); if (z.repris && ECRITS.includes(z.dataset.bat)) lireDevis(z); });
 /* Pendant qu'on tire un curseur, seuls les chiffres changent : redessiner le curseur le ferait lâcher. */
 function tirer(z) {
   bpv.essai[z.dataset.essai] = +z.value; z.style.setProperty("--v", (z.value - z.min) / (z.max - z.min) * 100 + "%");
