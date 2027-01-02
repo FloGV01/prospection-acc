@@ -515,7 +515,7 @@ function tirerBatterie(z) {
 }
 /* Une taille s'écrit comme elle s'affiche, jamais entre zéro et la plus petite batterie : ce site passerait pour déjà pris dans une autre fiche. */
 function lacherBatterie(z) {
-  if (z.type !== "range") return void setTimeout(saisirDevis, 0, z); const tenu = tenir(z); z.defaultValue = z.value; if (!tenu.hote) return reglerBatterie(tenu.cle, tenu.valeur);
+  if (z.type !== "range") return lireDevis(z); const tenu = tenir(z); z.defaultValue = z.value; if (!tenu.hote) return reglerBatterie(tenu.cle, tenu.valeur);
   const h = batterie(tenu).possibles.find(h => h.cle === tenu.hote); if (h) ecrire({ [A.ligne.taille(app.portee_ecriture(c), h.cle)]: { valeur: h.kw } });
 }
 /* Au clavier, une flèche passe de zéro à la plus petite batterie, et retour : de 10 en 10, le curseur resterait bloqué. */
@@ -523,15 +523,23 @@ function sauterBatterie(x) {
   const z = x.target, sens = { ArrowRight: 1, ArrowUp: 1, PageUp: 1, ArrowLeft: -1, ArrowDown: -1, PageDown: -1 }[x.key]; if (!z.dataset.hote || !sens) return;
   const mini = app.batterie.kw_min; if (+z.value !== (sens > 0 ? 0 : mini)) return; x.preventDefault(); z.value = sens > 0 ? mini : 0; tirerBatterie(z); lacherBatterie(z);
 }
-/* Appelé une fois le champ suivant atteint, comme saisirPlan. Vide : retour au barème. */
-function saisirDevis(z) {
-  if (!c || !e || !z.isConnected) return; const k = z.dataset.bat, t = z.value.trim(), r = app.batterie.reglages.find(r => r.cle === k), n = t ? A.lireNombre(t, r.max) : null;
-  if (t && (n === null || n < 1 || !Bp.valable(n, r))) return dire(z, BatterieVue.refus(app.batterie)); pris(z, { [A.ligne.bp(ecrireSur(porteeBat()), k)]: { valeur: n } });
+/* Le prix d'un devis. Sa ligne se choisit en quittant le champ : au doigt, le même geste peut déjà changer d'onglet, de portée, de projet ou de centrale. Vide : retour au barème. */
+let devis = null; const enSaisie = () => { const z = document.activeElement; return z?.dataset.bat === "bat_prix" ? z : null; };
+function lireDevis(z) {
+  if (!c) return; const k = z.dataset.bat, t = z.value.trim(), r = app.batterie.reglages.find(r => r.cle === k), n = t ? A.lireNombre(t, r.max) : null; z.repris = false;
+  devis = { z, lignes: t && (n === null || n < BatterieVue.prixMin(app.batterie) || !Bp.valable(n, r)) ? null : { [A.ligne.bp(ecrireSur(porteeBat()), k)]: { valeur: n } } }; setTimeout(garderDevis);
 }
+/* Il s'écrit une fois le champ suivant atteint : redessiner avant ferait perdre le curseur. Ou juste avant le bouton touché, qui a le dernier mot.
+   Redessiné en pleine frappe, le champ neuf a repris le texte : lui seul sera écrit, une fois quitté. */
+function garderDevis() {
+  if (!devis) return; const { z, lignes } = devis; devis = null; if (z.isConnected) return lignes ? pris(z, lignes) : dire(z, BatterieVue.refus(app.batterie)); if (lignes && !enSaisie()?.repris) ecrire(lignes);
+}
+const finirDevis = () => { enSaisie()?.blur(); garderDevis(); };
 const BATTERIE = {
   batPortee: b => { batv.portee = b.dataset.v; direBatteries(); }, batOuvrir: () => { batv.ouvert = !batv.ouvert; direBatteries(); }, batTout: () => { batv.tout = !batv.tout; direBatteries(); }, batRegler: b => reglerBatterie(b.dataset.cle, +b.dataset.v),
   /* Le seul geste qui efface les tailles hors d'un projet. Celles de « toutes » n'existent pas. */
   batDepart: () => {
+    $("#bat-parametres").dernier = null;      // le texte tapé n'est pas dans le dernier dessin : sans cela il resterait dans le champ
     const portee = porteeBat(), commun = portee === "tous", avant = app.corrections.tout(), ids = [...Object.keys(app.plan(c)[portee] || {}).filter(k => k.startsWith("bat_")).map(k => A.ligne.bp(ecrireSur(portee), k)), ...(commun ? [] : Object.keys(app.taillesDe(c)).map(k => A.ligne.taille(app.portee_ecriture(c), k)))].filter(id => avant[id]);
     if (ids.length) return effacer(ids, avant, `Batteries${commun ? ", réglages communs" : ""} : retour aux valeurs de départ.`); annulation = { texte: "Batteries : rien à effacer." }; rafraichir();
   },
@@ -727,6 +735,7 @@ const direRetour = () => remplacer($("#annulation"), annulation ? `<p class="dep
 function allerOnglet(v) {
   const d = $("#fiche .defile"); v = Onglets.lire(v); if (v === onglet) return;
   const perdu = $("#onglet-" + onglet).contains(document.activeElement);   // le bouton touché va se cacher : le clavier repart de l'onglet
+  if (perdu) document.activeElement.blur();      // la valeur tapée est lue dans l'onglet où elle se trouve
   hauteurs[onglet] = d.scrollTop; onglet = v; $("#onglets").caler(v);
   for (const [k] of Onglets.NOMS) $("#onglet-" + k).hidden = k !== v;
   direComplet(); direParametres(); direBatteries(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
@@ -974,13 +983,13 @@ new ResizeObserver(() => rendreCourbe()).observe($("#fiche"));
 /* ---------- Gestes de la fiche ---------- */
 const ouvrable = (i, f) => { if (!i) return; i.disabled = !accordPret(f); if (i.disabled) i.parentElement.setAttribute("aria-disabled", true); else i.parentElement.removeAttribute("aria-disabled"); };
 $("#fiche").addEventListener("click", x => {
-  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset;
+  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset; if (d.fiche !== "annuler") finirDevis();      // écrire enlève « Annuler » : ce bouton-là passe d'abord
   if (d.voisin) basculerVoisin(d.voisin); else if (d.etat) changerEtat(d.cle, d.etat); else if (d.complement !== undefined) ecrire({ [A.ligne.prix(app.portee_ecriture(c), "complement")]: { valeur: d.complement === "" ? null : +d.complement } }); else if (d.taxe) app.reglerTaxe(d.taxe === "due"); else if (d.nom) ecrire(fait(voisin(d.cle), "nom", d.nom)); else if (d.releve) releve.geste(b); else if (d.fiche) FICHE[d.fiche](b);
 });
 $("#fiche").addEventListener("change", x => { const z = x.target; if (z.dataset.saison) garderPrix(z); else if (z.dataset.projets) changerProjet(z.value); else if (z.dataset.boucle) saisirBoucle(z); else if (z.closest("#lecture")) { if (z.type === "file") lireFacture(z.files[0]); else if (z.type === "checkbox") { papier.f.accord = z.checked; rafraichir(); } } else if (z.closest("#c68")) { if (z.type === "file") lireContrat(z.files[0]); else if (z.type === "checkbox") { engage.f.accord = z.checked; rafraichir(); } } else if (z.closest("#releve")) { if (z.type !== "date") releve.changer(z); } else if (z.dataset.champV || z.dataset.prix) saisir(z); else if (z.dataset.bp) { if (z.type !== "date") setTimeout(saisirPlan, 0, z); } else if (z.dataset.bat) lacherBatterie(z); else if (z.dataset.centrale && z.tagName !== "BUTTON" && z.type !== "date") saisirCentrale(z); });
 /* Une date change à chaque chiffre tapé : elle n'est lue qu'en quittant le champ, ou avec Entrée. */
 $("#fiche").addEventListener("keydown", x => { if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.centrale) saisirCentrale(x.target); if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.bp) saisirPlan(x.target); sauterBatterie(x); });
-$("#fiche").addEventListener("focusout", x => { const z = x.target; if (c && z.dataset.centrale && (z.type === "date" || z.repris && z.tagName === "INPUT")) { z.repris = false; return saisirCentrale(z); } if (c && e && z.dataset.bp && (z.type === "date" ? z.value !== z.defaultValue || z.validity.badInput : z.repris)) { z.repris = false; return setTimeout(saisirPlan, 0, z); } if (z.repris && c && e && (z.dataset.champV || z.dataset.prix)) { z.repris = false; saisir(z); } if (z.repris && c && e && z.dataset.boucle === "vente") saisirBoucle(z); if (z.repris && c && e && z.dataset.bat === "bat_prix") { z.repris = false; setTimeout(saisirDevis, 0, z); } });
+$("#fiche").addEventListener("focusout", x => { const z = x.target; if (c && z.dataset.centrale && (z.type === "date" || z.repris && z.tagName === "INPUT")) { z.repris = false; return saisirCentrale(z); } if (c && e && z.dataset.bp && (z.type === "date" ? z.value !== z.defaultValue || z.validity.badInput : z.repris)) { z.repris = false; return setTimeout(saisirPlan, 0, z); } if (z.repris && c && e && (z.dataset.champV || z.dataset.prix)) { z.repris = false; saisir(z); } if (z.repris && c && e && z.dataset.boucle === "vente") saisirBoucle(z); if (z.repris && z.dataset.bat === "bat_prix") lireDevis(z); });
 /* Pendant qu'on tire un curseur, seuls les chiffres changent : redessiner le curseur le ferait lâcher. */
 function tirer(z) {
   bpv.essai[z.dataset.essai] = +z.value; z.style.setProperty("--v", (z.value - z.min) / (z.max - z.min) * 100 + "%");

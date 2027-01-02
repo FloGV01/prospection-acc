@@ -201,7 +201,7 @@ def test_les_chiffres_de_reference_dans_parametres():
     h = ecrans(v={"ouvert": True})["parametres"]
     t, r = texte(h), {x["cle"]: re.sub(r"\s+", " ", x["source"]) for x in CFG["reglages"]}
     assert listes(h) == {
-        "L'investisseur": SCENARIOS, "Les hôtes, en normal": [(*x, "Sans rien acheter") for x in TOUCHENT], "La plus grande part possible pour les hôtes": PARTS,
+        "L'investisseur, par an": SCENARIOS, "Les hôtes, en normal": [(*x, "Sans rien acheter") for x in TOUCHENT], "La plus grande part possible pour les hôtes": PARTS,
         "Le partage": [("Ces réglages valent pour", "Cette centrale", "Toutes"), ("Part laissée aux hôtes", "10 %", r["bat_hotes"]), ("Rendement visé par l'investisseur", "8 %", r["bat_rendement"])],
         "Les batteries": [("À la centrale", "1 000 kW", "De 100 à 1 000 kW. 0 : pas de batterie ici."), ("Chez Voisin A", "250 kW", "343 kW au plus, pour ne rien renvoyer sur le réseau."), ("Chez Voisin B", "150 kW", "160 kW au plus, pour ne rien renvoyer sur le réseau."),
             ("Prix d'achat", "Séparées", "Ensemble"), ("Mise en service", "2027", "2028", "2029")],
@@ -679,6 +679,24 @@ def test_sans_offre_possible():
     assert "Ligne orange" not in r["bp"] and "Ce que le marché paierait" in r["bp"]
 
 
+def test_le_resultat_de_l_investisseur_reste_seul_en_haut():
+    """La carte figée le nomme et tient en trois chiffres ; le reste défile dessous. Elle couvre celle du bonus solaire, qui a aussi un « Normal »."""
+    for o in ({}, {"tailles": {"c1": 0, "a": 0, "b": 0}, "energie": None}):
+        h = appeler("return V.resultat(v);", **o)
+        figee, *reste = re.split(r'(?=<div class="pan)', h)[1:]
+        assert figee.startswith('<div class="pan bat-fige"><h3>L\'investisseur') and h.count("bat-fige") == 1 and f'<div id="bat-resultat">{h}</div>' in ecrans(**o)["parametres"]
+        if not o:
+            assert listes(figee) == {"L'investisseur, par an": SCENARIOS} and '<p' not in figee and "avis" not in figee and len(reste) == 1
+            assert "Solde par an pour l'investisseur, sur 15 ans, achat compris, part des hôtes payée." in texte(reste[0])
+        else:
+            assert reste == [] and "Aucune batterie choisie." in texte(figee)
+    css = (APP / "index.html").read_text()
+    z = {nom: int(re.search(re.escape(nom) + r"\{position:sticky;top:0;z-index:(\d+)", css)[1]) for nom in ("#r-cles", ".bat .bat-fige")}
+    assert z[".bat .bat-fige"] > z["#r-cles"] and "#bat-resultat{display:contents}" in css
+    marges = [int(x) for x in re.findall(r"#onglet-parametres (?:\.bat )?:is\(input,button\)\{scroll-margin-top:(\d+)px\}", css)]
+    assert len(marges) == 2 and marges[1] > marges[0]      # au clavier, un champ de la batterie s'arrête sous la carte, avec son nom
+
+
 def test_sans_reglages_de_batterie():
     assert appeler("return ['analyse', 'prospect', 'bp', 'parametres'].map(k => V[k]({ cfg: null }));") == [""] * 4
 
@@ -687,27 +705,33 @@ def test_sans_reglages_de_batterie():
 
 # La partie « batterie » de fiche.js, seule : la page, l'app et l'enregistrement sont remplacés. o.lignes : ce que Florent a déjà écrit, comme dans la base.
 # zones : ce qui est à l'écran. ecrits : ce qui part à l'enregistrement. simulations : combien de fois le moteur a simulé une année de batterie.
+# Un minuteur attend passer(), comme dans la page : au doigt, « change » et « click » arrivent avant lui. emettre() passe par les vrais écouteurs de la fiche.
 FICHE = """
 const A = R("affinage"), Bp = R("bp"), Projets = R("projets"), { titre } = R("calculs"), Batterie = B, BatterieVue = V;
 const zones = {}, ecrits = [], erreurs = [], dits = [], console = { error: x => erreurs.push(x.message) }; let simulations = 0, onglet = o.onglet || "centrale", annulation = null;
 const dessiner = id => zones[id] = { html: "", hidden: true, lus: [] }; for (const k of ["analyse", "prospect", "bp", "parametres", "resultat"]) dessiner("#bat-" + k);
-const $ = s => zones[s] || null, $$ = (s, z) => z.lus, remplacer = (z, h) => { z.html = h; }, setTimeout = (f, n, z) => f(z), rafraichir = () => direBatteries();
+const minuteurs = [], passer = () => { while (minuteurs.length) minuteurs.shift()(); }, setTimeout = (f, n, ...a) => minuteurs.push(() => f(...a)), ecouteurs = [], ecouter = { addEventListener: (type, f) => ecouteurs.push([type, f]) }, document = { activeElement: null, ...ecouter };
+const emettre = (type, target, plus = {}) => { for (const [t, f] of ecouteurs) if (t === type) f({ target, preventDefault() {}, ...plus }); }; zones["#fiche"] = ecouter;
+const $ = s => zones[s] || null, $$ = (s, z) => z.lus, remplacer = (z, h) => { z.html = h; }, rafraichir = () => direBatteries();
 const moteur = { annee: 2025, talon: x => x.kw, partage: (la, l) => ({ total_kwh: 1000, par: Object.fromEntries(l.map(x => [x.cle, 10])) }), stocker: (la, l, bat) => { simulations++; return { surplus_kwh: 9e5, charge: bat.map(x => x.kwh), rendu: bat.map(x => x.kwh * .85) }; } };
 const tout = { ...o.lignes }, app = { batterie: o.sans ? null : CFG, moteur, centrales: [{ ...o.centrale, voisins: [] }], projet: o.projet || null, nomDe: id => "Centrale " + id, corrections: { tout: () => tout },
   leProjet: la => { const p = app.projets[app.projet]; return p?.centrale === la.id ? p : null; }, plan: la => { const p = app.leProjet(la); return p ? Projets.plan(app.bp, p) : app.bp; }, taillesDe: la => { const p = app.leProjet(la); return p ? p.tailles : app.tailles[la.id] || {}; }, portee_ecriture: la => app.leProjet(la) ? app.projet : la.id };
 const relire = () => Object.assign(app, A.depuisLignes(tout)); relire();
-const c = { nom: "Centrale du Lac", voisins: [], ...o.centrale }, l = o.voisins.map(x => ({ nom: "Voisin " + x.cle, mention_nom: "confirmée", haut: [70, 80, 90], ...x })), dedans = l.filter(x => ["recruter", "accord"].includes(x.etat));
+let c = { nom: "Centrale du Lac", voisins: [], ...o.centrale }, l = o.voisins.map(x => ({ nom: "Voisin " + x.cle, mention_nom: "confirmée", haut: [70, 80, 90], ...x })), dedans = l.filter(x => ["recruter", "accord"].includes(x.etat));
 let e = { centrale: c, rangs: dedans, gardes: dedans, hors: l.filter(x => !dedans.includes(x)), plancher: [50, 60, 70] };
 const tous = () => e.centrale, sur = x => x.nom, voisin = cle => l.find(x => x.cle === cle), ecrireSur = portee => portee === c.id ? app.portee_ecriture(c) : portee;
 const ecrire = x => { ecrits.push(x); Object.assign(tout, x); relire(); }, dire = (z, t) => { if (t) dits.push(t); }, pris = (z, x) => { dire(z, ""); z.defaultValue = z.value; ecrire(x); };
 const effacer = (ids, avant, texte) => { const lignes = Object.fromEntries(ids.map(i => [i, { valeur: avant[i].valeur }])); ecrire(Object.fromEntries(ids.map(i => [i, { valeur: null }]))); annulation = { lignes, texte }; rafraichir(); };
-const champ = (dataset, value, type = "range") => ({ dataset, value: String(value), defaultValue: "", type, min: 0, max: 1000, isConnected: true, style: { setProperty(k, x) { this[k] = x; } }, setAttribute(k, x) { this[k] = x; } });
+const champ = (dataset, value, type = "range") => ({ dataset, value: String(value), defaultValue: "", type, min: 0, max: 1000, isConnected: true, style: { setProperty(k, x) { this[k] = x; } }, setAttribute(k, x) { this[k] = x; }, closest: () => null, focus() { document.activeElement = this; }, blur() { document.activeElement = null; emettre("change", this); emettre("focusout", this); } });
+const taper = (value, dataset = { bat: "bat_prix" }) => { const z = champ(dataset, value, "text"); document.activeElement = z; return z; }, bouton = dataset => { const b = { dataset, closest: s => s === "button" ? b : null }; return b; }, toucher = dataset => emettre("click", bouton(dataset));
 """
+GESTES = "const FICHE = { ...BATTERIE, annuler: () => ecrire(annulation.lignes) }, projetv = null, papier = null, engage = null, coup = null;"
 
 
 def fiche(corps, **o):
-    bloc = (APP / "fiche.js").read_text().split("/* ---------- La batterie commune", 1)[1].split("\n/* ---------- ", 1)[0]
-    return appeler(f"{FICHE}\n/*{bloc}\n{corps}", **o)
+    code = (APP / "fiche.js").read_text()
+    bloc, gestes = code.split("/* ---------- La batterie commune", 1)[1].split("\n/* ---------- ", 1)[0], code.split("/* ---------- Gestes de la fiche", 1)[1].split("\nreturn {", 1)[0]
+    return appeler(f"{FICHE}\n/*{bloc}\n{GESTES}\n/*{gestes}\n{corps}", **o)
 
 
 def poser(**lignes):
@@ -720,14 +744,14 @@ DEDANS = {"voisins": [A | {"etat": "recruter"}, B, C, *PETITS]}
 
 def test_sans_reglages_la_fiche_ne_dessine_aucune_batterie():
     """Les données de Florent n'ont pas encore ces réglages : rien ne se calcule, rien ne s'affiche, aucune erreur."""
-    r = fiche("for (onglet of ['centrale', 'recruter', 'prix', 'parametres']) direBatteries(); return [Object.values(zones).map(z => [z.html, z.hidden]), erreurs, simulations];", sans=True)
+    r = fiche("for (onglet of ['centrale', 'recruter', 'prix', 'parametres']) direBatteries(); return [Object.entries(zones).filter(([k]) => k.startsWith('#bat-')).map(([, z]) => [z.html, z.hidden]), erreurs, simulations];", sans=True)
     assert r == [[["", True]] * 5, [], 0]
     assert fiche("app.moteur = null; direBatteries(); app.moteur = moteur; e = null; direBatteries(); return [zones['#bat-analyse'], erreurs];") == [{"html": "", "hidden": True, "lus": []}, []]
 
 
 def test_seule_la_zone_de_l_onglet_ouvert_se_calcule():
     for onglet, zone, titre in (("centrale", "analyse", "Une batterie commune"), ("recruter", "prospect", "Qui peut rejoindre"), ("prix", "bp", "Effet sur la boucle"), ("parametres", "parametres", "Le partage")):
-        r = fiche("direBatteries(); return [Object.entries(zones).filter(([, z]) => !z.hidden).map(([k, z]) => [k, z.html]), simulations > 0, erreurs];", onglet=onglet, **DEDANS)
+        r = fiche("direBatteries(); return [Object.entries(zones).filter(([, z]) => z.hidden === false).map(([k, z]) => [k, z.html]), simulations > 0, erreurs];", onglet=onglet, **DEDANS)
         assert [k for k, _ in r[0]] == [f"#bat-{zone}"] and titre in r[0][0][1] and r[1:] == [onglet == "prix", []], onglet
     code = (APP / "fiche.js").read_text()
     for nom, avant in (("rafraichir", "retenir();"), ("allerOnglet", "direParametres();")):
@@ -741,6 +765,9 @@ def test_une_simulation_ne_se_refait_que_si_le_groupe_change():
       ecrire({ b_c1_bat_entretien: { valeur: 9 } }); const trois = voir(); ecrire({ h_c1_a: { valeur: 100 } }); voir(); e = { ...e, gardes: e.gardes.map(x => ({ ...x, kwh_an: x.kwh_an / 2 })) }; voir(); app.moteur = { ...moteur }; voir();
       return [n, un === deux, un === trois];""", onglet="prix", **DEDANS)
     assert r == [[2, 2, 2, 4, 5, 7], True, False]
+    production = """const n = [], voir = la => { e = { ...e, centrale: { ...c, ...la } }; direBatteries(); n.push(simulations); };
+      for (const la of [{ production: "pv", kwh_an: 2e6 }, { production: "pv", kwh_an: 2e6 }, { production: "hydro", kwh_an: 2e6 }, { production: "hydro", kwh_an: 3e6 }, { production: "hydro", kwh_an: 3e6, dedie_kwh: 1e6 }, { production: "pv", kwh_an: 2e6 }]) voir(la); return n;"""
+    assert fiche(production, onglet="prix", **DEDANS) == [2, 2, 4, 6, 8, 8]      # une autre production, une autre simulation ; la première est encore en mémoire
 
 
 def test_toutes_ne_lit_que_les_reglages_communs_et_seulement_dans_parametres():
@@ -776,8 +803,96 @@ def test_une_fleche_passe_de_zero_a_la_plus_petite_batterie():
 
 
 def test_le_prix_du_devis_se_lit_avant_de_s_ecrire():
-    r = fiche('for (const t of ["318,5", " 2 000 ", "", "0", "0,4", "2001", "abc", "-5"]) lacherBatterie(champ({ bat: "bat_prix" }, t, "text")); return [ecrits, dits];', onglet="parametres")
-    assert r == [[poser(b_c1_bat_prix=x) for x in (318.5, 2000, None)], [appeler("return V.refus(CFG);")] * 5]
+    r = fiche('const z = []; for (const t of ["318,5", " 2 000 ", "", "1", "0", "0,4", "2001", "abc", "-5"]) { z.push(taper(t)); emettre("change", z.at(-1)); passer(); } return [ecrits, dits, z.map(z => z.defaultValue)];', onglet="parametres")
+    assert r == [[poser(b_c1_bat_prix=x) for x in (318.5, 2000, None, 1)], [appeler("return V.refus(CFG);")] * 5, ["318,5", " 2 000 ", "", "1", *[""] * 5]]
+
+
+def test_le_plus_petit_prix_n_est_ecrit_qu_a_un_endroit():
+    """La phrase et le contrôle lisent le même minimum : 0 veut dire « au barème », 1 est le plus petit prix."""
+    assert appeler("return [V.prixMin(CFG), V.prixMin({ reglages: [{ cle: 'bat_prix', min: 50, max: 90 }] }), V.refus({ reglages: [{ cle: 'bat_prix', min: 50, max: 90 }] })];") == [1, 50, "Écris un prix de 50 à 90\u00a0€/kWh."]
+    r = fiche('BatterieVue.prixMin = () => 50; for (const t of ["49", "50"]) { emettre("change", taper(t)); passer(); } return [ecrits, dits.length];', onglet="parametres")
+    assert r == [[poser(b_c1_bat_prix=50)], 1]
+
+
+AVANT = {"c1": "", "tous": "batv.portee = 'tous';", "Pabcdefgh": ""}
+
+
+@pytest.mark.parametrize("portee", AVANT)
+@pytest.mark.parametrize("geste", ["onglet = 'centrale';", "batv.portee = batv.portee === 'tous' ? 'c1' : 'tous';", "c = { ...c, id: 'c9' };", "app.projet = app.projet ? null : 'Pautreprj';", "c = e = null;", "onglet = 'prix'; batv = batNeuf(); app.projet = null; c = { ...c, id: 'c9' };"])
+@pytest.mark.parametrize("parti", [False, True])
+def test_le_prix_tape_garde_sa_ligne_quoi_que_fasse_le_geste_suivant(portee, geste, parti):
+    """Au doigt, le bouton agit avant le minuteur : l'onglet, la portée, la centrale ou le projet ont déjà changé, et le champ a pu quitter la page."""
+    for quitter in ("z.defaultValue = ''; emettre('change', z); emettre('focusout', z);", "z.repris = true; emettre('focusout', z);"):
+        r = fiche(f"{AVANT[portee]} const z = taper('300'); {quitter} const avant = ecrits.length; {geste} z.isConnected = {json.dumps(not parti)}; passer(); return [avant, ecrits, dits, z.defaultValue];",
+                  onglet="parametres", lignes=PROJET | poser(j_Pautreprj_nom="Autre", j_Pautreprj_centrale="c1"), projet=portee if portee[0] == "P" else None)
+        assert r == [0, [poser(**{f"b_{portee}_bat_prix": 300})], [], "" if parti else "300"], quitter
+
+
+def test_le_prix_tape_est_garde_avant_le_bouton_touche():
+    """Le bouton retrouve le prix dans les lignes, et rien ne s'écrit après lui."""
+    for dataset, ensuite in (({"fiche": "batRegler", "cle": "bat_groupe", "v": "1"}, [poser(b_c1_bat_groupe=1)]), ({"fiche": "batOuvrir"}, []), ({"fiche": "batPortee", "v": "tous"}, [])):
+        r = fiche(f"const z = taper('300'); emettre('change', z); toucher({json.dumps(dataset)}); const n = ecrits.length; passer(); return [ecrits, n];", onglet="parametres")
+        assert r == [[poser(b_c1_bat_prix=300), *ensuite], 1 + len(ensuite)], dataset
+    # un navigateur qui laisse le curseur dans le champ : le bouton le fait quitter
+    assert fiche("taper('300'); toucher({ fiche: 'batPortee', v: 'tous' }); passer(); return [ecrits, document.activeElement];", onglet="parametres") == [[poser(b_c1_bat_prix=300)], None]
+
+
+@pytest.mark.parametrize("avant", [None, 250])
+def test_revenir_au_depart_gagne_sur_le_prix_qu_on_vient_de_taper(avant):
+    """Aucune écriture tardive ne ramène le prix ni n'enlève « Annuler », qui rend le prix tapé."""
+    r = fiche("const z = taper('300'); emettre('change', z); toucher({ fiche: 'batDepart' }); passer(); return [ecrits, annulation, app.plan(c).c1?.bat_prix ?? null];", onglet="parametres", lignes=poser(**({"b_c1_bat_prix": avant} if avant else {})))
+    assert r == [[poser(b_c1_bat_prix=300), poser(b_c1_bat_prix=None)], {"lignes": poser(b_c1_bat_prix=300), "texte": "Batteries : retour aux valeurs de départ."}, None]
+
+
+def test_revenir_au_depart_vide_aussi_le_champ():
+    """L'écran d'avant la frappe et celui d'après le retour sont les mêmes : sans cela rien ne se redessine, et le champ montre un prix qui n'est plus enregistré."""
+    for t in ("300", "abc"):
+        assert fiche(f"zones['#bat-parametres'].dernier = 'x'; emettre('change', taper('{t}')); toucher({{ fiche: 'batDepart' }}); return zones['#bat-parametres'].dernier;", onglet="parametres") is None, t
+
+
+def test_un_prix_refuse_ne_deplace_pas_le_bouton_sous_le_doigt():
+    """La phrase pousse la page vers le bas : elle attend que le geste soit fini, et ne se dit que si le champ est encore là."""
+    for parti in (False, True):
+        r = fiche(f"const z = taper('abc'); z.blur(); const avant = dits.length; z.isConnected = {json.dumps(not parti)}; passer(); return [avant, dits.length, ecrits];", onglet="parametres")
+        assert r == [0, 0 if parti else 1, []]
+
+
+def test_un_ecran_redessine_pendant_la_frappe_n_ecrit_pas_un_prix_a_moitie_tape():
+    """L'ancien champ dit qu'il a changé en disparaissant, mais le neuf a repris le texte et le curseur : on lit le neuf, une fois quitté."""
+    r = fiche("""const z = taper("30"), n = taper("30"); n.repris = true; emettre("change", z); z.isConnected = false; passer(); const avant = ecrits.length;
+      n.value = "300"; n.blur(); passer(); return [avant, ecrits];""", onglet="parametres")
+    assert r == [0, [poser(b_c1_bat_prix=300)]]
+
+
+def test_annuler_garde_son_message_jusqu_au_bout():
+    """Écrire le prix efface « Annuler » : le bouton passe donc d'abord, le prix tapé après."""
+    r = fiche("annulation = { lignes: { b_c1_bat_hotes: { valeur: 25 } }, texte: '' }; emettre('change', taper('300')); toucher({ fiche: 'annuler' }); passer(); return ecrits;", onglet="parametres")
+    assert r == [poser(b_c1_bat_hotes=25), poser(b_c1_bat_prix=300)]
+
+
+def test_changer_d_onglet_ou_de_centrale_fait_d_abord_quitter_le_champ():
+    """La carte ouvre un voisin ou une centrale dès le doigt levé, avant que le champ ne soit quitté."""
+    code = (APP / "fiche.js").read_text()
+    aller = code.split("\nfunction allerOnglet(", 1)[1].split("\n}\n", 1)[0]
+    r = fiche(f"""const Onglets = R("onglets"), hauteurs = {{}}, direComplet = () => {{}}, direParametres = direComplet, rendreCourbe = direComplet, page = {{ scrollTop: 0, caler() {{}}, focus() {{}}, contains: z => !!z }}; for (const s of ["#fiche .defile", "#onglets", "#o-recruter", ...Onglets.NOMS.map(([k]) => "#onglet-" + k)]) zones[s] = {{ ...page }};
+      function allerOnglet({aller}\n}} batv.portee = "tous"; taper("300"); allerOnglet("recruter"); passer(); return [ecrits, onglet];""", onglet="parametres")
+    assert r == [[poser(b_tous_bat_prix=300)], "recruter"]
+    app = (APP / "app.js").read_text()
+    for nom in ("ouvrir", "fermer"):
+        corps = app.split(f"\nfunction {nom}(", 1)[1].split("\n}\n", 1)[0]
+        assert corps.count("quitterChamp();") == 1 and corps.index("quitterChamp();") < min(corps.index("app.projet = "), corps.index("choisie = ")), nom
+
+
+def test_la_fiche_ecoute_la_batterie():
+    """Chaque geste passe par le vrai écouteur de la fiche : sans lui, le curseur bougerait sans rien changer."""
+    r = fiche("""const zone = zones["#bat-parametres"]; zone.lus = [{ dataset: { lu: "bat_hotes" }, textContent: "" }]; const z = champ({ bat: "bat_hotes" }, 30); emettre("input", z); const tire = [zone.lus[0].textContent, ecrits.length];
+      emettre("change", z); const lache = ecrits.splice(0); const h = champ({ bat: "h", hote: "a" }, 0); emettre("keydown", h, { key: "ArrowRight" }); const fleche = ecrits.splice(0);
+      const p = taper("300"); p.repris = true; emettre("focusout", p); emettre("focusout", p); document.activeElement = null; passer(); const quitte = ecrits.splice(0); toucher({ fiche: "batRegler", cle: "bat_annee", v: "2029" }); return [tire, lache, fleche, quitte, ecrits];""", onglet="parametres")
+    assert r == [["30\u00a0%", 0], [poser(b_c1_bat_hotes=30)], [poser(h_c1_a=100)], [poser(b_c1_bat_prix=300)], [poser(b_c1_bat_annee=2029)]]
+    code = (APP / "fiche.js").read_text()
+    objet = lambda nom: code.split(f"\nconst {nom} = {{", 1)[1].split("\n};", 1)[0]
+    gestes = {g for v in ({}, {"tout": True}, {"ouvert": True}) for h in ecrans(v=v).values() for g in re.findall(r'data-fiche="(bat\w+)"', h)}
+    assert gestes == {"batPortee", "batOuvrir", "batTout", "batRegler", "batDepart"} and all(re.search(rf"\b{g}: ", objet("BATTERIE")) for g in gestes) and "...BATTERIE," in objet("FICHE")
 
 
 def test_revenir_au_depart_efface_la_portee_choisie_et_s_annule():
@@ -825,3 +940,9 @@ def test_un_projet_qui_n_a_que_des_tailles_peut_les_effacer():
     effacer, revenir = ("Effacer les choix du projet" in h for h in r), ["Revenir au départ" in h for h in r]
     assert list(effacer) == [True, False, False, True, False, False, False] and revenir == [False] * 5 + [True, False]
     assert ["Estimation" in h for h in r] == [False] * 3 + [True] * 4 and r[1] == r[2] == "" and r[0].startswith('<p class="depart"><span>Ce projet a ses propres choix.</span>')
+    # et le verdict le montre, même sans aucune correction
+    verdict = code.split("\nfunction verdict(", 1)[1].split("\n}\n", 1)[0]
+    r = appeler(f"""{alui} function direDepart({bloc}\n}}
+      const e = {{ depart: {{ total_kwh: 0, euros: {{}} }}, hors: [], prix_donnes: {{}}, corrige: false, verdict: "non" }}, A = R("affinage"), c = {{ id: "c1" }}, app = {{ affinage: () => null, leProjet: la => la === c && {{ choix: {{}}, prix: {{}}, bp: {{}}, tailles: {{ a: 0 }} }} }};
+      const decision = () => ({{ lignes: [], cas: "contrat" }}), versGarde = () => ({{}}), resserrer = () => "", Calculs = {{ connu: () => false }}, Decision = {{ html: () => "" }}; function verdict({verdict}\n}} return verdict();""")
+    assert "Effacer les choix du projet" in r

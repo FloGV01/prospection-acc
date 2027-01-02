@@ -179,10 +179,13 @@ const BatterieVue = ((K, S, P) => {
   const curseur = (v, cle) => { const r = reg(v, cle); return glissiere(v, cle, esc(r.nom), `data-bat="${cle}"`, "bat-" + cle.slice(4), [r.min, r.max, r.pas, normal(v, cle)], cap(esc(r.source))); };
   const choix = (id, titre, geste, l, choisi, cle = "") => `<div class="ligne-choix"><span id="t-${id}">${titre}</span><div class="seg fixe" role="radiogroup" aria-labelledby="t-${id}">${l.map(([x, t, f = x]) => { const o = x === choisi; return `<button type="button" role="radio" aria-checked="${o}" tabindex="${o ? 0 : -1}" data-fiche="${geste}"${cle ? ` data-cle="${cle}"` : ""} data-v="${esc(x)}" data-f="${id}-${f}">${t}</button>`; }).join("")}</div></div>`;
 
-  const refus = cfg => colle(`Écris un prix de ${nb(Math.max(1, reg({ cfg }, "bat_prix").min))} à ${nb(reg({ cfg }, "bat_prix").max)}${INS}€/kWh.`);
+  /* Zéro dans les réglages veut dire « au barème » : ce n'est pas un prix. */
+  const prixMin = cfg => Math.max(1, reg({ cfg }, "bat_prix").min), refus = cfg => colle(`Écris un prix de ${nb(prixMin(cfg))} à ${nb(reg({ cfg }, "bat_prix").max)}${INS}€/kWh.`);
+  /* Les trois chiffres de l'investisseur restent en haut de l'écran pendant qu'on tire un curseur : cette carte ne garde qu'eux. Le reste défile. */
+  const figee = (titre, ...l) => `<div class="pan bat-fige"><h3>${titre}</h3>${l.join("")}</div>`;
   function resultat(v) {
-    if (!v.cfg || !v.possibles.length) return ""; const e = v.etude; if (!e) return colle(pan("L'investisseur", AUCUNE, cap("Monte un curseur dans « Les batteries » pour en poser une.")));
-    return colle(pan("L'investisseur", trio(e.scenarios.map(s => ({ t: SCENARIOS[s.nom], v: euro(s.solde), ton: ton(v, s), note: rend(v, s) }))), cap(`Son solde par an sur ${ans(v.cfg.duree)}, achat compris, part ${un(v) ? "de l'hôte" : "des hôtes"} payée.`), e.croise ? avis("Ton marché normal sort de la fourchette prudent à optimiste.") : "",
+    if (!v.cfg || !v.possibles.length) return ""; const e = v.etude; if (!e) return colle(figee("L'investisseur", AUCUNE, cap("Monte un curseur dans « Les batteries » pour en poser une.")));
+    return colle(figee("L'investisseur, par an", trio(e.scenarios.map(s => ({ t: SCENARIOS[s.nom], v: euro(s.solde), ton: ton(v, s), note: rend(v, s) })))) + pan("Le détail", cap(`Solde par an pour l'investisseur, sur ${ans(v.cfg.duree)}, achat compris, part ${un(v) ? "de l'hôte" : "des hôtes"} payée.`), e.croise ? avis("Ton marché normal sort de la fourchette prudent à optimiste.") : "",
       partie(un(v) ? "L'hôte, en normal" : "Les hôtes, en normal", touchent(v, "Sans rien acheter")), partie(`La plus grande part possible pour ${un(v) ? "l'hôte" : "les hôtes"}`, parts(v), cap(`Pour que l'investisseur garde ${vise(v)} par an. Sinon, offre à demander : ${e.offre === null ? "aucun prix ne suffit" : `${nb(e.offre)}${INS}k€ par MW et par an, garantis ${ans(duree(v))}, part déduite`}.`))));
   }
   function taille(v, h) {
@@ -208,6 +211,6 @@ const BatterieVue = ((K, S, P) => {
       + batteries(v) + pan("Le marché", contrats(v), l(["bat_baisse", "bat_plancher", "bat_agregateur"]), `<h4 class="plier"><button class="deplier" type="button" data-fiche="batOuvrir" data-f="bat-ouvrir" aria-expanded="${!!v.ouvert}">Autres hypothèses</button></h4>`, v.ouvert ? l(["bat_depart", "bat_entretien", "bat_usure", "bat_fixe"]) : "")
       + pan("Une offre d'agrégateur ?", cap("Elle remplace l'estimation pendant la durée garantie. Laisse à 0 si tu n'en as pas."), l(["bat_garanti", "bat_garanti_duree"]), '<div class="gestes"><button class="pilule" type="button" data-fiche="batDepart" data-f="bat-retour">Revenir aux valeurs de départ</button></div>'));
   }
-  return { analyse, prospect, bp, parametres, resultat, lu, refus };
+  return { analyse, prospect, bp, parametres, resultat, lu, refus, prixMin };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./schemas.js"), require("./plan.js")] : [Calculs, Schemas, Plan]));
 if (typeof module !== "undefined") module.exports = BatterieVue;

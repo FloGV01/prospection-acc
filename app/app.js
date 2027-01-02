@@ -380,9 +380,11 @@ function implanter() {
     /* À l'image suivante : avec la touche Tab, le curseur doit d'abord être passé au champ d'après. */
     requestAnimationFrame(() => patienter("fiche", () => { if (choisie === n && !placer.actif()) { fiche.ouvrir(n, true); if (bouge) viserCentrale(n); } })); } }
 }
+/* Cmd+K pendant la saisie, ou une autre centrale touchée sur la carte : la valeur tapée est lue avant de partir. */
+const quitterChamp = () => { if (document.activeElement?.closest("#fiche")) document.activeElement.blur(); };
 /* projet : identifiant du projet à ouvrir, sinon la version de travail. */
 function ouvrir(c, projet = null) {
-  if (!c) return;      // un lien peut viser une centrale disparue des données
+  if (!c) return; quitterChamp();      // un lien peut viser une centrale disparue des données
   rester(); retrouver(); app.france.fermer();
   placer.fermer(); supprimee = null; if (c.a_recalculer) evaluer(c);
   /* La même centrale, retouchée ou replacée, garde son projet ouvert. */
@@ -390,7 +392,7 @@ function ouvrir(c, projet = null) {
   legender(); if (mobile.matches) { feuille.aller(1); } viserCentrale(c); cam.foc.vers(1); animer(carteAnim);
 }
 function fermer() {
-  if (!choisie) return; if (document.activeElement?.closest("#fiche")) document.activeElement.blur();      // Cmd+K pendant la saisie : la valeur tapée est lue avant de partir
+  if (!choisie) return; quitterChamp();
   placer.fermer(); const c = choisie; choisie = null; app.projet = null; fiche.fermer(); $("#fiche").hidden = true; $("#accueil").hidden = false; $("#panneau").setAttribute("aria-label", "Choisir une centrale");
   cam.foc.vers(0); libre = false; lister(); toutVoir(); legender(); if (!mobile.matches) ([$(`#projets:not([hidden]) [data-id="${CSS.escape(c.id)}"]`), $(`.rang[data-id="${CSS.escape(c.id)}"]`), $(`#zone:not([hidden]) [data-id="${CSS.escape(c.id)}"]`), $(`#agenda:not([hidden]) [data-id="${CSS.escape(c.id)}"]`)].find(b => b?.offsetParent) || $("#q")).focus({ preventScroll: true });
 }
