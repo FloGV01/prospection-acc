@@ -368,7 +368,7 @@ def test_la_liste_part_des_sites_assez_gros():
     l, h, barre, erreurs = fiche(LISTE + "return [voir(), Z['#batteries'].html, [Z['#bat-barre'].hidden, Z['#bat-barre'].html], erreurs];", **ZONE)
     t = texte(h)
     assert l == ["a", "b", "c1"] and barre == [True, ""] and erreurs == []
-    for mot in ("Où poser une batterie", "Aucun site n'atteint 8 % en normal. 1 sur 2 finit au-dessus de zéro.", "Un site n'a aucune centrale proche : la réserve se vend sans boucle.", "Lagnieu, industrie", "Blyes, 2 365 kW de solaire", "Les autres ne peuvent pas : 1 en obligation d'achat."):
+    for mot in ("Où poser une batterie", "Aucun site n'atteint 8 % en normal. 1 sur 2 finit au-dessus de zéro.", "Un site n'a aucune centrale de la zone à côté : la réserve se vend sans boucle.", "Lagnieu, industrie", "Blyes, 2 365 kW de solaire", "Les autres ne peuvent pas : 1 en obligation d'achat."):
         assert mot in t, mot
 
 

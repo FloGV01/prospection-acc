@@ -178,8 +178,8 @@ Depuis le 02/01/2027, ces quatre onglets sont ceux de la fiche d'une batterie, e
 Accord de Florent sur la maquette, 02/01/2027. Raison : la réserve se vend sans boucle, et le bloc batterie allongeait les quatre onglets de la fiche solaire.
 
 **1. L'accueil a un onglet « Batteries »** (`app/batterie-liste.js`), entre Centrales et Appels.
-- En tête : combien de sites atteignent le rendement visé, combien finissent au-dessus de zéro, combien n'ont aucune centrale proche.
-- La liste : tous les consommateurs assez gros de la zone, avec ou sans centrale proche, chacun avec sa taille et son rendement en normal, compté seul. Filtre : Tous, Près d'une centrale, Sans centrale.
+- En tête : combien de sites atteignent le rendement visé, combien finissent au-dessus de zéro, combien n'ont aucune centrale de la zone à côté (l'app ne connaît que la zone ouverte).
+- La liste : tous les consommateurs assez gros de la zone et de ses alentours, avec ou sans centrale à côté, chacun avec sa taille et son rendement en normal, compté seul. Filtre : Tous, Près d'une centrale, Sans centrale.
 - Dessous, les centrales qui peuvent héberger : une batterie commune peut réunir producteur et consommateurs.
 - Cocher un site l'ajoute au groupe de la zone. Une barre en bas donne la taille du groupe et son rendement, et l'ouvre.
 
