@@ -221,7 +221,8 @@ def test_les_reglages_de_la_batterie():
     assert set(b) == {"kw_min", "kw_max", "pas_kw", "tailles", "heures", "rendement", "talon", "voisins_max", "groupe_min_kw", "certificats_fin", "annee_prix", "duree", "cout", "repere", "marche", "marche_source", "reglages"}
     assert [k for k, x in r.items() if x.get("normal_seul")] == ["bat_baisse", "bat_plancher"] and r["bat_baisse"]["mesure"] in r["bat_baisse"]["source"]
     assert [r["bat_baisse"][k] for k in ("prudent", "normal", "optimiste")] == [65, 28, 15]
-    assert [r["bat_plancher"][k] for k in ("prudent", "normal", "optimiste")] == [56, 72, 95]
+    assert [r["bat_plancher"][k] for k in ("prudent", "normal", "optimiste", "min")] == [56, 72, 95, 20]      # 20 : pour essayer le mauvais cas, 24 avant 2021
+    assert "Frais de réseau non déduits" in r["bat_depart"]["source"]
     assert all(re.search(r"20\d\d|datée", x["source"]) for x in r.values()) and re.search(r"20\d\d", b["marche_source"])      # une source porte sa date
     assert all(x["preuve"] in ("texte", "vendeur", "supposé", "toi") for x in r.values())
     assert all(x["min"] <= x[k] <= x["max"] for x in r.values() for k in ("prudent", "normal", "optimiste"))

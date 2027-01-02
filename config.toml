@@ -371,16 +371,16 @@ reglages = [
 
 [batterie]
 # Une batterie commune, payée par un tiers investisseur. Conception : docs/specs/2027-01-01-batteries.md. Sources : docs/recherches/2027-01-01-batteries.md, 01/01/2027.
-kw_min = 100
-kw_max = 1000
-pas_kw = 10
-tailles = [100, 150, 250, 500, 750, 1000]
-heures = 2
-rendement = 85                    # aller et retour, %
-talon = 10                        # centile : puissance consommée 90 % du temps
-voisins_max = 3                   # au départ seulement. Choix de Claude
-groupe_min_kw = 250               # RTE, règles chap. 4, 4.S.4 : pas seulement des sites plus petits
-certificats_fin = "2027-10-01"    # RTE, règles chap. 4, 4.S.1 et 4.S.2
+kw_min = 100                      # Florent, 01/01/2027 : des batteries de 100 kW à 1 MW
+kw_max = 1000                     # Florent, 01/01/2027
+pas_kw = 10                       # choix de Claude, 01/01/2027
+tailles = [100, 150, 250, 500, 750, 1000]      # proposées au départ. Choix de Claude, 01/01/2027
+heures = 2                        # choix de Claude, 01/01/2027 : la durée des offres et des prix trouvés
+rendement = 85                    # aller et retour, %. Choix de Claude, 01/01/2027. L'ADEME (03/2026) mesure 75, auxiliaires compris, sur des parcs d'au moins 1 MWh
+talon = 10                        # centile : puissance consommée 90 % du temps. Choix de Claude, 01/01/2027
+voisins_max = 3                   # au départ seulement. Choix de Claude, 01/01/2027
+groupe_min_kw = 250               # RTE, règles chap. 4 du 01/01/2026, 4.S.4 : un groupe de sites différents ne réunit pas seulement des sites plus petits
+certificats_fin = "2027-10-01"    # RTE, règles chap. 4 du 01/01/2026 : fin de l'essai de la réserve par batterie (4.S.2), et chez un consommateur (4.S.1)
 annee_prix = 2026                 # année du prix de départ
 duree = 15                        # Florent, 01/01/2027
 cout = [[100, 450], [250, 380], [1000, 300]]      # €/kWh, en ligne droite entre ces points
@@ -395,11 +395,11 @@ reglages = [
   { cle = "bat_prix", nom = "Prix du devis", unite = "€/kWh", prudent = 0, normal = 0, optimiste = 0, min = 0, max = 2000, pas = 1, preuve = "toi", source = "Il remplace le barème pour tout le groupe. Barème estimé sur des prix de vendeurs et des offres allemandes, 04 à 05/2026 : 450 €/kWh à 100 kW, 380 à 250, 300 à partir de 1 000." },
   { cle = "bat_annee", nom = "Mise en service", unite = "", prudent = 2028, normal = 2028, optimiste = 2028, min = 2027, max = 2029, pas = 1, choix = [2027, 2028, 2029], preuve = "supposé", source = "Supposé, 01/01/2027." },
   { cle = "bat_baisse", nom = "Baisse de la réserve, par an", unite = "%", prudent = 65, normal = 28, optimiste = 15, min = 0, max = 65, pas = 1, normal_seul = 1, mesure = "de 2025 à 2026", preuve = "supposé", source = "Mesuré de 2025 à 2026 : 28 %. La Grande-Bretagne a perdu environ 65 % de 2022 à 2023, selon Modo." },
-  { cle = "bat_plancher", nom = "Plancher", unite = "k€ par MW", prudent = 56, normal = 72, optimiste = 95, min = 40, max = 120, pas = 1, normal_seul = 1, preuve = "supposé", source = "Ce qui reste quand la réserve ne paie plus. Calculé sur les prix de 2024 à 2026 : de 56 à 95." },
+  { cle = "bat_plancher", nom = "Plancher", unite = "k€ par MW", prudent = 56, normal = 72, optimiste = 95, min = 20, max = 120, pas = 1, normal_seul = 1, preuve = "supposé", source = "Ce qui reste quand la réserve ne paie plus. Calculé sur les prix de 2024 à 2026 : de 56 à 95. Avant 2021, environ 24." },
   { cle = "bat_agregateur", nom = "Part de l'agrégateur", unite = "%", prudent = 20, normal = 20, optimiste = 20, min = 10, max = 40, pas = 1, preuve = "vendeur", source = "De 15 à 35 % selon des vendeurs, lus le 01/01/2027. À remplacer par une vraie offre." },
   { cle = "bat_garanti", nom = "Revenu garanti, part déduite", unite = "k€ par MW et par an", prudent = 0, normal = 0, optimiste = 0, min = 0, max = 250, pas = 1, preuve = "toi", source = "k€ par MW et par an, pour tout le groupe, d'après une offre écrite et datée." },
   { cle = "bat_garanti_duree", nom = "Pendant", unite = "ans", prudent = 7, normal = 7, optimiste = 7, min = 1, max = 15, pas = 1, entier = 1, preuve = "toi", source = "7 ans : durée du contrat allemand cité par Aurora, 10/2025. Ensuite, l'estimation reprend." },
-  { cle = "bat_depart", nom = "Marché au départ, 2026", unite = "k€ par MW", prudent = 283, normal = 283, optimiste = 283, min = 0, max = 600, pas = 1, preuve = "supposé", source = "Calculé sur les enchères de RTE et les prix de gros de 2026, à 90 % du meilleur score possible : notre choix." },
+  { cle = "bat_depart", nom = "Marché au départ, 2026", unite = "k€ par MW", prudent = 283, normal = 283, optimiste = 283, min = 0, max = 600, pas = 1, preuve = "supposé", source = "Calculé sur les enchères de RTE et les prix de gros de 2026, à 90 % du meilleur score possible : notre choix. Frais de réseau non déduits : 7 à 20 €/MWh pour se charger en moyenne tension, 15 à 43 en basse tension (CRE, 05/03/2026)." },
   { cle = "bat_entretien", nom = "Entretien et assurance", unite = "% de l'achat par an", prudent = 2.2, normal = 2.2, optimiste = 2.2, min = 0, max = 10, pas = 0.1, preuve = "supposé", source = "Supposé, 01/01/2027. Aucune source publiée trouvée." },
   { cle = "bat_usure", nom = "Usure", unite = "points par an", prudent = 2.2, normal = 2.2, optimiste = 2.2, min = 0, max = 5, pas = 0.1, preuve = "texte", source = "Mesuré sur des batteries de maison. Nature Energy, 2024." },
   { cle = "bat_fixe", nom = "Retrait à prix fixe", unite = "k€ par MW", prudent = 7, normal = 7, optimiste = 7, min = 0, max = 50, pas = 1, preuve = "supposé", source = "Calculé sur les prix de 2024 à 2026 : ce que perd un site à prix fixe, même avec un opérateur." },

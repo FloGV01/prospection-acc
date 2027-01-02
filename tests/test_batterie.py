@@ -405,16 +405,23 @@ def test_le_contrat_d_apres_le_vrai_prix_plancher(ident, kw, service, attendu):
     assert regles("return B.contrat(v.x, 2028);", x=x) == attendu
 
 
+def test_un_contrat_suppose_ou_confirme():
+    """Comme partout dans l'app : confirmé si Florent l'a écrit, ou s'il a dit que l'ancien contrat s'arrête. Corriger la puissance ne confirme rien."""
+    assert [regles("return B.suppose(v.x);", x=x) for x in ({}, {"origines": {"kw": "toi"}}, {"origines": {"contrat": "toi"}}, {"fin_loi": "2027-07-01"})] == [True, True, False, False]
+
+
 def test_un_ancien_contrat_selon_l_annee():
     assert regles("return [2027, 2028].map(a => B.contrat(v.x, a));", x={"contrat": "Ancien contrat, arrêté le 01/07/2027", "fin_loi": "2027-07-01", "plancher": {}}) == ["achat", "possible"]
 
 
 def test_les_alertes():
     C, V, rien = (lambda kw: {"centrale": True, "kw": kw}), (lambda kw: {"centrale": False, "kw": kw}), {"essai": False, "certificats": None, "petits": False}
+    seule = rien | {"certificats": "avant"}
     alertes = lambda groupe, annee=2028: regles("return B.alertes(v.g, v.a, v.cfg);", g=groupe, a=annee, cfg=CFG)
     assert alertes([C(1000), V(250)]) == {"essai": True, "certificats": "avant", "petits": False}
     assert alertes([V(250), V(150)], 2027) == {"essai": False, "certificats": "pendant", "petits": False}
-    assert alertes([C(150)]) == alertes([C(150), C(150)]) == alertes([]) == rien
+    assert alertes([C(150)]) == alertes([C(150), C(150)]) == seule and alertes([]) == rien      # la réserve par batterie est un essai, même sans voisin
+    assert regles("return B.alertes(v.g, 2028, { ...v.cfg, certificats_fin: '2050-01-01' });", g=[C(150)], cfg=CFG) == rien
     assert alertes([C(150), V(150)])["petits"]
     assert not alertes([C(250), V(150)])["petits"] and not alertes([V(150), V(150)])["petits"]
 
@@ -588,6 +595,24 @@ def test_tout_aux_hotes(reference):
 
 def test_cout():
     assert regles("return v.l.map(kw => B.cout(kw, v.cfg));", l=[100, 150, 250, 500, 1000, 1400], cfg=CFG) == approx([450, 426.67, 380, 353.33, 300, 300], abs=.01)
+
+
+def test_une_offre_compte_sur_le_marche_prudent_ensuite():
+    """144 pendant 7 ans donnent 8 % seulement si le marché paie encore 56 : à 24, comme avant 2021, il en manque."""
+    tri = lambda **mis: etudier(garanti=144, **mis)["scenarios"][0]["tri"]
+    assert tri() >= 8 and tri(plancher=[24, 72, 95]) == approx(5.3, abs=.05)
+    groupees = {x: [s["tri"] for s in etudier(garanti=x, groupe=1)["scenarios"]] for x in (126, 130)}      # en normal, 126 et un achat groupé suffisent ; en prudent, il faut 130
+    assert groupees[126][0] < 8 <= groupees[126][1] and groupees[130][0] >= 8 and etudier(prix=251)["scenarios"][0]["tri"] == approx(-3.9, abs=.05)
+    assert [etudier(**mis)["marche_bas"] for mis in ({}, {"depart": 40}, {"depart": 40, "plancher": 20}, {"plancher": [56, 20, 95]})] == [56, 40, 20, 56]
+
+
+def test_ce_que_touche_un_hote_baisse_ou_non():
+    """Le montant affiché est une moyenne sur 15 ans : on dit « plus au début, moins à la fin » seulement quand c'est vrai, à la centaine près."""
+    r = regles("return B.flux(v.g, v.h, v.cfg).recettes;", g=REF, h={k: x[1] for k, x in hypotheses().items()}, cfg=CFG)
+    voisin = [x * .1 * 250 / 1400 for x in r[1:]]
+    assert [round(x, -2) for x in (voisin[0], sum(voisin) / 15, voisin[-1])] == [3600, 1700, 1000] and etudier()["declin"] == [True] * 3
+    for mis, dit in (({"garanti": 150}, True), ({"garanti": 150, "garanti_duree": 15}, False), ({"garanti": 1, "garanti_duree": 3}, False), ({"depart": 72, "usure": 0}, False), ({"depart": 20, "usure": 0}, False), ({"hotes": 0}, False)):
+        assert etudier(**mis)["declin"] == [dit] * 3, mis
 
 
 def test_groupe_vide():

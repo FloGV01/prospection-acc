@@ -19,6 +19,9 @@ const Batterie = ((B, F) => {
     return nom.startsWith("S21") ? "achat" : "demander";
   }
 
+  /* Le contrat vient-il de Florent ? Il l'a écrit, ou il a dit que l'ancien s'arrête. Sinon l'app le suppose, d'après la date et la puissance. */
+  const suppose = x => !(x.origines?.contrat || x.fin_loi);
+
   const ECARTES = ["refus", "retire", "loin", "ailleurs"];
   const auPas = (kw, cfg) => Math.floor(kw / cfg.pas_kw) * cfg.pas_kw;
   /* Une taille écrite, de 10 en 10 : jamais entre zéro et la plus petite batterie. */
@@ -33,8 +36,9 @@ const Batterie = ((B, F) => {
   }
 
   /* e : rendu d'Affinage.calculer, avec le détail. annee : mise en service. tailles : { hôte: kW } écrites pour cette centrale ou ce projet, 0 pour un hôte retiré.
-     pris : rendu de pris(). Le groupe de départ ne dépend pas des tailles écrites : une taille à 0 ne fait entrer personne. Un voisin qui refuse, a signé ailleurs, a déjà
-     une batterie prévue ailleurs ou passe sous la taille minimum laisse, lui, sa place au suivant.
+     pris : rendu de pris(). Le groupe de départ ne dépend pas des tailles écrites : une taille à 0 ne fait entrer personne. Un voisin qui refuse, que Florent retire
+     du calcul, hors du cercle, qui a signé ailleurs, a déjà une batterie prévue ailleurs ou passe sous la taille minimum laisse, lui, sa place au suivant. Une centrale
+     qui a déjà une batterie dans le projet d'une autre reste proposée : pris le dit.
      ecartes : ceux qui ne sont pas étudiés alors qu'ils sont assez gros. total : tous les voisins de la centrale, même ceux-là. reduite : la taille écrite ne tient plus sous la limite.
      maxi : la limite ramenée au pas, le bout du curseur. etat : celui du voisin dans le calcul affiché, pour dire pourquoi il est hors de la boucle. */
   function hotes({ e, moteur, cfg, annee, tailles = {}, pris = {} }) {
@@ -69,15 +73,15 @@ const Batterie = ((B, F) => {
   const aussi = (cle, centrales, siennes) => centrales.filter(c => !siennes.some(s => s.id === c.id) && c.voisins.some(([k]) => k === cle)).length;
 
   /* ---------- Les règles de RTE ---------- */
-  /* groupe : les hôtes retenus, kw au-dessus de zéro. essai : une centrale et des voisins réunis. certificats : ceux des voisins s'arrêtent avant la mise en service,
-     ou pendant l'étude. petits : aucun site n'atteint la taille que RTE demande à l'un d'eux. */
+  /* groupe : les hôtes retenus, kw au-dessus de zéro. essai : une centrale et des voisins réunis. certificats : la réserve par batterie est un essai, pour tous ; ses
+     certificats s'arrêtent avant la mise en service, ou pendant l'étude. petits : aucun site n'atteint la taille que RTE demande à l'un d'eux. */
   function alertes(groupe, annee, cfg) {
     const voisin = groupe.some(h => !h.centrale), essai = voisin && groupe.some(h => h.centrale), avant = an => cfg.certificats_fin <= `${an}-01-01`;
-    return { essai, certificats: !voisin ? null : avant(annee) ? "avant" : avant(annee + cfg.duree) ? "pendant" : null, petits: essai && groupe.every(h => h.kw < cfg.groupe_min_kw) };
+    return { essai, certificats: !groupe.length ? null : avant(annee) ? "avant" : avant(annee + cfg.duree) ? "pendant" : null, petits: essai && groupe.every(h => h.kw < cfg.groupe_min_kw) };
   }
 
   /* ---------- L'argent ---------- */
-  /* groupe : les hôtes retenus, kw au-dessus de zéro. h : une valeur par réglage, celles d'un seul scénario. En euros par an, avant impôt, hors raccordement. */
+  /* groupe : les hôtes retenus, kw au-dessus de zéro. h : une valeur par réglage, celles d'un seul scénario. En euros par an, avant impôt, hors raccordement et hors frais de réseau. */
   const somme = l => l.reduce((s, x) => s + x, 0), puissance = groupe => somme(groupe.map(x => x.kw));
   /* Le barème, en €/kWh : en ligne droite entre les points de cfg.cout, constant avant le premier et après le dernier. */
   function cout(kw, cfg) {
@@ -131,20 +135,23 @@ const Batterie = ((B, F) => {
 
   /* hyp : rendu de lire(). null sans aucun hôte. Les trois listes de trois suivent prudent, normal, optimiste.
      Une offre et un devis déjà écrits comptent dans scenarios, fixe, un et part ; le devis seul, dans necessaire et offre ; ni l'un ni l'autre, dans offre_groupe, prix_max, leviers et part_deux.
-     offre et offre_groupe gardent la durée écrite. prix_ensemble : le barème à la taille du groupe entier, en €/kWh, celui du levier « ensemble ». */
+     offre et offre_groupe gardent la durée écrite, et comptent sur prudent ensuite ; necessaire, prix_max et leviers, sur normal. marche_bas : le moins que le marché paie en prudent.
+     prix_ensemble : le barème à la taille du groupe entier, en €/kWh, celui du levier « ensemble ».
+     declin : en normal, cet hôte touche plus que sa moyenne la première année et moins la dernière, à la centaine près. */
   function etudier(groupe, hyp, cfg) {
     if (!groupe.length) return null;
     const cas = [0, 1, 2].map(i => Object.fromEntries(Object.entries(hyp).map(([cle, l]) => [cle, l[i]]))), [prudent, normal] = cas, annee = normal.bat_annee, kw = puissance(groupe), kwh = kw * cfg.heures, parts = groupe.map(x => x.kw / kw * 100);
-    const solde = f => somme(f.investisseur) / cfg.duree, { achat } = flux(groupe, normal, cfg), { brut, agregateur, nettes } = recettesDe(groupe, normal, cfg, 1);
+    const solde = f => somme(f.investisseur) / cfg.duree, { achat, recettes } = flux(groupe, normal, cfg), { brut, agregateur, nettes } = recettesDe(groupe, normal, cfg, 1);
     const scenarios = cas.map((h, i) => {
       const f = flux(groupe, h, cfg), commune = somme(f.recettes) / cfg.duree * h.bat_hotes / 100;
       return { nom: ["prudent", "normal", "optimiste"][i], solde: solde(f), tri: F.tri(f.investisseur), retour: retour(f.investisseur, annee), hotes: parts.map(p => commune * p / 100) };
     });
+    const centaines = (recette, p) => Math.round(recette * normal.bat_hotes / 100 * p / 100 / 100), moyenne = somme(recettes) / cfg.duree, declin = parts.map(p => centaines(recettes[1], p) > centaines(moyenne, p) && centaines(moyenne, p) > centaines(recettes.at(-1), p));
     /* Un contrat de voisin inconnu : le résultat s'il paie un prix fixe. */
     const fixe = groupe.some(x => x.fixe === null) ? cas.map(h => solde(flux(groupe.map(x => ({ ...x, fixe: x.fixe ?? true })), h, cfg))) : null;
     const un = { brut, agregateur, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * achat, achat: achat / cfg.duree }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
     return {
-      kw, kwh, achat, prix: prixDe(groupe, normal, cfg), prix_moyen: achat / kwh, prix_ensemble: cout(kw, cfg), parts, annee, scenarios, fixe,
+      kw, kwh, achat, prix: prixDe(groupe, normal, cfg), prix_moyen: achat / kwh, prix_ensemble: cout(kw, cfg), parts, annee, scenarios, fixe, declin, marche_bas: Math.min(prudent.bat_depart, prudent.bat_plancher),
       un: { ...un, reste: brut - un.agregateur - un.hotes - un.entretien - un.achat },
       courbe: [cfg.annee_prix, ...[0, 1, 2, 4, 7, 14].map(n => annee + n)].map(an => [an, marche(normal, an, cfg)]),
       part: cas.map(h => partMax(groupe, h, cfg)), part_deux: cas.map(h => partMax(groupe, { ...h, ...ENSEMBLE, ...repere(cfg) }, cfg)),
@@ -174,6 +181,6 @@ const Batterie = ((B, F) => {
     const achat = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0));
     return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * achat }, tous, annee: moteur.annee };
   }
-  return { lire, contrat, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
+  return { lire, contrat, suppose, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
 })(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));
 if (typeof module !== "undefined") module.exports = Batterie;
