@@ -117,7 +117,7 @@ Règles :
 | Plancher, k€/MW/an, euros de 2026 | 56 | 72 | 95 | calculé, prix 2024 à 2026 |
 | Énergie prise au réseau, €/MWh | 27 | 14 | 14 | tarif d'Enedis du 01/08/2026 : 14 en moyenne tension aux heures que la batterie choisit, 27 en basse tension, calculé sur 2026 *(raccordement)* |
 | Puissance souscrite, €/kW par an, à la centrale | 15 | 7,5 | 6 | même tarif : toute la puissance, la moitié, la moitié en été aux heures creuses *(raccordement)* |
-| Raccordement, €/kW, une fois | 150 | 50 | 20 | **supposé** : aucun prix français publié trouvé. À remplacer par le devis d'Enedis et de l'installateur *(raccordement)* |
+| Raccordement, €/kW, une fois | 150 | 50 | 20 | **supposé**, d'après des prix américains, français et allemands de sites proches : recherche, partie 10. À remplacer par le devis d'Enedis et de l'installateur *(raccordement)* |
 | Inflation, % par an | 2 | 2 | 2 | cible de la Banque centrale européenne *(complété)* |
 | Impôt, % du bénéfice | 25 | 25 | 25 | Code général des impôts, article 219 *(complété)* |
 | Part de l'agrégateur, % | 20 | 20 | 20 | vendeurs, 15 à 35 |
@@ -226,14 +226,15 @@ Trouvés par les relectures, laissés en l'état. Aucun ne fausse un montant.
 - **Plancher et meilleur score** : les 72 viennent d'une revente parfaitement prévue, sans les 80 % appliqués au départ. En face, ce plancher compte zéro pour les réserves et pour le jour même. À 80 %, il serait de 59 au lieu de 72 : les 13 d'écart reviennent à supposer qu'il reste 13 k€ de réserve sur les 290 d'aujourd'hui, moins que ce qu'attendent les analystes en 2040 (20 à 30 %). Gardé. Avec 47, 59 et 78 au lieu de 56, 72 et 95, l'exemple donne jamais remboursé, −4,6 et 15,6 %.
 - Hôte à prix fixe : ses 7 k€/MW de retrait contiennent déjà le réseau sur les pertes. Il est donc compté deux fois, pour environ 1 k€/MW.
 - Accise sur les pertes chez un voisin : règle non trouvée, non comptée. Au plus 4 à 5 k€/MW par an, au tarif plein de 26 à 31 €/MWh.
-- **Raccordement, 50 €/kW** : l'hypothèse la plus faible de ce lot. De 20 à 150, le rendement normal de l'exemple va de −0,5 à −3,1 %. Un transformateur à remplacer ferait bien plus *(raccordement)*.
+- **Raccordement, 50 €/kW** : l'hypothèse la plus faible de ce lot. De 20 à 150, le rendement normal de l'exemple va de −0,5 à −3,1 %. Un poste de transformation neuf, 200 à 350 €/kW, ferait descendre vers −5,5 %. Une petite batterie paie aussi plus par kW : l'étude et la protection coûtent presque autant pour 250 kW que pour 1 000 *(raccordement)*.
+- Le prix des batteries peut déjà contenir une part du raccordement : un vendeur l'inclut, deux autres non. Demander ce que couvre le devis *(raccordement)*.
 - Même tarif de réseau pour tous les sites : une centrale en basse tension paie plus que 14 €/MWh, et les 62 centrales de 150 à 250 kW n'hébergent rien. Le scénario prudent porte ce tarif de basse tension *(raccordement)*.
 - Place laissée au solaire : calculée avec les prix de 2026 et une courbe solaire de 2025, la plus courante des deux zones, pas celle de chaque centrale. Au plus haut, 10 % au lieu de 7 pour une centrale de la taille de la batterie *(raccordement)*.
 - Frais de gestion et de comptage du réseau : non comptés, quelques centaines d'euros par site *(raccordement)*.
 
 ## Hors de ce lot
 - Excel, PDF du producteur, carte de France, tri de l'accueil par batterie, analyse et questions à Claude.
-- Liste des 57 sites assez gros pour une batterie, avec ou sans centrale (environ 15 MW sur les deux zones, 31 ne sont voisins d'aucune centrale). **Sans doute le meilleur lot suivant** : la réserve ne dépend pas de la boucle.
+- Liste des 57 sites assez gros pour une batterie, avec ou sans centrale (environ 15 MW sur les deux zones, 23 sites communs aux deux, 31 ne sont voisins d'aucune centrale). Seuls, en normal : de −4,2 % par an pour 100 kW à 3,8 % pour 1 000 ; les 9 de 500 kW et plus finissent au-dessus de zéro. **Sans doute le meilleur lot suivant** : la réserve ne dépend pas de la boucle.
 - **Emprunt.** Il n'améliore le résultat que si la batterie rapporte plus qu'il ne coûte. En normal, l'exemple perd 1,2 % par an : s'endetter creuserait la perte. À revoir avec une offre garantie.
 - Puissance souscrite évitée chez un voisin, impôts locaux, ligne neuve ou transformateur neuf, batterie branchée avant l'onduleur (couplage continu) : sa puissance ne s'ajoute pas à celle du solaire, piste pour les centrales de 150 à 250 kW.
 - Tarif de réseau « injection-soutirage » : réservé au stockage seul, pas aux batteries d'une boucle.

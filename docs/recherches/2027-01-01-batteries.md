@@ -381,9 +381,23 @@ Demandé par Florent : ajouter le raccordement, en tenant compte du partage avec
 - Ajouter une batterie sur un site déjà raccordé se fait **sur devis**, même barème, § 14.4 [S]. Reprise d'étude : 464 à 3 418 €, § 14.6 [S].
 
 ### Ce qui reste à payer
-- Étude, coffrets, câbles, protection, comptage. **Aucun prix français publié trouvé.**
-- Seul ordre de grandeur : 46 $/kW de raccordement et 12 de permis, batterie commerciale, [NREL, 2021](https://atb.nlr.gov/electricity/2021/commercial_battery_storage) [E].
-- Retenu : 50 €/kW, 20 si tout est déjà là, 150 avec un transformateur à changer. **Supposé**, à remplacer par le devis.
+Étude, coffrets, câbles, protection, comptage. **Aucun prix français trouvé pour une batterie ajoutée à une centrale.** Les prix les plus proches, lus le 02/01/2027 :
+
+| Poste | Prix | Source |
+|---|---|---|
+| Raccordement, puis permis, batterie d'entreprise seule, États-Unis, dollars de 2019 | 46, puis 12 $/kW | [NREL, 2021](https://atb.nlr.gov/electricity/2021/commercial_battery_storage), tableau 2 [S] |
+| Étude d'ingénierie, France | 5 000 à 15 000 € | [ACIE Énergie](https://www.aciebenergie.fr/guides/raccordement-electrique-professionnel-guide-2026/), courtier, 2026 [S] |
+| Comptage, coupure et protection en moyenne tension, France | 10 000 à 25 000 € | même guide [S] |
+| Transformateur seul, 800 à 2 500 kVA, France | 15 000 à 40 000 € | même guide [S] |
+| Transformateur seul, 400 et 500 kVA, Allemagne | 29 744 et 36 850 € | [Green Contracting](https://contracting.green/trafostation), offres de 12/2026 [S] |
+| Poste de transformation complet, 1 000 kVA, Allemagne | 206 175 à 343 700 € | même page [S] |
+| Poste neuf ou ligne en moyenne tension, Autriche, TTC | 150 000 à 400 000 € | [innovare](https://www.innovare.at/batteriegrossspeicher/kosten), 10/2026 [S] |
+| Raccordement complet neuf, 600 à 1 000 kVA, France | 80 000 à 200 000 € | ACIE Énergie, même guide [S] |
+
+- Ce sont des vendeurs et un courtier, pas des sources indépendantes.
+- Étude et protection : 15 000 à 40 000 €, soit 15 à 40 €/kW pour 1 000 kW, mais **60 à 160 pour 250 kW** [C]. Une petite batterie paie plus par kW ; notre réglage, lui, est le même pour tous.
+- Retenu : 50 €/kW ; 20 si presque tout est déjà là ; 150 avec un transformateur à changer. Un **poste neuf** coûte 200 à 350 €/kW : hors du scénario prudent, à régler dans Paramètres. **Supposé**, à remplacer par le devis.
+- **Risque de compter deux fois** : ACIE Énergie met l'installation et le raccordement, 50 à 100 €/kWh, dans ses [300 à 500 €/kWh](https://www.aciebenergie.fr/guides/stockage-batterie-entreprise-guide-bess-2026/) [S]. Pour le même prix, Green Contracting [exclut](https://contracting.green/grossspeicher) le raccordement, le poste, les fondations et l'étude [S]. Demander ce que couvre le devis.
 
 ### Ce que le partage coûte
 - **La place.** Calcul demi-heure par demi-heure, prix réels de 2026 et courbe solaire de 2025 déjà dans l'app, solaire servi d'abord [C]. Part des recettes perdue par la batterie :
@@ -423,4 +437,5 @@ Demandé par Florent : ajouter le raccordement, en tenant compte du partage avec
 | Les deux voisins seuls, rien aux hôtes | −11,5 % | 0,5 % | 16,0 % |
 
 - Pour 8 % en normal : 209 €/kWh, batteries seules, ou 247 k€/MW/an garantis 7 ans.
-- **Vérifier d'abord le raccordement** : c'est le seul poste sans prix français, et il fait basculer le résultat.
+- Poste neuf, 300 €/kW : −5,5 % en normal, 9,4 % en optimiste.
+- **Demander d'abord le devis de raccordement** : aucun prix français pour ce cas précis, et il fait basculer le résultat.
