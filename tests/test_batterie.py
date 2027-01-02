@@ -320,19 +320,43 @@ def test_ce_que_rend_affinage(brut):
     assert g["prix"] == approx(r["haut"]) and g["vente"] == r["vente"] and g["cout_an"] == approx((2000 * 300 + 300 * 426.67) * (1 / 15 + .022), rel=1e-4)
 
 
+def pris(hors_projet=None, *projets, boucle=("c1",), etats=None):
+    """etats : { "c2" ou "P0": { hôte: son état là-bas, None s'il n'y est plus } }. Sans rien, il y est encore."""
+    return regles("return B.pris({ ...v, etats: (id, projet) => cle => { const l = v.etats[projet ?? id] || {}; return cle in l ? l[cle] : 'recruter'; } });",
+                  tailles=hors_projet or {}, projets={f"P{i}": p for i, p in enumerate(projets)}, centrales=[{"id": i} for i in boucle], etats=etats or {})
+
+
+def projet(**champs):
+    return {"centrale": "c2", "etape": "idee", "archive": False, "tailles": {"a": 250}} | champs
+
+
 def test_ce_qui_ne_prend_pas_un_site():
-    def pris(hors_projet=None, *projets, boucle=("c1",)):
-        return regles("return B.pris(v);", tailles=hors_projet or {}, projets={f"P{i}": p for i, p in enumerate(projets)}, centrales=[{"id": i} for i in boucle])
-
-    def projet(**champs):
-        return {"centrale": "c2", "etape": "idee", "archive": False, "tailles": {"a": 250}} | champs
-
     assert pris({"c2": {"a": 250, "b": 0}}) == {"a": "c2"}
     assert pris(None, projet()) == {"a": "c2"}
     assert pris({"c1": {"a": 250}}) == {} and pris(None, projet(centrale="c1")) == {}
     assert pris(None, projet(archive=True), projet(etape="abandonne"), projet(tailles={"a": 0})) == {}
     assert pris({"c2": {"a": 250}}, projet(), boucle=("c1", "c2")) == {}
     assert pris({"c2": {"a": 0}, "c3": {"a": 100}}) == {"a": "c3"}
+
+
+@pytest.mark.parametrize("etat, tient", [("refus", False), ("retire", False), ("ailleurs", False), ("loin", False), (None, False), ("recruter", True), ("accord", True), ("", True)])
+def test_un_hote_parti_ne_reserve_plus_son_site(etat, tient):
+    """La taille reste écrite : s'il revient, elle réserve à nouveau."""
+    assert pris({"c2": {"a": 250, "b": 100}}, etats={"c2": {"a": etat}}) == ({"a": "c2"} if tient else {}) | {"b": "c2"}
+    assert pris(None, projet(), etats={"P0": {"a": etat}}) == ({"a": "c2"} if tient else {})
+
+
+def test_une_taille_morte_ne_cache_pas_une_taille_vivante():
+    assert pris({"c2": {"a": 250}, "c3": {"a": 100}}, etats={"c2": {"a": "ailleurs"}}) == {"a": "c3"}
+    assert pris({"c2": {"a": 250}}, projet(centrale="c4"), etats={"c2": {"a": None}}) == {"a": "c4"}
+    assert pris({"c2": {"a": 250}}, projet(), etats={"P0": {"a": "refus"}}) == {"a": "c2"}      # écarté du projet seulement
+
+
+def test_un_etat_ne_se_cherche_que_pour_une_taille():
+    """Lire une autre centrale coûte du temps : rien à lire pour une taille à 0, la sienne, un projet rangé ou un site déjà pris."""
+    lus = regles("const lus = []; B.pris({ ...v, etats: (id, projet) => { lus.push(projet ?? id); return () => 'recruter'; } }); return lus;", centrales=[{"id": "c1"}],
+                 tailles={"c1": {"a": 250}, "c2": {"a": 0}, "c3": {"a": 100, "b": 100}, "c5": {"b": 100}}, projets={"P0": projet(archive=True), "P1": projet(tailles={"a": 100}), "P2": projet(tailles={"d": 100})})
+    assert lus == ["c3", "P2"]
 
 
 def test_aussi_voisin_d_autres_centrales():

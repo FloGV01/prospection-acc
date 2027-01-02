@@ -412,6 +412,40 @@ def test_refus_ici_l_emporte_sur_un_accord_ailleurs(brut):
     assert [v["etat"] for v in e["hors"]] == ["refus"]
 
 
+LOIN = {"nom": "Four", "kwh_an": 80_000, "naf2": "10", "lat": 45.9, "lon": 5.31}
+
+
+@pytest.mark.parametrize("affinage, engages, plus, attendu", [
+    ({}, {}, {}, {"a": "recruter", "b": "recruter", "c": "recruter"}),
+    ({"choix": {"a": {"etat": "refus"}, "b": {"etat": "retire"}, "c": {"etat": "accord"}}}, {"a": ["c2"], "c": ["c1", "c2"]}, {}, {"a": "refus", "b": "retire", "c": "accord"}),
+    ({}, {"a": ["c2"], "b": ["c1"]}, {}, {"a": "ailleurs", "b": "recruter", "c": "recruter"}),
+    ({"choix": {"a": {"etat": "recruter"}}}, {"a": ["c2"]}, {}, {"a": "ailleurs", "b": "recruter", "c": "recruter"}),
+    ({"cercle": {"x": 0.1, "y": 0, "m": [100, 0], "de": [0, 0], "voisins": [["a", 300]]}, "choix": {"b": {"etat": "accord"}}}, {}, {"x": 0, "y": 0}, {"a": "recruter"}),
+    ({"cercle": {"x": 0.1, "y": 0, "m": [100, 0], "de": [0, 0], "voisins": [["a", 300]]}}, {}, {"x": 0, "y": 0, "perimetre": 10}, {"a": "recruter", "b": "recruter", "c": "recruter"}),
+    ({"ajoutes": {"x1": LOIN, "x2": LOIN | {"etat": "refus"}, "x3": {"nom": "Gare", "kwh_an": 1, "naf2": "10", "etat": "accord"}}}, {}, {"x": 0, "y": 0, "poses": {"x1": {"x": 3, "y": 4}, "x2": {"x": 3, "y": 4}}},
+     {"a": "recruter", "b": "recruter", "c": "recruter", "x1": "loin", "x2": "refus", "x3": "accord"}),
+])
+def test_l_etat_d_un_voisin_sans_rien_calculer(brut, affinage, engages, plus, attendu):
+    """Les mêmes que le calcul de la fiche. None : hors de portée, il n'est pas dans ce calcul."""
+    cles = ["a", "b", "c", "x1", "x2", "x3", "inconnu"]
+    r = js("const e = A.calculer(M, v.c, v.par, {}, v.a, v.prix, true, v.engages), lire = A.etats(v.c, v.a, v.engages); return [[...e.rangs, ...e.hors].map(x => [x.cle, ['prix', 'optimum'].includes(x.etat) ? 'recruter' : x.etat]), v.cles.map(k => [k, lire(k)]), lire('c1')];",
+           brut, c=CENTRALE | plus, par=PAR, a=affinage, prix=CHERS, engages=engages, cles=cles)
+    assert dict(r[0]) == attendu and dict(r[1]) == {k: attendu.get(k) for k in cles} and r[2] == ""
+
+
+def test_l_etat_d_un_voisin_dans_une_boucle():
+    """Un producteur n'a pas d'état : il y est, ou il n'y est plus. Les voisins sont ceux de la boucle, et un accord avec un de ses producteurs n'est pas un accord ailleurs."""
+    lire = lambda ps, **a: js("const lire = A.etats(v.c, v.a, { a: ['c2'], b: ['c3'] }); return ['c1', 'c2', 'c3', 'a', 'b', 'c'].map(lire);", c={"id": "c1", "voisins": [["a", 300], ["b", 300]]}, a=a | {"boucle": {"producteurs": [{"id": i} for i in ps], "voisins": [["a", 300], ["b", 300], ["c", 300]]}})
+    assert lire(["c1", "c2"]) == ["", "", None, "recruter", "ailleurs", "recruter"]
+    assert lire(["c1"]) == ["", None, None, "ailleurs", "ailleurs", None]      # le deuxième producteur n'y entre plus : il reste la centrale et ses voisins
+
+
+def test_l_etat_d_un_voisin_d_une_autre_zone():
+    """Ses voisins ne sont pas chargés : seules les réponses de Florent comptent."""
+    r = js("const lire = A.etats({ id: 'c9' }, { choix: { a: { etat: 'refus' } } }, { b: ['c1'] }); return ['a', 'b', 'c', 'c9'].map(lire);")
+    assert r == ["refus", "ailleurs", "recruter", ""]
+
+
 def test_accord_avec_une_centrale_disparue():
     a = {"c1": {"choix": {"a": {"etat": "accord"}}}, "vieille": {"choix": {"a": {"etat": "accord"}, "b": {"etat": "accord"}}}}
     assert js("return A.engagements(v.a, new Set(['c1', 'c2']));", a=a) == {"a": ["c1"]}

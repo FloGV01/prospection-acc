@@ -208,11 +208,14 @@ const BatterieVue = ((K, S, P) => {
     const dit = la.length === 1 ? la[0][1] : liste(la.map(([x, t]) => `${t.replace(", ", " et ")} pour ${noms(v, ceux(x))}`)).replace(/ et (inconnu|au prix du marché pour)/, ", $1");
     return point(ceux(null).length ? "moyen" : "bon", `Contrat ${l.length > 1 ? "des voisins" : "du voisin"} : ${dit}`, `Il s'écrit dans la fiche de chaque voisin, dans Prospect. À prix fixe, on retire ${nb(normal(v, "bat_fixe"))}${INS}k€ par MW chez lui.`);
   }
+  /* Sans aucun hôte possible, rien à régler. Mais ce qui est écrit ici revient avec l'hôte : on peut toujours l'effacer. */
+  const departBat = (id = "") => `<div class="gestes"><button class="pilule" type="button" data-fiche="batDepart"${id ? ` data-v="${esc(id)}"` : ""} data-f="bat-retour">Revenir aux valeurs de départ</button></div>`;
   function parametres(v) {
-    if (!v.cfg || !v.possibles.length) return ""; const ici = v.projet ? "ce projet" : "cette centrale", l = k => k.map(x => curseur(v, x)).join("");
+    const ici = v.projet ? "ce projet" : "cette centrale"; if (!v.cfg) return ""; if (!v.possibles.length) return v.ecrits ? colle(pan("Une batterie commune", `<p>Aucun site ne peut en héberger une aujourd'hui.</p>`, cap(`Ce qui est écrit pour ${ici} est gardé, au cas où un site reviendrait.`), departBat(v.id))) : "";
+    const l = k => k.map(x => curseur(v, x)).join("");
     return colle(`<div id="bat-resultat">${resultat(v)}</div>` + pan("Le partage", choix("bat-p", "Ces réglages valent pour", "batPortee", [[v.id, grand(ici), "ici"], ["tous", "Toutes"]], v.portee), cap(`Les tailles des batteries restent propres à ${ici}.`), v.portee === "tous" && v.propres ? cap(`${grand(ici)} a ses propres réglages : ils passent avant.`) : "", l(["bat_hotes", "bat_rendement"]))
       + batteries(v) + pan("Le marché", contrats(v), l(["bat_baisse", "bat_plancher", "bat_agregateur"]), `<h4 class="plier"><button class="deplier" type="button" data-fiche="batOuvrir" data-f="bat-ouvrir" aria-expanded="${!!v.ouvert}">Autres hypothèses</button></h4>`, v.ouvert ? l(["bat_depart", "bat_entretien", "bat_usure", "bat_fixe"]) : "")
-      + pan("Une offre d'agrégateur ?", cap("Elle remplace l'estimation pendant la durée garantie. Laisse à 0 si tu n'en as pas."), l(["bat_garanti", "bat_garanti_duree"]), '<div class="gestes"><button class="pilule" type="button" data-fiche="batDepart" data-f="bat-retour">Revenir aux valeurs de départ</button></div>'));
+      + pan("Une offre d'agrégateur ?", cap("Elle remplace l'estimation pendant la durée garantie. Laisse à 0 si tu n'en as pas."), l(["bat_garanti", "bat_garanti_duree"]), departBat()));
   }
   return { analyse, prospect, bp, parametres, resultat, lu, refus, prixMin };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./schemas.js"), require("./plan.js")] : [Calculs, Schemas, Plan]));

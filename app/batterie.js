@@ -54,10 +54,15 @@ const Batterie = ((B, F) => {
 
   /* ---------- Un site, une batterie ---------- */
   /* Les sites où une batterie est déjà écrite pour une autre centrale : { hôte: cette centrale }. tailles : hors projet, { centrale: { hôte: kW } }.
-     centrales : celles de la boucle affichée, e.centrale.producteurs ou la centrale seule. Leurs tailles ne comptent pas, ni un projet archivé ou abandonné. */
-  function pris({ tailles, projets, centrales }) {
-    const siennes = new Set(centrales.map(c => c.id)), vifs = Object.values(projets).filter(p => !p.archive && p.etape !== "abandonne"), r = {};
-    for (const [id, l] of [...Object.entries(tailles), ...vifs.map(p => [p.centrale, p.tailles])]) if (!siennes.has(id)) for (const [hote, kw] of Object.entries(l)) if (kw > 0) r[hote] ??= id;
+     centrales : celles de la boucle affichée, e.centrale.producteurs ou la centrale seule. Leurs tailles ne comptent pas, ni un projet archivé ou abandonné.
+     etats(centrale, projet) : rendu d'Affinage.etats pour cette centrale, ou pour ce projet. Un hôte parti (il refuse, il a signé ailleurs, il n'est plus dans la boucle)
+     ne réserve plus rien ; sa taille reste écrite, et réserve à nouveau s'il revient. Lu seulement s'il y a une taille à juger : une autre centrale se lit moins vite qu'une ligne. */
+  function pris({ tailles, projets, centrales, etats }) {
+    const siennes = new Set(centrales.map(c => c.id)), vifs = Object.entries(projets).filter(([, p]) => !p.archive && p.etape !== "abandonne"), r = {};
+    for (const [id, l, projet] of [...Object.entries(tailles), ...vifs.map(([cle, p]) => [p.centrale, p.tailles, cle])]) {
+      const poses = siennes.has(id) ? [] : Object.keys(l).filter(hote => l[hote] > 0 && !r[hote]); if (!poses.length) continue;
+      const etat = etats(id, projet); for (const hote of poses) { const x = etat(hote); if (x !== null && !ECARTES.includes(x)) r[hote] = id; }
+    }
     return r;
   }
   /* De combien d'autres centrales ce site est voisin. siennes : celles de la boucle affichée. */

@@ -496,10 +496,10 @@ const porteeBat = () => onglet === "parametres" && batv.portee === "tous" ? "tou
 /* tenu : le curseur qu'on tire, pas encore écrit. { cle, valeur } pour un réglage, { hote, valeur } pour une taille. */
 function batterie(tenu = {}) {
   const cfg = app.batterie, plan = app.plan(c), portee = porteeBat(), lus = portee === "tous" ? { tous: plan.tous } : plan, hyp = Batterie.lire(cfg, tenu.cle ? { ...lus, [portee]: { ...lus[portee], [tenu.cle]: tenu.valeur } } : lus, c.id), annee = hyp.bat_annee[1];
-  const siennes = tous().producteurs || [tous()], tailles = tenu.hote ? { ...app.taillesDe(c), [tenu.hote]: tenu.valeur } : app.taillesDe(c), h = Batterie.hotes({ e, moteur: app.moteur, cfg, annee, tailles, pris: Batterie.pris({ tailles: app.tailles, projets: app.projets, centrales: siennes }) });
-  const groupe = h.possibles.filter(x => x.kw > 0), etude = Batterie.etudier(groupe, hyp, cfg), energie = onglet === "prix" && etude ? Batterie.energie({ moteur: { ...app.moteur, stocker: simuler }, e, groupe, etude, cfg, entretien: hyp.bat_entretien[1] }) : null;
+  const siennes = tous().producteurs || [tous()], tailles = tenu.hote ? { ...app.taillesDe(c), [tenu.hote]: tenu.valeur } : app.taillesDe(c), h = Batterie.hotes({ e, moteur: app.moteur, cfg, annee, tailles, pris: Batterie.pris({ tailles: app.tailles, projets: app.projets, centrales: siennes, etats: app.etatsDe }) });
+  const groupe = h.possibles.filter(x => x.kw > 0), propres = Object.keys(plan[c.id] || {}).some(k => k.startsWith("bat_")), etude = Batterie.etudier(groupe, hyp, cfg), energie = onglet === "prix" && etude ? Batterie.energie({ moteur: { ...app.moteur, stocker: simuler }, e, groupe, etude, cfg, entretien: hyp.bat_entretien[1] }) : null;
   return { ...h, groupe, hyp, cfg, etude, energie, alertes: Batterie.alertes(groupe, annee, cfg), contrats: siennes.map(p => ({ cle: p.id, contrat: Batterie.contrat(p, annee) })), crete_inconnue: siennes.some(p => p.crete_inconnue), aussi: cle => Batterie.aussi(cle, app.centrales, siennes), centrale_de: app.nomDe,
-    nom: cle => { const p = siennes.find(p => p.id === cle); return p ? p.titre || titre(p) : sur(voisin(cle)); }, portee, id: c.id, projet: !!app.leProjet(c), propres: Object.keys(plan[c.id] || {}).some(k => k.startsWith("bat_")), ouvert: batv.ouvert, tout: batv.tout };
+    nom: cle => { const p = siennes.find(p => p.id === cle); return p ? p.titre || titre(p) : sur(voisin(cle)); }, portee, id: c.id, projet: !!app.leProjet(c), propres, ecrits: propres || Object.keys(app.taillesDe(c)).length > 0, ouvert: batv.ouvert, tout: batv.tout };
 }
 /* Seulement l'onglet ouvert. Dessinée en dernier : si elle échoue, le reste de la fiche est déjà juste, et sa zone le dit. */
 function direBatteries() {
@@ -538,10 +538,10 @@ function garderDevis() {
 const finirDevis = () => { enSaisie()?.blur(); garderDevis(); };
 const BATTERIE = {
   batPortee: b => { batv.portee = b.dataset.v; direBatteries(); }, batOuvrir: () => { batv.ouvert = !batv.ouvert; direBatteries(); }, batTout: () => { batv.tout = !batv.tout; direBatteries(); }, batRegler: b => reglerBatterie(b.dataset.cle, +b.dataset.v),
-  /* Le seul geste qui efface les tailles hors d'un projet. Celles de « toutes » n'existent pas. */
-  batDepart: () => {
+  /* Le seul geste qui efface les tailles hors d'un projet. Celles de « toutes » n'existent pas. b.dataset.v : sans aucun hôte possible, le bouton ne vaut que pour cette centrale ou ce projet. */
+  batDepart: b => {
     $("#bat-parametres").dernier = null;      // le texte tapé n'est pas dans le dernier dessin : sans cela il resterait dans le champ
-    const portee = porteeBat(), commun = portee === "tous", avant = app.corrections.tout(), ids = [...Object.keys(app.plan(c)[portee] || {}).filter(k => k.startsWith("bat_")).map(k => A.ligne.bp(ecrireSur(portee), k)), ...(commun ? [] : Object.keys(app.taillesDe(c)).map(k => A.ligne.taille(app.portee_ecriture(c), k)))].filter(id => avant[id]);
+    const portee = b?.dataset.v || porteeBat(), commun = portee === "tous", avant = app.corrections.tout(), ids = [...Object.keys(app.plan(c)[portee] || {}).filter(k => k.startsWith("bat_")).map(k => A.ligne.bp(ecrireSur(portee), k)), ...(commun ? [] : Object.keys(app.taillesDe(c)).map(k => A.ligne.taille(app.portee_ecriture(c), k)))].filter(id => avant[id]);
     if (ids.length) return effacer(ids, avant, `Batteries${commun ? ", réglages communs" : ""} : retour aux valeurs de départ.`); annulation = { texte: "Batteries : rien à effacer." }; rafraichir();
   },
 };
