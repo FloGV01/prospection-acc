@@ -180,7 +180,7 @@ Accord de Florent sur la maquette, 02/01/2027. Raison : la réserve se vend sans
 **1. L'accueil a un onglet « Batteries »** (`app/batterie-liste.js`), entre Centrales et Appels.
 - En tête : combien de sites atteignent le rendement visé, combien finissent au-dessus de zéro, combien n'ont aucune centrale de la zone à côté (l'app ne connaît que la zone ouverte).
 - La liste : tous les consommateurs assez gros de la zone et de ses alentours, avec ou sans centrale à côté, chacun avec sa taille et son rendement en normal, compté seul. Filtre : Tous, Près d'une centrale, Sans centrale.
-- Dessous, les centrales qui peuvent héberger : une batterie commune peut réunir producteur et consommateurs.
+- Dessous, les centrales qui peuvent héberger : une batterie commune peut réunir producteur et consommateurs. Celles qui ne peuvent pas sont comptées, avec la raison.
 - Cocher un site l'ajoute au groupe de la zone. Une barre en bas donne la taille du groupe et son rendement, et l'ouvre.
 
 **2. Une batterie a sa propre fiche** (`app/batterie-fiche.js`), avec les mêmes quatre onglets. Deux sortes :
@@ -194,14 +194,15 @@ Accord de Florent sur la maquette, 02/01/2027. Raison : la réserve se vend sans
 - Le groupe de la zone part vide : Florent choisit. Seuls ses sites se montrent dans sa fiche ; une taille à 0 y reste, décocher dans la liste l'enlève.
 - Sans centrale, pas d'« Effet sur la boucle », et c'est dit.
 
-**3. La fiche solaire ne garde qu'une carte**, « Et une batterie ? », au bas de l'Analyse : puissance possible, résultat en normal, bouton. Les trois autres onglets n'ont plus rien sur la batterie.
+**3. La fiche solaire ne garde qu'une carte**, « Et une batterie ? », dans l'Analyse, après le verdict et avant « Mon choix » *(en codant : au bas, elle ne se voyait pas)* : puissance possible, résultat en normal, bouton. Les trois autres onglets n'ont plus rien sur la batterie.
 
 Règles :
 - Un site, une batterie : le groupe de la zone et les fiches des centrales se voient l'un l'autre (« déjà prévue »).
 - Les corrections de Florent (nom, consommation, activité, vraie courbe, contrat) comptent dans la liste comme dans une fiche : `Affinage.connaitre`.
 - Un refus ou un accord pour une boucle solaire n'écarte pas un site de la liste : ce n'est pas la même question.
 - Les voisins ajoutés à la main restent dans la batterie de leur centrale.
-- Limite connue : un site sans centrale proche n'a pas de fiche de voisin. Son raccordement s'écrit dans la batterie, mais ni sa consommation ni son contrat.
+- Un même site peut être dans deux zones voisines (23 mesurés) : sa batterie se voit dans les deux, une seule est possible.
+- Limite connue : un site sans centrale à côté n'a pas de fiche de voisin. Son raccordement s'écrit dans la batterie, mais ni sa consommation ni son contrat.
 - Hors de ce lot : les sites de la liste mis en avant sur la carte, plusieurs groupes par zone.
 
 ## Enregistrer

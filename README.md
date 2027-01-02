@@ -10,7 +10,7 @@ uv run python -m prospection.run --zone 240100883 telecharger preparer calculer 
 Les résultats sont dans `donnees/sortie/<zone>/` (`classement.csv`, `rapport.md`), la version d'avant dans `donnees/sortie/<zone>.precedent/`.
 
 **Batteries (02/01/2027)** : elles restent cachées dans une zone dont les données n'ont pas été refaites. Lancer la commande pour `--zone 240100883`, puis pour `--zone 240100610`,
-et republier les fichiers de `app/`, avec les deux nouveaux : `batterie.js` et `batterie-vue.js`.
+et republier les fichiers de `app/`, avec les quatre nouveaux : `batterie.js`, `batterie-vue.js`, `batterie-liste.js` et `batterie-fiche.js`.
 
 ## La carte de France
 ```
