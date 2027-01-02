@@ -33,14 +33,15 @@ const Batterie = ((B, F) => {
   }
 
   /* e : rendu d'Affinage.calculer, avec le détail. annee : mise en service. tailles : { hôte: kW } écrites pour cette centrale ou ce projet, 0 pour un hôte retiré.
-     pris : rendu de pris(). Le groupe de départ ne dépend pas des tailles écrites : retirer un hôte n'en fait entrer aucun autre.
-     total : tous les voisins de la centrale, même ceux qui ne sont pas étudiés. reduite : la taille écrite ne tient plus sous la limite.
+     pris : rendu de pris(). Le groupe de départ ne dépend pas des tailles écrites : une taille à 0 ne fait entrer personne. Un voisin qui refuse, a signé ailleurs, a déjà
+     une batterie prévue ailleurs ou passe sous la taille minimum laisse, lui, sa place au suivant.
+     ecartes : ceux qui ne sont pas étudiés alors qu'ils sont assez gros. total : tous les voisins de la centrale, même ceux-là. reduite : la taille écrite ne tient plus sous la limite.
      maxi : la limite ramenée au pas, le bout du curseur. etat : celui du voisin dans le calcul affiché, pour dire pourquoi il est hors de la boucle. */
   function hotes({ e, moteur, cfg, annee, tailles = {}, pris = {} }) {
-    const voisins = [...e.rangs, ...e.hors], gardes = new Set(e.gardes.map(v => v.cle));
+    const voisins = [...e.rangs, ...e.hors], gardes = new Set(e.gardes.map(v => v.cle)), lus = voisins.map(v => deVoisin(v, cfg, moteur, gardes)).sort((a, b) => b.limite - a.limite || (a.cle < b.cle ? -1 : 1));
     const vus = [
       ...(e.centrale.producteurs || [e.centrale]).map(p => deCentrale(p, cfg, annee)),
-      ...voisins.filter(v => !ECARTES.includes(v.etat)).map(v => deVoisin(v, cfg, moteur, gardes)).sort((a, b) => b.limite - a.limite || (a.cle < b.cle ? -1 : 1)),
+      ...lus.filter(h => !ECARTES.includes(h.etat)),
     ].map(({ permis, ...h }) => ({ ...h, refus: h.limite < cfg.kw_min ? "petit" : permis === "possible" ? null : permis }));
     const libres = vus.filter(h => !h.refus), depart = new Set([...libres.filter(h => h.centrale), ...libres.filter(h => !h.centrale && !pris[h.cle]).slice(0, cfg.voisins_max)].map(h => h.cle));
     const l = vus.map(h => {
@@ -48,7 +49,7 @@ const Batterie = ((B, F) => {
       const kw = h.refus ? 0 : voulue === null ? depart.has(h.cle) ? propose : 0 : Math.min(voulue, maxi);
       return { ...h, maxi, propose, kw, ecrite, reduite: h.refus === "petit" ? voulue > 0 : !h.refus && ecrite > h.limite, pris: pris[h.cle] ?? null };
     });
-    return { possibles: l.filter(h => !h.refus), exclus: l.filter(h => h.refus), total: voisins.length };
+    return { possibles: l.filter(h => !h.refus), exclus: l.filter(h => h.refus), ecartes: lus.filter(h => ECARTES.includes(h.etat) && h.limite >= cfg.kw_min), total: voisins.length };
   }
 
   /* ---------- Un site, une batterie ---------- */

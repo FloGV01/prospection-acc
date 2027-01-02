@@ -202,9 +202,24 @@ def test_donnees_exportees(sortie):
     assert d["reglages"]["prix"] == PRIX and d["reglages"]["calcule_le"] == "2026-12-23"
 
 
+def test_le_nombre_de_compteurs_inconnu_sort_tel_quel(sortie):
+    """Enedis ne le donne pas : null. Une ligne préparée avant ce champ ne l'a pas. Jamais 1 : la page lit les deux comme inconnus et le dit."""
+    f = sortie / "consommateurs.json"
+    mesure, estime, loin = json.loads(f.read_text(encoding="utf-8"))
+    vieille = {k: x for k, x in estime.items() if k != "compteurs"}
+    f.write_text(json.dumps([mesure | {"compteurs": None}, vieille, loin]), encoding="utf-8")
+    v = {x["cle"]: x for x in donnees(sortie)["voisins"]}
+    assert v[app.cle_publique("m-1")]["compteurs"] is None and "compteurs" not in v[app.cle_publique("e-" + SIRET)]
+
+
 def test_les_reglages_de_la_batterie():
     b = CFG["batterie"]
     r = {x["cle"]: x for x in b["reglages"]}
+    # La page et les lignes enregistrées lisent ces noms : en changer un fait perdre ce que Florent a écrit.
+    assert [x["cle"] for x in b["reglages"]] == ["bat_hotes", "bat_rendement", "bat_groupe", "bat_prix", "bat_annee", "bat_baisse", "bat_plancher", "bat_agregateur", "bat_garanti", "bat_garanti_duree",
+                                                 "bat_depart", "bat_entretien", "bat_usure", "bat_fixe"]
+    assert set(b) == {"kw_min", "kw_max", "pas_kw", "tailles", "heures", "rendement", "talon", "voisins_max", "groupe_min_kw", "certificats_fin", "annee_prix", "duree", "cout", "repere", "marche", "marche_source", "reglages"}
+    assert [k for k, x in r.items() if x.get("normal_seul")] == ["bat_baisse", "bat_plancher"] and r["bat_baisse"]["mesure"] in r["bat_baisse"]["source"]
     assert [r["bat_baisse"][k] for k in ("prudent", "normal", "optimiste")] == [65, 28, 15]
     assert [r["bat_plancher"][k] for k in ("prudent", "normal", "optimiste")] == [56, 72, 95]
     assert all(re.search(r"20\d\d|datée", x["source"]) for x in r.values()) and re.search(r"20\d\d", b["marche_source"])      # une source porte sa date

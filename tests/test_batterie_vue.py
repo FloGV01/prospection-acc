@@ -197,6 +197,12 @@ def test_les_chiffres_de_reference_dans_bp(reference):
         "Si les 17 voisins entraient", "2 608 MWh partagés sans aucune batterie. Il ne resterait que 172 MWh de surplus : les trois batteries en rattraperaient 144.", "Estimé, année 2025.") == []
 
 
+def test_l_ordre_des_blocs_du_plan(reference):
+    """Celui de la maquette validée : ce que chacun gagne, puis ce qu'il faut demander, puis les explications."""
+    assert re.findall(r"<h3>(.*?)</h3>", reference["bp"]) == ["L'investisseur, par an", "Les hôtes, par an", "Combien peut-il laisser aux hôtes\u00a0?", "Combien faut-il gagner\u00a0?", "Ce que le marché aurait payé en 2026",
+                                                                "La première année, en normal", "Effet sur la boucle"]
+
+
 def test_les_chiffres_de_reference_dans_parametres():
     h = ecrans(v={"ouvert": True})["parametres"]
     t, r = texte(h), {x["cle"]: re.sub(r"\s+", " ", x["source"]) for x in CFG["reglages"]}
@@ -418,6 +424,15 @@ def test_l_investisseur_y_arrive():
     assert manquants(texte(h["bp"]), "Offre garantie", "150 k€ par MW", "Déjà déduite", "Garantie pendant 7 ans. Ensuite le marché baisse") == [] and "Réserve et marché" not in texte(h["bp"])
 
 
+@pytest.mark.parametrize("tri, dit", [(8, "8 % par an pour l'investisseur : il atteint les 8 % visés."), (8.04, "8 % par an pour l'investisseur : il atteint les 8 % visés."), (8.06, "8,1 % par an pour l'investisseur, au-dessus des 8 % visés.")])
+def test_au_dessus_ou_juste_atteint(tri, dit):
+    """« 8 %, au-dessus des 8 % visés » se contredit à l'écran."""
+    etude = appeler("return v.etude;")
+    etude["scenarios"][1]["tri"] = tri
+    h = ecrans(etude=etude)["analyse"]
+    assert f"En normal, {dit}" in texte(h) and 'class="pt bon"' in h
+
+
 @pytest.mark.parametrize("tri, attendu", [(7.96, "7,9 %"), (8.04, "8 %"), (-0.04, "0 %")])
 def test_un_arrondi_ne_fait_pas_atteindre_le_rendement(tri, attendu):
     etude = appeler("return v.etude;")
@@ -522,6 +537,13 @@ def test_le_contrat_des_voisins(fixes, dit, bp):
     assert dit in r["parametres"] and (bp in r["bp"] if bp else "un prix fixe :" not in r["bp"])
 
 
+@pytest.mark.parametrize("regles, dit", [({}, True), ({"bat_garanti": 150}, True), ({"bat_garanti": 150, "bat_garanti_duree": 15}, False), ({"bat_fixe": 0}, False)])
+def test_le_prix_fixe_ne_se_dit_que_s_il_change_un_montant(regles, dit):
+    """Une offre sur toute l'étude : il répétait les trois montants écrits juste au-dessus."""
+    t = lus(regles=regles)["bp"]
+    assert ("Si les voisins paient un prix fixe" in t) == dit == ("vende leurs décalages" in t)
+
+
 def test_le_marche_normal_sort_de_la_fourchette():
     assert "Ton marché normal sort de la fourchette prudent à optimiste." in lus(regles={"bat_baisse": 0, "bat_plancher": 120})["parametres"]
 
@@ -553,7 +575,7 @@ def test_tout_ce_qui_arrive_en_texte_est_echappe():
     centrale = {"id": "c1", "producteurs": [CENTRALE, CENTRALE | {"id": "c2", "kw": 300}, ACHAT | {"id": "c3"}, CENTRALE | demander | {"id": "c4"}, CENTRALE | {"id": "c5", "kw": 80}]}
     fixe = {"signe": {"sorte": "fixe"}}
     l = [A | {"etat": "recruter"} | fixe, B, voisin("d", 130, courbe={"kwh_an": 1}), voisin("f", 120, etat="optimum"), voisin(cle, 110), C, *PETITS]
-    cfg = {"repere": CFG["repere"] | {"source": piege("repère")}, "marche": [[piege("mois"), 100]], "marche_source": piege("marché"), "reglages": [r | {"nom": piege("nom " + r["cle"]), "source": piege("source " + r["cle"])} for r in CFG["reglages"]]}
+    cfg = {"repere": CFG["repere"] | {"source": piege("repère")}, "marche": [[piege("mois"), 100]], "marche_source": piege("marché"), "reglages": [r | {"nom": piege("nom " + r["cle"]), "source": piege("source " + r["cle"])} | ({"mesure": piege("mesure")} if "mesure" in r else {}) for r in CFG["reglages"]]}
     o = {"centrale": centrale, "voisins": l, "cfg": cfg, "noms": {x: piege(x.upper()) for x in ("c1", "c2", "c3", "c4", "c5", "a", "b", "c", "d", "f", "p0", "p2")}, "pris": {"f": piege("c9")}, "tailles": {"c1": 100, "c2": 300, "c5": 100, "p2": 150, "d": 120},
          "aussi": {"a": 2}, "energie": {"gardes": GARDES | {"batteries": 3}, "tous": TOUS, "annee": 2025}}
     pages = ecrans(**o, v={"tout": True, "ouvert": True, "id": piege("id"), "portee": piege("id")})
@@ -563,7 +585,7 @@ def test_tout_ce_qui_arrive_en_texte_est_echappe():
         assert "x-mal" not in r.balises and "data-mal" not in {x for x, _ in r.attributs}, k
         assert not re.search("&(amp|lt|gt|quot);", lu + "".join(y or "" for _, y in r.attributs)), k      # échappé deux fois
         t = re.sub(r"[ \u00a0\u202f]+", " ", lu)
-        noms = {"analyse": ("repère",), "prospect": ("C1", "C5", "A", "B", "D", "F", "C", "P0", "P2", "Centrale c9"), "bp": ("C1", "C2", "A", "B", "D", "mois", "marché"),
+        noms = {"analyse": ("repère",), "prospect": ("C1", "C5", "A", "B", "D", "F", "C", "P0", "P2", "Centrale c9"), "bp": ("C1", "C2", "A", "B", "D", "mois", "marché", "mesure"),
                 "parametres": ("C1", "C2", "A", "B", "D", "F", "C5", "P2", *("nom " + x["cle"] for x in CFG["reglages"] if x["cle"] != "bat_groupe"), *("source " + x["cle"] for x in CFG["reglages"]))}[k]
         assert manquants(t, *map(piege, noms)) == [], k
     t = re.sub(r"[ \u00a0\u202f]+", " ", "".join(Relecture(pages["analyse"]).textes))
@@ -575,6 +597,8 @@ def test_tout_ce_qui_arrive_en_texte_est_echappe():
     assert "x-mal" not in tailles.balises and "data-mal" not in dict(tailles.attributs) and ("data-z", "bat-h-" + cle) in tailles.attributs
     seul = ecrans(**o | {"centrale": ACHAT | {"id": "c3"}, "voisins": [C], "tailles": {"c": 150}})["analyse"]      # personne n'est retenu : le seul endroit où le nom se lit
     assert "x-mal" not in Relecture(seul).balises and piege("C") + " : retiré" in re.sub("[\u00a0\u202f]", " ", "".join(Relecture(seul).textes))
+    hors = ecrans(**o | {"centrale": ACHAT | {"id": "c3"}, "voisins": [A | {"etat": "refus"}], "tailles": {}})["analyse"]
+    assert "x-mal" not in Relecture(hors).balises and piege("A") + " est assez gros, mais il refuse." in "".join(Relecture(hors).textes)
 
 
 def test_aucun_hote():
@@ -594,6 +618,30 @@ def test_aucun_hote_a_cause_du_contrat():
         t = texte(r["analyse"])
         assert "Aucun voisin assez gros pour une batterie." in t and "Aucun site" not in t and raison in t and autre not in t
         assert t.index("Aucun voisin") < t.index(raison) and r["analyse"].count('class="pan"') == 1 and [r[k] for k in ("prospect", "bp", "parametres")] == ["", "", ""]
+
+
+DIT = {"refus": "est assez gros, mais il refuse.", "retire": "est assez gros, mais tu l'as retiré du calcul.", "loin": "est assez gros, mais il est hors du cercle.", "ailleurs": "est assez gros, mais il est d'accord avec une autre centrale."}
+
+
+@pytest.mark.parametrize("etat", DIT)
+def test_le_seul_voisin_assez_gros_est_hors_du_calcul(etat):
+    """Il consomme assez : dire « aucun voisin assez gros » serait faux. L'écran donne la vraie raison, dans Analyse, et dans Prospect quand la centrale est seule."""
+    l = [A | {"etat": etat}, C, *PETITS]
+    for centrale, raison in ((ACHAT, "À la centrale, en obligation d'achat"), (ACHAT | {"kw": 60}, "")):
+        r = ecrans(centrale=centrale, voisins=l)
+        t = texte(r["analyse"])
+        assert manquants(t, "Aucun site disponible pour une batterie.", f"Voisin A {DIT[etat]}", raison) == [] and "assez gros pour une batterie" not in t and "Voisin C" not in t
+        assert r["analyse"].count('class="pan"') == 1 and [r[k] for k in ("prospect", "bp", "parametres")] == ["", "", ""]
+    r = lus(voisins=l)
+    assert "Aucun voisin sur 16" in r["prospect"] and f"Voisin A {DIT[etat]}" in r["prospect"] and "assez gros, mais" not in r["analyse"]
+    assert "assez gros, mais" not in lus(voisins=[*l, B])["prospect"]      # il en reste un : rien de faux à corriger
+
+
+def test_plusieurs_voisins_hors_du_calcul():
+    t = lus(centrale=ACHAT, voisins=[A | {"etat": "refus"}, B | {"etat": "refus"}, voisin("d", 130, etat="retire"), voisin("f", 120, etat="retire"), voisin("g", 110, etat="ailleurs")])["analyse"]
+    assert manquants(t, "Voisin A et Voisin B sont assez gros, mais ils refusent.", "Voisin D et Voisin F sont assez gros, mais tu les as retirés du calcul.", f"Voisin G {DIT['ailleurs']}") == []
+    t = lus(centrale=ACHAT, voisins=[voisin(k, 130, etat=e) for k, e in (("d", "loin"), ("f", "loin"), ("g", "ailleurs"), ("h", "ailleurs"))])["analyse"]
+    assert manquants(t, "Voisin D et Voisin F sont assez gros, mais ils sont hors du cercle.", "Voisin G et Voisin H sont assez gros, mais ils sont d'accord avec une autre centrale.") == []
 
 
 def test_tout_retire():
@@ -653,6 +701,14 @@ def test_ce_que_fait_le_marche(regles, dit):
     t, valeurs = texte(h), [int(x[1]) for x in listes(h)["Ce que le marché paierait, en normal"]]
     assert f"{dit} : revente jour et nuit, plus la prime de capacité." in t and t.count("La réserve baisse") == ("baisse de" in dit)
     assert (valeurs[0] > valeurs[-1], valeurs[0] < valeurs[-1]) == ("baisse de" in dit, "remonte" in dit)
+
+
+@pytest.mark.parametrize("mesure, dit", [("de 2026 à 2027", "31 % par an, comme de 2026 à 2027, jusqu'au"), (None, "31 % par an, jusqu'au")])
+def test_la_periode_mesuree_vient_des_reglages(mesure, dit):
+    """Écrite à côté de la baisse : les deux changent ensemble. Des données préparées avant elle n'en disent rien."""
+    reglages = [x if x["cle"] != "bat_baisse" else {k: y for k, y in x.items() if k != "mesure"} | {"normal": 31} | ({"mesure": mesure} if mesure else {}) for x in CFG["reglages"]]
+    t = lus(cfg={"reglages": reglages})["bp"]
+    assert f"La réserve baisse de {dit} plancher de 72" in t and "2025 à 2026" not in t
 
 
 def test_toutes_les_centrales():
@@ -768,6 +824,14 @@ def test_une_simulation_ne_se_refait_que_si_le_groupe_change():
     production = """const n = [], voir = la => { e = { ...e, centrale: { ...c, ...la } }; direBatteries(); n.push(simulations); };
       for (const la of [{ production: "pv", kwh_an: 2e6 }, { production: "pv", kwh_an: 2e6 }, { production: "hydro", kwh_an: 2e6 }, { production: "hydro", kwh_an: 3e6 }, { production: "hydro", kwh_an: 3e6, dedie_kwh: 1e6 }, { production: "pv", kwh_an: 2e6 }]) voir(la); return n;"""
     assert fiche(production, onglet="prix", **DEDANS) == [2, 2, 4, 6, 8, 8]      # une autre production, une autre simulation ; la première est encore en mémoire
+
+
+def test_les_simulations_d_une_zone_ne_restent_pas():
+    """Elles gardaient les courbes de la zone d'avant en mémoire jusqu'à la prochaine ouverture de BP."""
+    r = fiche("const vu = () => [simulees.moteur === moteur, simulees.l.size]; direBatteries(); const avant = vu(); oublierSimulations(); const apres = vu(); direBatteries(); return [avant, apres, vu(), simulations, erreurs];", onglet="prix", **DEDANS)
+    assert r == [[True, 2], [False, 0], [True, 2], 4, []]
+    installer, rendu = (APP / "app.js").read_text().split("\nfunction installer(", 1)[1].split("\n}\n", 1)[0], (APP / "fiche.js").read_text().split("\nreturn {", 1)[1]
+    assert installer.count("fiche.oublier();") == 1 and "oublier: oublierSimulations" in rendu
 
 
 def test_toutes_ne_lit_que_les_reglages_communs_et_seulement_dans_parametres():

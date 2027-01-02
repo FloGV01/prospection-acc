@@ -483,10 +483,11 @@ function prixConnus() {
 
 /* ---------- La batterie commune : batterie.js calcule, batterie-vue.js dessine, une zone au bas de chaque onglet ---------- */
 const BAT_VUES = { centrale: "analyse", recruter: "prospect", prix: "bp", parametres: "parametres" };
-const batNeuf = () => ({ portee: "", ouvert: false, tout: false }); let batv = batNeuf(), simulees = { moteur: null, l: new Map() };
-/* Simuler une année de batterie est long : ce calcul seul reste en mémoire, tant que la production, les voisins et les tailles ne changent pas. */
+const batNeuf = () => ({ portee: "", ouvert: false, tout: false }); let batv = batNeuf(), simulees;
+/* Simuler une année de batterie est long : ce calcul seul reste en mémoire, tant que la production, les voisins et les tailles ne changent pas. Il s'oublie avec sa zone. */
+const oublierSimulations = (moteur = null) => { simulees = { moteur, l: new Map() }; }; oublierSimulations();
 function simuler(la, voisins, batteries, rendement) {
-  if (simulees.moteur !== app.moteur || simulees.l.size > 20) simulees = { moteur: app.moteur, l: new Map() };
+  if (simulees.moteur !== app.moteur || simulees.l.size > 20) oublierSimulations(app.moteur);
   const cle = JSON.stringify([la.production, la.dedie_kwh ?? la.kwh_an, voisins.map(v => [v.cle, v.forme, v.kwh_an]), batteries, rendement]), { l } = simulees;
   if (!l.has(cle)) l.set(cle, app.moteur.stocker(la, voisins, batteries, rendement)); return l.get(cle);
 }
@@ -1019,7 +1020,7 @@ return {
     if (id.startsWith("c_")) { allerOnglet("centrale"); return $("#producteur").scrollIntoView({ block: "start" }); }
     const cle = id.slice(2); if (!e) return; if (voisin(cle)) return basculerVoisin(cle, true);
     absent = { c: c.id, cle, nom: app.par[cle] ? sur(app.par[cle]) : "Ce voisin" }; rafraichir(); $("#absent")?.scrollIntoView({ block: "nearest" });
-  }, fermer: () => { c = e = null; }, ouvert: () => ouvert,
+  }, fermer: () => { c = e = null; }, oublier: oublierSimulations, ouvert: () => ouvert,
   voisins: () => e ? [...e.hors, ...[...e.rangs].reverse()] : [], numero: cle => numeros.get(cle), nomDe: sur, caler: v => $("#etat")?.caler(v),
   actions: { analyser, arreter: () => analyses.get(faitsLus())?.arret?.abort(), rediger, copier, arreterMessage: b => messages.get(cleMessage(+b.dataset.contact))?.arret?.abort() },
 };

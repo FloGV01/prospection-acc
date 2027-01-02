@@ -1,12 +1,13 @@
 """La batterie commune : qui peut l'héberger et de quelle taille, puissance toujours consommée, énergie au quart d'heure."""
 import json
 import subprocess
+from datetime import date
 
 import numpy as np
 import pytest
 from pytest import approx
 
-from prospection import app, config
+from prospection import app, centrales, config, plancher
 from prospection.calendrier import Calendrier
 
 MOTEUR = config.RACINE / "app" / "moteur.js"
@@ -217,6 +218,15 @@ def test_les_voisins_etudies(brut, etat, possible):
     assert r["exclus"] == [] and r["total"] == 2
 
 
+def test_assez_gros_mais_hors_du_calcul(brut):
+    """Il consomme assez : s'il ne reste personne, c'est sa réponse qu'il faut dire, pas sa taille. Les plus gros d'abord, et jamais un petit."""
+    hors = [v("petit", 99.96, etat="refus"), v("a", 160.6, etat="refus"), v("b", 343.1, etat="retire"), v("c", 120, etat="loin"), v("d", 300, etat="ailleurs", compteurs=2)]
+    r = hotes(brut, [*hors, v("e", 150), v("f", 90, etat="prix")])
+    assert [(h["cle"], h["etat"], h["limite"]) for h in r["ecartes"]] == [("b", "retire", 343), ("a", "refus", 160), ("d", "ailleurs", 150), ("c", "loin", 120)]
+    assert set(tailles(r)) == {"c1", "e"} and [h["cle"] for h in r["exclus"]] == ["f"] and r["total"] == 7
+    assert hotes(brut, [v("a", 343.1)])["ecartes"] == []
+
+
 def test_ce_qu_il_faut_dire_a_cote_de_la_taille(brut):
     r = hotes(brut, [v("a", 343.1, source="estimé", secteur="TERTIAIRE", confiance="D"), v("b", 160, source="mesuré sur sa courbe", courbe={"kwh_an": 1})])
     dits = ("source", "secteur", "confiance", "courbe")
@@ -304,6 +314,7 @@ def test_ce_que_rend_affinage(brut):
     assert [tuple(h[k] for k in dits) for h in r["possibles"]][1:3] == [("a", 171, 2, True, True, True, "mesuré", "INDUSTRIE", "A"), ("b", 160, 1, False, None, False, "mesuré", "INDUSTRIE", "A")]
     [x] = [h for h in r["possibles"] if h["cle"] == "x1"]
     assert (x["limite"], x["compteurs"], x["averifier"], x["source"], x["confiance"]) == (100, None, True, "ajouté par toi", "C") and r["total"] == 4
+    assert [(h["cle"], h["etat"], h["limite"]) for h in r["ecartes"]] == [("c", "refus", 500)]
     g = r["energie"]["gardes"]      # a seul est gardé : sa batterie et celle de la centrale, sans celles de b et de x1
     assert (g["nombre"], g["batteries"], r["energie"]["tous"]["nombre"]) == (1, 2, 3)
     assert g["prix"] == approx(r["haut"]) and g["vente"] == r["vente"] and g["cout_an"] == approx((2000 * 300 + 300 * 426.67) * (1 / 15 + .022), rel=1e-4)
@@ -355,6 +366,18 @@ def test_lire():
     ({"contrat": "Date de mise en service inconnue", "plancher": {}}, "demander"),
     ({}, "demander")])
 def test_le_contrat_de_la_centrale(x, attendu):
+    assert regles("return B.contrat(v.x, 2028);", x=x) == attendu
+
+
+@pytest.mark.parametrize("ident, kw, service, attendu", [
+    ("17W0000013519648", 9000, "2021-12-22", "possible"), ("17W0000013519648", 300, "2021-12-22", "demander"),      # lauréat : un complément seulement au-dessus de 500 kW
+    ("", 250, "2026-11-01", "demander"), ("", 250, "2024-02-27", "achat"), ("", 80, "2026-07-01", "achat"),      # « S21 probable » pour les trois : seul le texte du prix dit l'appel d'offres simplifié
+    ("", 200, "2021-09-10", "demander"), ("", 80, "2019-05-01", "demander"), ("", 80, None, "demander"),
+    ("", 3000, None, "possible"), ("", 501, "2012-06-20", "possible"), ("", 500, "2012-06-20", "demander")])      # au-dessus de 500 kW, même sans rien savoir du contrat
+def test_le_contrat_d_apres_le_vrai_prix_plancher(ident, kw, service, attendu):
+    """Ce que la préparation écrit vraiment : si plancher.py change un mot, la règle ne doit pas changer sans bruit."""
+    jour = service and date.fromisoformat(service)
+    x = {"contrat": centrales.contrat_probable(jour, kw, config.charger()).libelle, "plancher": plancher.estimer(ident, kw, jour, plancher.charger())}
     assert regles("return B.contrat(v.x, 2028);", x=x) == attendu
 
 
