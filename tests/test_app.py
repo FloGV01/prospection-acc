@@ -164,7 +164,7 @@ def sortie(tmp_path):
         "retenus": [{"id": "m-1", "partage_kwh": 5}, {"id": "e-" + SIRET, "partage_kwh": 2}], "alertes": [], "production": 0}
     conso = {"id": "m-1", "nom": "RUE X", "mention_nom": "inconnue", "naf2": "10", "secteur": "INDUSTRIE", "insee": "01047",
              "adresse": "RUE X", "lat": 45.91, "lon": 5.3, "precision": "rue", "kwh_an": 1234.5, "kwh_bas": 1, "kwh_haut": 2,
-             "confiance": "A", "origine": "mesurée", "cle_courbe": "NAF10", "candidats": ["DUPONT"], "siret": None}
+             "confiance": "A", "origine": "mesurée", "cle_courbe": "NAF10", "candidats": ["DUPONT"], "siret": None, "compteurs": 4}
     ecrire = lambda nom, o: (tmp_path / nom).write_text(json.dumps(o), encoding="utf-8")
     ecrire("centrales.json", [fiche | {"rang": 2, "id": "b", "nom": "Toit B"}, fiche])
     ecrire("consommateurs.json", [
@@ -197,8 +197,35 @@ def test_donnees_exportees(sortie):
     assert (m["nom"], m["adresse"], m["commune"], m["forme"]) == (None, "RUE X", "Blyes", "NAF10")
     assert m["candidats"] == ["DUPONT"] and m["lieux"] == LIEUX["m-1"] and m["kwh_an"] == 1234
     assert v[app.cle_publique("e-" + SIRET)]["nom"] == "MARTIN"
+    assert m["compteurs"] == 4
     assert d["moteur"] == {"n": 35040} and d["reglages"]["rendements"] == [1]
     assert d["reglages"]["prix"] == PRIX and d["reglages"]["calcule_le"] == "2026-12-23"
+
+
+def test_le_nombre_de_compteurs_inconnu_sort_tel_quel(sortie):
+    """Enedis ne le donne pas : null. Une ligne préparée avant ce champ ne l'a pas. Jamais 1 : la page lit les deux comme inconnus et le dit."""
+    f = sortie / "consommateurs.json"
+    mesure, estime, loin = json.loads(f.read_text(encoding="utf-8"))
+    vieille = {k: x for k, x in estime.items() if k != "compteurs"}
+    f.write_text(json.dumps([mesure | {"compteurs": None}, vieille, loin]), encoding="utf-8")
+    v = {x["cle"]: x for x in donnees(sortie)["voisins"]}
+    assert v[app.cle_publique("m-1")]["compteurs"] is None and "compteurs" not in v[app.cle_publique("e-" + SIRET)]
+
+
+def test_les_reglages_de_la_batterie():
+    b = CFG["batterie"]
+    r = {x["cle"]: x for x in b["reglages"]}
+    # La page et les lignes enregistrées lisent ces noms : en changer un fait perdre ce que Florent a écrit.
+    assert [x["cle"] for x in b["reglages"]] == ["bat_hotes", "bat_rendement", "bat_groupe", "bat_prix", "bat_raccordement", "bat_annee", "bat_baisse", "bat_plancher", "bat_agregateur", "bat_garanti", "bat_garanti_duree",
+                                                 "bat_depart", "bat_reseau", "bat_abonnement", "bat_inflation", "bat_impot", "bat_entretien", "bat_usure", "bat_fixe"]
+    assert set(b) == {"kw_min", "kw_max", "pas_kw", "tailles", "heures", "rendement", "talon", "pointe", "ligne_max", "voisins_max", "groupe_min_kw", "certificats_fin", "annee_prix", "duree", "seuil_bt_kw", "partage", "charge_solaire", "cout", "repere", "cycles", "marches", "marche", "marche_source", "reglages"}
+    assert [k for k, x in r.items() if x.get("normal_seul")] == ["bat_baisse", "bat_plancher"] and r["bat_baisse"]["mesure"] in r["bat_baisse"]["source"]
+    assert [r["bat_baisse"][k] for k in ("prudent", "normal", "optimiste")] == [65, 29, 9]      # la baisse mesurée est de 28 % en euros courants ; l'inflation s'ajoute à part
+    assert [r["bat_plancher"][k] for k in ("prudent", "normal", "optimiste", "min")] == [56, 72, 95, 20]      # 20 : pour essayer le mauvais cas, 24 avant 2021
+    assert "Chez un voisin, sur les pertes seulement" in r["bat_reseau"]["source"] and "On en retire les frais de réseau" in r["bat_garanti"]["source"]
+    assert all(re.search(r"20\d\d|datée", x["source"]) for x in r.values()) and re.search(r"20\d\d", b["marche_source"])      # une source porte sa date
+    assert all(x["preuve"] in ("texte", "vendeur", "supposé", "toi") for x in r.values())
+    assert all(x["min"] <= x[k] <= x["max"] for x in r.values() for k in ("prudent", "normal", "optimiste"))
 
 
 def test_jusqu_ou_une_commune_peut_aller(sortie):
@@ -275,6 +302,7 @@ def test_exporter_ecrit_les_fichiers(sortie, tmp_path, monkeypatch):
     app.exporter(cfg)
     reglages = json.loads((tmp_path / "app/donnees/zones/240100883/reglages.json").read_text())
     assert reglages["finance"] == CFG["finance"] and reglages["bp"] == CFG["bp"]["reglages"]
+    assert reglages["batterie"] == CFG["batterie"]
     assert reglages["regles"] == CFG["regles"] | {"puissance_min_kw": 36, "perimetre": CFG["perimetre"]}
     assert json.loads((tmp_path / "app/donnees/zones/240100883/baremes.json").read_text())["tranches"] == ["100", "500", "plus"]
     assert json.loads((tmp_path / "app/donnees/zones/240100883/carte.json").read_text())["communes"][0]["jusqua"] == 20
@@ -419,3 +447,88 @@ def test_sur_la_carte_etroite_les_distances_ne_couvrent_ni_les_couches_ni_le_cre
     bas = lambda quoi: int(re.search("\n" + quoi + r"{position:absolute;[^}]*bottom:(\d+)px", css).group(1))
     haut = int(re.search(r"\n#b-couches{[^}]*height:(\d+)px", css).group(1))
     assert bas("#perimetre") >= max(bas("#b-couches") + haut, bas("#credit") + 3 * 16 + 6)
+
+
+# Ouvrir et fermer une fiche
+
+# o.ecrit : ce que fait l'enregistrement du champ quitté. Il refait les centrales, comme implanter() ; il peut aussi en découvrir une de moins, supprimée ailleurs.
+PAGE = """
+const vus = [], rien = () => {}, [rester, retrouver, legender, animer, carteAnim, lister, toutVoir, evaluer] = Array(8).fill(rien), Z = {}, $ = s => Z[s] ||= { hidden: false, scrollTop: 0, setAttribute(k, v) { this[k] = v; }, focus() { cibles.push(s); } }, cibles = [], CSS = { escape: x => x };
+const mobile = { matches: false }, feuille = { aller: rien }, cam = { foc: { vers: rien } }, placer = { fermer: rien }, app = { projet: "Pabcdefgh", france: { fermer: rien }, ficheBatterie: { de: null, ouvrir(epci) { this.de = epci || "centrale"; }, fermer() { this.de = null; }, ouverte() { return !!this.de; }, seule() { return !!this.de && this.de !== "centrale"; } } }; Z["#fiche-batterie"] = { hidden: true }; let libre = false, supprimee = null;
+let C = ["a", "b"].map(id => ({ id, kw: 2365, commune: "Blyes" })), choisie = C[0]; const vieilles = [...C], jour = c => [c?.id, c?.kw, C.includes(c)];
+const fiche = { ouvrir: c => vus.push(["ouvre", ...jour(c)]), fermer: () => vus.push(["ferme"]), vers: v => vus.push(["vers", v]) }, viserCentrale = c => vus.push(["cadre", ...jour(c)]), introuvable = id => vus.push(["introuvable", id]);
+const implanter = ids => { C = C.filter(c => ids.includes(c.id)).map(c => ({ ...c, kw: 250 })); const n = C.find(c => c.id === choisie?.id); if (choisie && !n) { supprimee ||= { nom: choisie.id }; fermer(); } else choisie = n || null; };
+const champ = ids => document.activeElement = { closest: s => s.split(",").includes("#fiche"), blur() { document.activeElement = null; vus.push(["écrit", choisie?.id, app.projet]); implanter(ids); } }, document = { activeElement: null };
+"""
+
+
+def page(corps):
+    """ouvrir, fermer, viserBut et la batterie posée dessus, tels qu'ils sont dans app.js."""
+    code = (APP / "app.js").read_text(encoding="utf-8")
+    vraies = [re.search(r"^const quitterChamp = .*$", code, re.M)[0], re.search(r"^function viserBut.*$", code, re.M)[0], *(f"function {n}(" + code.split(f"\nfunction {n}(", 1)[1].split("\n}\n", 1)[0] + "\n}" for n in ("ouvrir", "fermer", "ouvrirBatterie", "fermerBatterie"))]
+    r = subprocess.run(["node", "-e", "\n".join([PAGE, *vraies, f"process.stdout.write(JSON.stringify((() => {{ {corps} }})()));"])], capture_output=True, text=True, timeout=20)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@pytest.mark.parametrize("geste", ["ouvrir(vieilles[I])", "ouvrir(vieilles[I], 'Pautreprj')", "viserBut({ id: vieilles[I].id })"])
+@pytest.mark.parametrize("touchee", [0, 1])
+def test_une_centrale_refaite_par_la_saisie_s_ouvre_a_jour(touchee, geste):
+    """Le champ quitté s'enregistre d'abord, sur sa centrale et son projet, et refait les centrales : celle que la carte a touchée est déjà vieille. La fiche montrait 2 365 kW, la liste 250."""
+    vus, choisie, projet = page(f"champ(['a', 'b']); {geste.replace('I', str(touchee))}; return [vus, jour(choisie), app.projet];")
+    c = ["ab"[touchee], 250, True]
+    assert vus == [["écrit", "a", "Pabcdefgh"], ["ouvre", *c], ["cadre", *c]] and choisie == c
+    assert projet == ("Pautreprj" if "Pautreprj" in geste else "Pabcdefgh" if touchee == 0 else None)
+
+
+def test_sans_saisie_la_centrale_touchee_s_ouvre_telle_quelle():
+    assert page("ouvrir(C[1]); return [vus, choisie === vieilles[1], app.projet];") == [[["ouvre", "b", 2365, True], ["cadre", "b", 2365, True]], True, None]
+    assert page("ouvrir(undefined); return [vus, choisie.id];") == [[], "a"]
+
+
+def test_une_centrale_disparue_pendant_la_saisie_ne_s_ouvre_pas():
+    """Supprimée sur un autre appareil : l'enregistrement du champ le découvre."""
+    etat = "return [vus, choisie?.id ?? null, supprimee, app.projet];"
+    ecrit = ["écrit", "a", "Pabcdefgh"]
+    assert page(f"champ(['a']); ouvrir(vieilles[1]); {etat}") == [[ecrit], "a", None, "Pabcdefgh"]      # la fiche ouverte reste
+    assert page(f"champ(['a']); viserBut({{ id: 'b', vers: 'v_1' }}); {etat}") == [[ecrit, ["introuvable", "b"]], "a", None, "Pabcdefgh"]      # et ne cherche pas chez elle le voisin d'une autre
+    assert page(f"champ(['b']); ouvrir(vieilles[0]); {etat}") == [[ecrit, ["ferme"]], None, {"nom": "a"}, None]      # l'accueil dit qu'elle n'existe plus
+    assert page(f"champ(['b']); ouvrir(vieilles[1]); {etat}") == [[ecrit, ["ferme"], ["ouvre", "b", 250, True], ["cadre", "b", 250, True]], "b", None, None]
+
+
+def test_fermer_une_fiche_dont_la_centrale_disparait_pendant_la_saisie():
+    """Quitter le champ la ferme déjà : rien ne reste à fermer, et aucune erreur n'arrête la page."""
+    assert page("champ(['b']); fermer(); return [vus, choisie];") == [[["écrit", "a", "Pabcdefgh"], ["ferme"]], None]
+    assert page("champ(['a', 'b']); fermer(); return [vus, choisie, app.projet];") == [[["écrit", "a", "Pabcdefgh"], ["ferme"]], None, None]
+
+
+
+ECRANS = "const voir = () => [['#accueil', '#fiche', '#fiche-batterie'].filter(s => !$(s).hidden), $('#panneau')['aria-label']];"
+
+
+def test_la_batterie_se_pose_sur_la_fiche_et_la_rend_comme_elle_etait():
+    """Revenir ramène à la même centrale, à la même hauteur, sur le même bouton."""
+    r = page(f"{ECRANS} $('#accueil').hidden = true; $('#fiche .defile').scrollTop = 640; ouvrirBatterie(); const dedans = voir(); $('#fiche .defile').scrollTop = 0; const rendu = fermerBatterie(); return [dedans, rendu, voir(), $('#fiche .defile').scrollTop, cibles, choisie.id, fermerBatterie(), vus];")
+    assert r == [[["#fiche-batterie"], "Batterie"], True, [["#fiche"], "Fiche de la centrale"], 640, ["#bat-titre h2", "#bat-carte button"], "a", False, []]
+    # sans centrale ouverte, la carte n'existe pas : rien ne s'ouvre
+    assert page(f"{ECRANS} choisie = null; $('#fiche').hidden = true; ouvrirBatterie(); return voir()[0];") == ["#accueil"]
+
+
+def test_le_groupe_de_la_zone_se_pose_sur_l_accueil():
+    r = page(f"{ECRANS} choisie = null; $('#fiche').hidden = true; ouvrirBatterie('240100883'); const dedans = [voir(), app.ficheBatterie.de]; fermerBatterie(); return [dedans, voir(), cibles.at(-1)];")
+    assert r == [[[["#fiche-batterie"], "Batterie"], "240100883"], [["#accueil"], "Choisir une centrale"], "#b-batteries"]
+
+
+@pytest.mark.parametrize("geste, ecran, centrale", [("ouvrir(C[1])", "#fiche", "b"), ("fermer()", "#accueil", None)])
+@pytest.mark.parametrize("epci", ["", "'240100883'"])
+def test_changer_d_ecran_ferme_d_abord_la_batterie(geste, ecran, centrale, epci):
+    """La carte reste là, à côté : toucher une autre centrale ne doit pas laisser la batterie de la première par-dessus."""
+    avant = "choisie = null; $('#fiche').hidden = true;" if epci else "$('#accueil').hidden = true;"
+    assert page(f"{ECRANS} {avant} ouvrirBatterie({epci}); {geste}; return [voir()[0], app.ficheBatterie.de, choisie?.id ?? null];") == [[ecran], None, centrale]
+
+
+def test_une_centrale_supprimee_ailleurs_ferme_aussi_sa_batterie():
+    """Le prix d'un devis quitté s'enregistre, et apprend que la centrale n'existe plus : les deux fiches se ferment, une seule fois."""
+    for geste in ("fermerBatterie()", "fermer()"):
+        r = page(f"{ECRANS} $('#accueil').hidden = true; ouvrirBatterie(); champ(['b']); document.activeElement.closest = s => s.split(',').includes('#fiche-batterie'); {geste}; return [voir(), vus, supprimee];")
+        assert r == [[["#accueil"], "Choisir une centrale"], [["écrit", "a", "Pabcdefgh"], ["ferme"]], {"nom": "a"}], geste

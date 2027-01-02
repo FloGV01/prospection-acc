@@ -44,6 +44,7 @@ class Consommateur:
     siret: str | None = None
     pistes: list[dict] = field(default_factory=list)          # noms possibles d'un voisin sans nom, à confirmer
     annees: dict[int, int] = field(default_factory=dict)      # kWh mesurés à la même adresse, année par année
+    compteurs: int | None = None      # compteurs réunis à cette adresse (Enedis) ; inconnu pour une estimation
 
 
 def _base(ligne: dict) -> tuple:
@@ -108,7 +109,7 @@ def depuis_lignes(lignes: list[dict], geocodes: dict, communes: set[str], annee:
             origine="mesurée par Enedis à l'adresse, 2025"
                     + (", position approximative (zone)" if g["result_type"] == "zone" else ""),
             cle_courbe=courbes.cle(naf2, secteur, float(mwh), ligne.get("nombre_de_sites") or 1, plus_36=True),
-            annees=annees(ligne, kwh)))
+            annees=annees(ligne, kwh), compteurs=ligne.get("nombre_de_sites")))
     return consommateurs, ecartes
 
 

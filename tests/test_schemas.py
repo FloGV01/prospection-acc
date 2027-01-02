@@ -153,3 +153,18 @@ def test_mesures_meme_echelle_et_perte_a_gauche_du_zero():
     assert largeurs(h) == [75, 25, 25] and h.count("left:25%") == 4 and h.count('class="perte"') == 1
     assert largeurs(js("S.mesures([{ nom: 'Part', val: '71 %', de: 71 }], 100)")) == [71]
     assert "<i" not in js("S.mesures([{ nom: 'Rien', val: '0', de: 0 }], 10)")
+
+
+def test_le_repere():
+    """Un trait à la valeur qu'il faut atteindre, sur chaque barre, et toujours dans l'échelle."""
+    l = [{"nom": "A", "val": "200", "de": 200}, {"nom": "B", "val": "50", "de": 50}]
+    temoin = ('<ul class="g-barres g-mesures"><li><span class="g-nom"><span>A</span></span><span class="g-val"><b class="nb">200</b></span><span class="g-piste"><i style="left:0%;width:100%"></i></span></li>'
+              '<li><span class="g-nom"><span>B</span></span><span class="g-val"><b class="nb">50</b></span><span class="g-piste"><i style="left:0%;width:25%"></i></span></li></ul>')
+    assert js("S.mesures(v.l)", l=l) == js("S.mesures(v.l, undefined, null)", l=l) == temoin
+    h = js("S.mesures(v.l, undefined, 100)", l=l)
+    assert h == temoin.replace("</i></span>", '</i><u class="repere" style="left:50%"></u></span>')
+    haut = js("S.mesures(v.l, undefined, 400)", l=l)
+    assert largeurs(haut) == [50, 12.5] and haut.count('class="repere" style="left:100%"') == 2
+    assert js("S.mesures(v.l, 300, 400)", l=l) == haut and 'class="repere" style="left:25%"' in js("S.mesures(v.l, 400, 100)", l=l)
+    perte = js("S.mesures(v.l, undefined, 100)", l=[{"nom": "A", "val": "x", "de": -100}, {"nom": "B", "val": "y", "de": 0}])
+    assert perte.count('<u style="left:50%"></u>') == 2 and perte.count('class="repere" style="left:100%"') == 2 and largeurs(perte) == [50]

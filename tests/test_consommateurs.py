@@ -46,6 +46,19 @@ def test_une_petite_mairie_mesuree_reste_un_site_de_plus_de_36_kva():
     assert c.cle_courbe == "NAF8411"
 
 
+def test_le_nombre_de_compteurs_sort():
+    [c], _ = lire([ligne() | {"nombre_de_sites": 4}])
+    assert c.compteurs == 4
+    sans = ligne()
+    del sans["nombre_de_sites"]
+    [c], _ = lire([sans])
+    assert c.compteurs is None
+    estime = consommateurs.Consommateur(
+        id="e-1", nom="A", mention_nom="identifiée", naf2="25", secteur="INDUSTRIE", insee="01004", adresse="", lat=45.95,
+        lon=5.34, precision="numéro", kwh_an=1, kwh_bas=1, kwh_haut=1, confiance="D", origine="estimée", cle_courbe="NAF25")
+    assert estime.compteurs is None
+
+
 def test_geocodage_a_la_commune():
     consos, ecartes = lire([ligne()], type_="municipality")
     assert consos == [] and ecartes == {"adresse introuvable": (1, 120)}

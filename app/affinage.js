@@ -51,18 +51,18 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
   /* Il a dit oui, même si la version de travail l'écarte : des projets comptent sur lui. */
   const ditOui = v => v.etat === "accord" || v.commun === "accord";
 
-  /* Une ligne de la base par correction : f_<voisin>_<champ>, c_<centrale>_<voisin>, t_<centrale>_<voisin> pour le prix convenu, a_<centrale>_<ajout>, p_<centrale>_<prix>, g_<centrale>_<champ>, n_<centrale ajoutée>, s_v_<voisin> et s_c_<centrale> pour les appels, q_<voisin>_ecartes et q_<voisin>_passe pour la séance de noms, b_<centrale ou tous>_<réglage> pour le business plan.
-     Un projet a ses propres lignes : j_<projet>_<champ>, e_<projet>_<centrale> pour chaque producteur ajouté à la boucle, et c_, p_, b_ avec son identifiant à la place de la centrale. */
-  const ligne = { fait: (cle, champ) => `f_${cle}_${champ}`, choix: (centrale, cle) => `c_${centrale}_${cle}`, convenu: (centrale, cle) => `t_${centrale}_${cle}`, ajout: (centrale, cle) => `a_${centrale}_${cle}`, prix: (centrale, quoi) => `p_${centrale}_${quoi}`, cercle: portee => `o_${portee}_cercle`, optimum: portee => `o_${portee}_optimum`, implantation: (centrale, champ) => `g_${centrale}_${champ}`, nouvelle: centrale => `n_${centrale}`, suivi: id => `s_${id}`, question: (cle, champ) => `q_${cle}_${champ}`, bp: (portee, quoi) => `b_${portee}_${quoi}` };
+  /* Une ligne de la base par correction : f_<voisin>_<champ>, c_<centrale>_<voisin>, t_<centrale>_<voisin> pour le prix convenu, a_<centrale>_<ajout>, p_<centrale>_<prix>, g_<centrale>_<champ>, n_<centrale ajoutée>, s_v_<voisin> et s_c_<centrale> pour les appels, q_<voisin>_ecartes et q_<voisin>_passe pour la séance de noms, b_<centrale ou tous>_<réglage> pour le business plan, h_<centrale>_<hôte> pour la taille de sa batterie en kW, 0 s'il est retiré.
+     Un projet a ses propres lignes : j_<projet>_<champ>, e_<projet>_<centrale> pour chaque producteur ajouté à la boucle, et c_, p_, b_, h_ avec son identifiant à la place de la centrale. */
+  const ligne = { fait: (cle, champ) => `f_${cle}_${champ}`, choix: (centrale, cle) => `c_${centrale}_${cle}`, convenu: (centrale, cle) => `t_${centrale}_${cle}`, ajout: (centrale, cle) => `a_${centrale}_${cle}`, prix: (centrale, quoi) => `p_${centrale}_${quoi}`, cercle: portee => `o_${portee}_cercle`, optimum: portee => `o_${portee}_optimum`, implantation: (centrale, champ) => `g_${centrale}_${champ}`, nouvelle: centrale => `n_${centrale}`, suivi: id => `s_${id}`, question: (cle, champ) => `q_${cle}_${champ}`, bp: (portee, quoi) => `b_${portee}_${quoi}`, taille: (portee, hote) => `h_${portee}_${hote}` };
   /* Les clés finissent dans des attributs HTML : rien d'autre que des lettres et des chiffres. */
-  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[cat]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwc|dedie|kwh_an|date_service|contrat|ancien|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|e_P[A-Za-z0-9]{8}_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|zone|lieu|etape|note|archive|repere))$/;
+  const FORME = /^(?:o_[A-Za-z0-9]+_(?:cercle|optimum)|q_[A-Za-z0-9]+_(?:ecartes|passe)|f_[A-Za-z0-9]+_(?:kwh_an|nom|naf2|paye|facture|courbe|contrat)|[cath]_[A-Za-z0-9]+_[A-Za-z0-9]+|p_[A-Za-z0-9]+_(?:vente|acc|frais_an|complement|min_voisin|min_prod)|g_[A-Za-z0-9]+_(?:position|kw|kwc|dedie|kwh_an|date_service|contrat|ancien|perimetre|courbe)|n_N[A-Za-z0-9]{8}|b_[A-Za-z0-9]+_[a-z0-9_]+|s_[vc]_[A-Za-z0-9]+|e_P[A-Za-z0-9]{8}_[A-Za-z0-9]+|j_P[A-Za-z0-9]{8}_(?:nom|centrale|zone|lieu|etape|note|archive|repere))$/;
   const ligneValide = (id, d) => FORME.test(id) && d.valeur !== undefined;
   function depuisLignes(lignes) {
-    const faits = {}, affinages = {}, implantations = {}, nouvelles = {}, suivis = {}, bp = {}, bruts = {}, questions = {};
+    const faits = {}, affinages = {}, implantations = {}, nouvelles = {}, suivis = {}, bp = {}, tailles = {}, bruts = {}, questions = {};
     for (const [id, d] of Object.entries(lignes)) if (d.valeur !== null) {
       const [sorte, portee, ...reste] = id.split("_"), quoi = reste.join("_");
       /* Un projet ne se mélange jamais à la version de travail de sa centrale. */
-      if (J.estProjet(portee) && "jcpboe".includes(sorte)) { const p = bruts[portee] ??= { choix: {}, prix: {}, bp: {}, producteurs: {} }; (sorte === "j" || sorte === "o" ? p : p[{ c: "choix", p: "prix", b: "bp", e: "producteurs" }[sorte]])[quoi] = d.valeur; }
+      if (J.estProjet(portee) && "jcpboeh".includes(sorte)) { const p = bruts[portee] ??= { choix: {}, prix: {}, bp: {}, tailles: {}, producteurs: {} }; (sorte === "j" || sorte === "o" ? p : p[{ c: "choix", p: "prix", b: "bp", h: "tailles", e: "producteurs" }[sorte]])[quoi] = d.valeur; }
       else if (sorte === "e" || sorte === "z") continue;      // z : une étude demandée avant le 30/12/2026, quand la carte de France ne créait pas de projet
       else if (sorte === "o") (affinages[portee] ??= { choix: {}, ajoutes: {}, prix: {} })[quoi] = d.valeur;
       else if (sorte === "t") ((affinages[portee] ??= { choix: {}, ajoutes: {}, prix: {} }).convenus ??= {})[quoi] = d.valeur;
@@ -71,16 +71,17 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
       else if (sorte === "n") nouvelles[portee] = d.valeur;
       else if (sorte === "s") suivis[`${portee}_${quoi}`] = d.valeur;
       else if (sorte === "b") (bp[portee] ??= {})[quoi] = d.valeur;
+      else if (sorte === "h") { if (J.estTaille(d.valeur)) (tailles[portee] ??= {})[quoi] = d.valeur; }
       else if (sorte === "g") (implantations[portee] ??= {})[quoi] = d.valeur;
       else ((affinages[portee] ??= { choix: {}, ajoutes: {}, prix: {} })[{ c: "choix", a: "ajoutes", p: "prix" }[sorte]])[quoi] = d.valeur;
     }
     const projets = Object.fromEntries(Object.entries(bruts).map(([id, p]) => [id, J.lire(p)]).filter(([, p]) => p));
-    return { faits, affinages, implantations, nouvelles, suivis, bp, projets, questions };
+    return { faits, affinages, implantations, nouvelles, suivis, bp, tailles, projets, questions };
   }
 
   /* Une centrale ajoutée à la main part avec toutes ses corrections. remet : de quoi annuler. */
   function supprimer(lignes, centrale) {
-    const siennes = Object.entries(lignes).filter(([id, d]) => (id === ligne.suivi("c_" + centrale) || /^[ngcapbot]_/.test(id) && id.split("_")[1] === centrale) && d.valeur !== null);
+    const siennes = Object.entries(lignes).filter(([id, d]) => (id === ligne.suivi("c_" + centrale) || /^[ngcapboth]_/.test(id) && id.split("_")[1] === centrale) && d.valeur !== null);
     return { efface: Object.fromEntries(siennes.map(([id]) => [id, { valeur: null }])), remet: Object.fromEntries(siennes.map(([id, { valeur }]) => [id, { valeur }])) };
   }
 
@@ -228,29 +229,50 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
     return contrat ? Object.assign(v, { signe: contrat }) : v;
   }
 
+  /* Pose sur w ce que Florent sait de v, le voisin des données. f : rendu de lireFait. */
+  function corriger(M, v, w, f) {
+    if (f.nom) { w.nom = f.nom; w.mention_nom = "confirmée"; }
+    if (f.kwh_an) { w.kwh_an = f.kwh_an; w.source = "confirmé par toi"; }
+    if (f.paye) w.paye = f.paye;
+    if (f.naf2 && f.naf2 !== v.naf2) { w.naf2 = f.naf2; w.secteur = secteur(f.naf2); }
+    /* Seulement si la correction le fait changer de type : la préparation connaît le nombre de sites à l'adresse, pas l'app. « A » : mesuré par Enedis, donc plus de 36 kVA. */
+    const type = x => M.forme(x.naf2, x.secteur, x.kwh_an, v.confiance === "A"); if (w.naf2 !== v.naf2 || w.kwh_an !== v.kwh_an) { const t = type(w); if (t !== type(v)) w.forme = t; }
+    return mesurer(M, w, f);
+  }
+  /* Un voisin hors de toute centrale, avec ce que Florent sait de lui : pour les sites de toute une zone. fait : app.faits[v.cle]. */
+  const connaitre = (M, v, fait) => corriger(M, v, { ...v, source: SOURCES[v.confiance] }, lireFait(fait));
+
+  /* Le cercle choisi ne vaut plus si la centrale a bougé, ou si son périmètre est passé à 10 ou 20 km. */
+  const cercleDe = (a, centrale) => a.cercle && !centrale.producteurs && !centrale.perimetre && Math.hypot(centrale.x - a.cercle.de[0], centrale.y - a.cercle.de[1]) < .01 ? a.cercle : null;
+  /* La réponse de Florent ici, sinon un accord avec une autre centrale. Posé hors du cercle, il est trop loin, sauf s'il est déjà écarté. */
+  const etatDe = (choix, ailleurs) => choix?.etat || (ailleurs.length ? "ailleurs" : "recruter"), dehorsDe = reponse => ["recruter", "accord"].includes(reponse) ? "loin" : reponse;
+  /* L'état qu'un voisin aurait dans « calculer », sans rien calculer : cle => état. null : il n'est plus dans cette boucle. "" : c'est un producteur, il y est.
+     « prix » et « optimum » demandent le calcul : ici, ces voisins restent « recruter ». Sans seule.voisins (centrale d'une autre zone), seules les réponses de Florent comptent. */
+  function etats(seule, affinage, engages = {}) {
+    const a = lireAffinage(affinage), b = affinage?.boucle, producteurs = b?.producteurs?.length > 1 ? b.producteurs : null, ids = new Set((producteurs || [seule]).map(p => p.id)), { voisins } = producteurs ? b : seule;
+    const portee = voisins && new Set((cercleDe(a, { ...seule, producteurs }) || { voisins }).voisins.map(([cle]) => cle)), ici = cle => !portee || portee.has(cle);
+    return cle => {
+      if (ids.has(cle)) return ""; const x = a.ajoutes[cle]; if (x) return seule.poses?.[cle] && !ici(cle) ? dehorsDe(x.etat || "recruter") : x.etat || "recruter";
+      return ici(cle) ? etatDe(a.choix[cle], (engages[cle] || []).filter(id => !ids.has(id))) : null;
+    };
+  }
+
   /* detail à false : sans l'ordre de recrutement, le seul calcul long. Suffit pour la liste et la carte.
      engages : un voisin d'accord avec une autre centrale sort du calcul, sauf si Florent a noté autre chose ici.
      affinage.boucle : les autres producteurs du projet (voir boucle.js). Tout se calcule alors sur leurs productions réunies, rendues dans « centrale ». */
   function calculer(M, seule, par, faits, affinage, base, detail = true, engages = {}) {
     const su = affinage?.bp; let centrale = B.assembler(M, seule, affinage?.boucle); const a = lireAffinage(affinage), avant = depart(centrale, par), boucle = !!centrale.producteurs, dansBoucle = id => id === centrale.id || boucle && centrale.producteurs.some(p => p.id === id);
-    /* Le cercle choisi ne vaut plus si la centrale a bougé, ou si son périmètre est passé à 10 ou 20 km. */
-    const cercle = a.cercle && !boucle && !centrale.perimetre && Math.hypot(centrale.x - a.cercle.de[0], centrale.y - a.cercle.de[1]) < .01 ? a.cercle : null;
+    const cercle = cercleDe(a, centrale);
     const voisins = (cercle ? depart({ ...centrale, voisins: cercle.voisins }, par) : avant).map(v => {
       const f = lireFait(faits?.[v.cle]), ailleurs = (engages[v.cle] || []).filter(id => !dansBoucle(id));
-      const w = { ...v, ailleurs, etat: a.choix[v.cle]?.etat || (ailleurs.length ? "ailleurs" : "recruter"), depart: { kwh_an: v.kwh_an, nom: v.nom, naf2: v.naf2 }, corrige: Object.keys(f).length > 0 };
+      const w = { ...v, ailleurs, etat: etatDe(a.choix[v.cle], ailleurs), depart: { kwh_an: v.kwh_an, nom: v.nom, naf2: v.naf2 }, corrige: Object.keys(f).length > 0 };
       if (boucle) w.dans_boucle = (engages[v.cle] || []).filter(id => id !== centrale.id && dansBoucle(id));
-      if (f.nom) { w.nom = f.nom; w.mention_nom = "confirmée"; }
-      if (f.kwh_an) { w.kwh_an = f.kwh_an; w.source = "confirmé par toi"; }
-      if (f.paye) w.paye = f.paye;
-      if (f.naf2 && f.naf2 !== v.naf2) { w.naf2 = f.naf2; w.secteur = secteur(f.naf2); }
-      /* Seulement si la correction le fait changer de type : la préparation connaît le nombre de sites à l'adresse, pas l'app. « A » : mesuré par Enedis, donc plus de 36 kVA. */
-      const type = x => M.forme(x.naf2, x.secteur, x.kwh_an, v.confiance === "A"); if (w.naf2 !== v.naf2 || w.kwh_an !== v.kwh_an) { const t = type(w); if (t !== type(v)) w.forme = t; }
-      return facturer(M, centrale, mesurer(M, w, f), f.facture, base);
+      return facturer(M, centrale, corriger(M, v, w, f), f.facture, base);
     });
     /* Posé sur la photo, il suit la même règle que les autres : dans le cercle, ou hors du calcul. Sans lieu, il compte, distance non vérifiée. */
     const dansCercle = new Map((cercle || centrale).voisins), situer = (cle, reponse) => {
       const p = centrale.poses?.[cle]; if (!p) return { distance_m: null, etat: reponse }; const pose = a.ajoutes[cle].pose === 1, la = { x: p.x, y: p.y, jusqua: p.jusqua, pose, ...(pose && { precision: "numéro" }) }; if (dansCercle.has(cle)) return { ...la, distance_m: dansCercle.get(cle), etat: reponse };
-      return { ...la, distance_m: Math.round(Math.min(...(centrale.producteurs || [centrale]).map(q => Math.hypot(p.x - q.x, p.y - q.y))) * 1000), etat: ["recruter", "accord"].includes(reponse) ? "loin" : reponse, reponse };
+      return { ...la, distance_m: Math.round(Math.min(...(centrale.producteurs || [centrale]).map(q => Math.hypot(p.x - q.x, p.y - q.y))) * 1000), etat: dehorsDe(reponse), reponse };
     };
     for (const [cle, x] of Object.entries(a.ajoutes)) voisins.push(facturer(M, centrale, mesurer(M, { cle, nom: x.nom, mention_nom: K.anonyme(x.nom) ? "à trouver" : "confirmée", adresse: "", commune: "", naf2: x.naf2, secteur: secteur(x.naf2), kwh_an: x.kwh_an, paye: x.paye, forme: M.forme(x.naf2, secteur(x.naf2), x.kwh_an), confiance: "C", source: "ajouté par toi", ...situer(cle, x.etat || "recruter"), ajoute: true, ailleurs: [], candidats: [], lieux: [] }, x), x.facture, base));
     const dedans = voisins.filter(v => v.etat === "recruter" || v.etat === "accord"); centrale = B.peser(M, centrale, dedans, a.prix);
@@ -346,6 +368,6 @@ const Affinage = ((K, P, F, T, Cb, J, B, E) => {
   /* La centrale telle que Florent la voit, pour Claude et les messages. */
   const vue = (c, e, portee, fragiles = []) => ({ ...c, ...(e.producteurs ? { kwh_an: e.centrale.kwh_an, dedie_kwh: e.centrale.dedie_kwh, dedie_kw: undefined, producteurs: e.producteurs, proprietaires: e.proprietaires } : {}), fragiles, petite: e.petite, taxe: e.taxe, base_kwh: c.partage_kwh, potentiel: e.potentiel, trop: e.hors.filter(v => v.etat === "prix").sort((a, b) => b.kwh_an - a.kwh_an).slice(0, 5), partage_kwh: e.total_kwh, autoconsommation: e.autoconsommation, nb_consommateurs: e.nombre, euros: e.euros, duree: e.duree, commission: e.cas[0].ecos[0].commission, cas: e.cas.map(({ quoi, total_kwh, euros, nombre }) => ({ quoi, total_kwh, euros, nombre })), prix_plancher: e.plancher, frais: e.frais, exclus: e.hors.filter(v => !["prix", "optimum", "loin"].includes(v.etat)).length, loin: e.hors.filter(v => v.etat === "loin").length, laisses: e.hors.filter(v => v.etat === "optimum").length, optimum: e.optimum, chers: e.hors.filter(v => v.etat === "prix").length, rangs: e.rangs.slice(0, 10).map(r => ({ ...r, autres: Math.max(0, (portee?.get(r.cle) || 0) - (c.voisins.some(([k]) => k === r.cle) ? 1 : 0)) })), depart: e.depart, corrige: e.corrige, prix_donnes: e.prix_donnes });
 
-  return { accorder, phrase, suffisent, SEUILS, bascule, seuils, mieux, decouper, vue, ACTIVITES, activite, secteur, lireNombre, lirePrix, PRIX_MIN, lireFait, lireAffinage, partager, payer, repartir, compter, apport, ecart, calculer, dependance, ligne, ligneValide, depuisLignes, supprimer, engagements, accords, poses, dehors, consommations, perdus, averifier, ETATS, PRIX, MAX_MWH };
+  return { accorder, phrase, suffisent, SEUILS, bascule, seuils, mieux, decouper, vue, ACTIVITES, activite, secteur, lireNombre, lirePrix, PRIX_MIN, lireFait, lireAffinage, partager, payer, repartir, compter, apport, ecart, connaitre, calculer, dependance, ligne, ligneValide, depuisLignes, supprimer, engagements, accords, poses, dehors, consommations, perdus, averifier, etats, ETATS, PRIX, MAX_MWH };
 })(...(typeof module !== "undefined" ? [require("./calculs.js"), require("./prix.js"), require("./facture.js"), require("./contrat.js"), require("./courbe.js"), require("./projets.js"), require("./boucle.js"), require("./finance.js")] : [Calculs, Prix, Facture, Contrat, Courbe, Projets, Boucle, Finance]));
 if (typeof module !== "undefined") module.exports = Affinage;

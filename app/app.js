@@ -17,11 +17,20 @@ function laBoucle(id, p, c) {
   if (m?.cle !== cle || m.V !== V || m.l.length !== autres.length + 1 || [c, ...autres].some((x, i) => x !== m.l[i])) formees.set(id, m = { cle, V, l: [c, ...autres], b: { ...Implantation.former(c, autres, p.producteurs, app.contexte(c.id), accords, kwh), absents: ids.filter(k => !autres.some(x => x.id === k)) } });
   return m.b;
 }
+/* L'état de chaque voisin pour une autre centrale, ou pour son projet : dit si une batterie écrite là-bas a encore son hôte. Une centrale d'une autre zone n'a ici
+   ni voisins ni boucle : il reste les réponses de Florent. Disparue de partout, elle n'a plus personne. */
+function etatsDe(id, projet) {
+  if (zones.some(z => z.epci === id)) return () => "";      // le groupe de sites d'une zone : chacun y est parce que Florent l'a coché
+  const la = C.find(c => c.id === id), p = projet && app.projets[projet]; if (la) return Affinage.etats(la, app.affinageDe(la, projet), app.engages); if (app.ou(id) === null) return () => null;
+  return Affinage.etats({ id }, p ? { ...Projets.vue(app.affinages[id], p), boucle: { producteurs: [id, ...Object.keys(p.producteurs || {})].map(id => ({ id })) } } : app.affinages[id], app.engages);
+}
 /* Tout ce que la fiche lit. Le tri et les corrections vivent chacun dans leur dépôt ; on ne recalcule que s'ils changent. */
-const app = { moteur: null, panne: false, par: {}, faits: {}, affinages: {}, implantations: {}, nouvelles: {}, suivis: {}, bp: {}, projets: {}, questions: {}, projet: null, hypotheses: [], finances: null, engages: {}, indices: null, portee: new Map(), dossiers: null, coupeContacts: false, sample: null, fichiers: null, autres: null, limites: null, replie: 10, tri: {},
+const app = { moteur: null, panne: false, par: {}, faits: {}, affinages: {}, implantations: {}, nouvelles: {}, suivis: {}, bp: {}, tailles: {}, projets: {}, questions: {}, projet: null, hypotheses: [], finances: null, batterie: null, engages: {}, indices: null, portee: new Map(), dossiers: null, coupeContacts: false, sample: null, fichiers: null, autres: null, limites: null, replie: 10, tri: {},
   /* Seules entrées pour lire ce qui est choisi pour une centrale, et savoir où l'écrire : le projet ouvert, sinon la version de travail. */
-  leProjet: c => { const p = app.projets[app.projet]; return p?.centrale === c.id ? p : null; }, commun: c => app.affinages[c.id], affinage: c => app.affinageDe(c, app.leProjet(c) && app.projet), affinageDe: (c, id) => { const p = id && app.projets[id], boucle = p && app.boucle(id, p, c); return p ? { ...Projets.vue(app.affinages[c.id], p), bp: Projets.plan(app.bp, p), ...(boucle ? { boucle } : {}) } : app.affinages[c.id]; }, boucle: (id, p, c) => laBoucle(id, p, c), cadrer: () => choisie && viserCentrale(choisie), plan: c => { const p = app.leProjet(c); return p ? Projets.plan(app.bp, p) : app.bp; }, portee_ecriture: c => app.leProjet(c) ? app.projet : c.id,
+  leProjet: c => { const p = app.projets[app.projet]; return p?.centrale === c.id ? p : null; }, commun: c => app.affinages[c.id], affinage: c => app.affinageDe(c, app.leProjet(c) && app.projet), affinageDe: (c, id) => { const p = id && app.projets[id], boucle = p && app.boucle(id, p, c); return p ? { ...Projets.vue(app.affinages[c.id], p), bp: Projets.plan(app.bp, p), ...(boucle ? { boucle } : {}) } : app.affinages[c.id]; }, boucle: (id, p, c) => laBoucle(id, p, c), etatsDe, cadrer: () => choisie && viserCentrale(choisie), plan: c => { const p = app.leProjet(c); return p ? Projets.plan(app.bp, p) : app.bp; }, taillesDe: c => { const p = app.leProjet(c); return p ? p.tailles : app.tailles[c.id] || {}; }, portee_ecriture: c => app.leProjet(c) ? app.projet : c.id,
   get reglages() { const g = prixAGarder(prix, depart); return g ? JSON.stringify(g.prix) : ""; },
+  /* Les raccordements écrits : des faits sur les sites, les mêmes dans la version de travail et dans tous les projets. */
+  get raccordements() { return app.batterie ? Batterie.lignes(app.bp, app.batterie) : {}; },
   /* Les prix, avec de quoi compter toute la durée du contrat (finance.js) : jamais dans « prix », qui se compare aux prix de départ et s'enregistre. */
   get prix() { return app.finances ? { ...prix, accise_seuil_kw: base.accise_max_kw, min_voisin: app.seuils?.min_voisin ?? 0, min_prod: app.seuils?.min_prod ?? 0, eco: { reglages: app.hypotheses, finance: app.finances, corrections: app.bp, debut: Bp.demarrage(new Date().toLocaleDateString("sv-SE")) } } : prix; }, get tarifs() { return base; }, reglerTaxe: due => { prix = Prix.avecTaxe(prix, base, due); caleCurseurs(); recalculer(); }, get centrales() { return C; }, get voisins() { return V; }, ou: id => C.some(c => c.id === id) ? null : autres.zone(id), get zoneOuverte() { return zone?.epci ?? null; }, get zonesEtudiees() { return zones; }, nomZone: epci => zones.find(z => z.epci === epci)?.nom || "", poses: id => geo && app.affinages[id]?.ajoutes ? Implantation.poses(app.affinages[id].ajoutes, { origine, communes: geo.communes }) : [],
   /* id : avec les voisins ajoutés et posés autour de cette centrale. */
@@ -31,21 +40,23 @@ app.garde = Garde({ lire, garder, change() {
   if (C.length && avant !== JSON.stringify(app.tri)) { lister(); if (choisie) { fiche.caler(app.tri[choisie.id] || "etude"); fiche.direContacts(); } }
   fiche.direGarde();
 } });
+/* Ce qui ne change aucun calcul du solaire, mais se lit à l'écran : la liste des batteries, puis la fiche ouverte. */
+const redire = () => { app.batteries.changer(); fiche.rafraichir(); if (app.ficheBatterie.seule()) app.ficheBatterie.rafraichir(); };
 app.corrections = Depot({ nom: "affinages", valider: Affinage.ligneValide, lire, garder, change() {
-  const { faits, affinages, implantations, nouvelles, suivis, bp, projets, questions } = lireSaisies(), neuf = JSON.stringify([faits, affinages, implantations, nouvelles, bp]);
+  const { faits, affinages, implantations, nouvelles, suivis, bp, tailles, projets, questions } = lireSaisies(), neuf = JSON.stringify([faits, affinages, implantations, nouvelles, bp, tailles]);
   /* Un appel noté ne change aucun calcul. */
   if (JSON.stringify(suivis) !== JSON.stringify(app.suivis)) { app.suivis = suivis; app.agenda.changer(); if (C.length) { lister(); fiche.rafraichir(); } }
-  if (JSON.stringify(questions) !== JSON.stringify(app.questions)) { app.questions = questions; Seance.marquer(V, questions); app.agenda.changer(); if (C.length) { lister(); fiche.rafraichir(); } }
-  app.bp = bp;      // durée, frais, dates : le verdict en dépend, tout se recalcule plus bas
-  if (JSON.stringify(projets) !== JSON.stringify(app.projets)) { app.projets = projets; if (C.length) lister(); fiche.rafraichir(); }
+  if (JSON.stringify(questions) !== JSON.stringify(app.questions)) { app.questions = questions; Seance.marquer(V, questions); app.agenda.changer(); if (C.length) { lister(); redire(); } }
+  app.bp = bp; app.tailles = tailles;      // durée, frais, dates, batteries : la fiche en dépend, tout se recalcule plus bas
+  if (JSON.stringify(projets) !== JSON.stringify(app.projets)) { app.projets = projets; if (C.length) lister(); redire(); }      // un projet peut prendre un site à une batterie, ou le rendre
   fiche.retenir(); app.france?.dessiner();      // aussi quand seul l'enregistrement avance
-  app.mesprojets.dessiner(); app.noms.dessiner(); if (neuf === app.lu) return fiche.direGarde(); app.lu = neuf; const place = x => JSON.stringify([x.implantations, x.nouvelles, Affinage.accords(x.affinages), Affinage.consommations(x.faits), Affinage.poses(x.affinages)]), deplacee = D.length && place({ faits, affinages, implantations, nouvelles }) !== place(app);
+  app.mesprojets.dessiner(); app.noms.dessiner(); if (neuf === app.lu) { app.ficheBatterie.direGarde(); return fiche.direGarde(); } app.lu = neuf; const place = x => JSON.stringify([x.implantations, x.nouvelles, Affinage.accords(x.affinages), Affinage.consommations(x.faits), Affinage.poses(x.affinages)]), deplacee = D.length && place({ faits, affinages, implantations, nouvelles }) !== place(app);
   Object.assign(app, { faits, affinages, implantations, nouvelles }); if (zone) situer(); if (deplacee) implanter(); app.engages = engager(affinages);
   if (C.length) recalculer();
 } });
 app.tri = app.garde.tri(); Object.assign(app, lireSaisies()); app.engages = engager(app.affinages);
 const couches = Couches({ lire, garder }); let terrains = { sources: {}, objets: [] }, fonds = { credit: "", dalles: [] }, objet = null;
-app.dialogue = Dialogue(app); app.zone = Zone(app); app.agenda = Agenda(app); app.mesprojets = MesProjets(app, { cherche: () => q }); app.noms = Noms(app, { visiter: v => visiter(v) }); const fiche = app.fiche = Fiche(app);
+app.dialogue = Dialogue(app); app.zone = Zone(app); app.agenda = Agenda(app); app.batteries = BatterieListe(app); app.ficheBatterie = BatterieFiche(app); app.mesprojets = MesProjets(app, { cherche: () => q }); app.noms = Noms(app, { visiter: v => visiter(v) }); const fiche = app.fiche = Fiche(app);
 app.france = CarteFrance(app, { lireFichier: f => lireFichier(f), visible: () => feuille.visible(), revenir: () => { lister(); legender(); toutVoir(); }, ouvrirProjet: (epci, id, projet) => changerZone(epci, { id, projet }), voirProjets: () => { q = $("#q").value = ""; allerVue("centrales"); if (mobile.matches) feuille.aller(2); app.mesprojets.montrer(); }, ouvrirPanneau: () => { rester(); fermerFlot(); fermer(); placer.fermer(); montrerObjet(null); fermerVues(); lister(); if (mobile.matches) feuille.aller(1); } });
 const placer = app.placer = Placer(app, { charger: () => chargerIndices(), cadrer: c => cadrerCommune(c), approcher: p => approcher(p), montrer: v => montrerPlacement(v), ouvrir: (c, projet) => ouvrir(c, projet), fermer: () => fermer(), loin: () => ech() < PRES, rond: c => cercleDe(c) });
 const PRES = 250;      // points par km : en dessous, la photo fine ne se charge pas et un toucher n'est pas précis
@@ -153,7 +164,7 @@ function dessinerVisite(k) {
 function montrerPlacement(v) {
   $("#placer").hidden = !v; toile.setAttribute("aria-label", v ? "Photo de la commune. Flèches pour bouger, plus et moins pour zoomer, Entrée pour poser le repère au centre." : TOILE); $("#b-couches").hidden = v;
   if (v) {
-    rester(); choisie = placer.centrale(); fiche.fermer(); fermerFlot(); montrerObjet(null); $("#accueil").hidden = $("#fiche").hidden = true; $("#panneau").setAttribute("aria-label", "Placer la centrale sur la photo"); if (mobile.matches) feuille.aller(1);
+    rester(); fermerBatterie(); choisie = placer.centrale(); fiche.fermer(); fermerFlot(); montrerObjet(null); $("#accueil").hidden = $("#fiche").hidden = true; $("#panneau").setAttribute("aria-label", "Placer la centrale sur la photo"); if (mobile.matches) feuille.aller(1);
     if (!finePrete) finePrete = json("detail").then(d => { placer.charger(d); legender(); }).catch(e => { finePrete = null; placer.charger(null); console.error(e); });
   } else for (const k of [...images.keys()]) if (k.startsWith("detail/")) images.delete(k);      // 1 Mo de points par carré : rien ne reste en mémoire
   legender(); redessiner();
@@ -273,7 +284,7 @@ const redessiner = () => animer(() => { dessiner(); return false; });
     const p = doigts.get(e.pointerId); doigts.delete(e.pointerId); pince = 0; if (doigts.size) return; toile.classList.remove("prise"); if (!p) return;
     const tenu = prise; prise = null; if (tenu) return;
     if (placer.actif() && bouge < 5) { if (e.type === "pointerup") { const t = touche(p, e.pointerType === "mouse" ? 0 : 6); t ? placer.choisir(t.piste) : placer.poser(...monde(p)); } return; }
-    if (bouge < 5) { if (e.type === "pointerup") { const t = touche(p, e.pointerType === "mouse" ? 3 : 12); montrerObjet(t?.terrain); if (t?.terrain) return; if (t?.voisin) { fiche.montrer(t.voisin); if (mobile.matches) feuille.aller(2); } else if (t?.c) ouvrir(t.c); else if (t) { fermer(); chercher(t.commune); } } return; }
+    if (bouge < 5) { if (e.type === "pointerup") { const t = touche(p, e.pointerType === "mouse" ? 3 : 12); montrerObjet(t?.terrain); if (t?.terrain) return; if (t?.voisin) { fermerBatterie(); fiche.montrer(t.voisin); if (mobile.matches) feuille.aller(2); } else if (t?.c) ouvrir(t.c); else if (t) { fermer(); chercher(t.commune); } } return; }
     const k = ech(), vx = -v.lue(1) / k, vy = -v.lue(2) / k, [x0, y0, x1, y1] = geo.boite;
     cam.x.vers(borne(cam.x.x + elan(vx, .995), x0, x1), { v: vx, r: .7 }); cam.y.vers(borne(cam.y.x + elan(vy, .995), y0, y1), { v: vy, r: .7 }); animer(carteAnim);
   };
@@ -319,16 +330,17 @@ function lister() {
   redessiner();
 }
 /* Une seule vue à la fois dans l'accueil. La recherche des noms fait partie de la zone. */
-const vue = () => app.agenda.ouverte() ? "agenda" : app.zone.ouverte() || app.noms.ouverte() ? "zone" : "centrales";
+const vue = () => app.batteries.ouverte() ? "batteries" : app.agenda.ouverte() ? "agenda" : app.zone.ouverte() || app.noms.ouverte() ? "zone" : "centrales";
 let vuesDites = "";
 function direVues(v) {
   const l = Onglets.vues({ appels: app.agenda.nombre() }), cle = JSON.stringify([v, l]); if (cle === vuesDites) return; vuesDites = cle;
   for (const [k, t] of l) { const b = $("#b-" + k); if (b.innerHTML !== t) b.innerHTML = t; } $("#vues").caler(v);
 }
-function allerVue(v) { fermer(); if (v === "centrales") { fermerVues(); lister(); $("#accueil .defile").scrollTop = 0; } else ({ agenda: montrerAgenda, zone: montrerZone })[v](true); }
-const fermerVues = sauf => { for (const v of [app.agenda, app.zone, app.noms]) if (v.ouverte()) if (v !== sauf) v.montrer(false); };
+function allerVue(v) { fermer(); if (v === "centrales") { fermerVues(); lister(); $("#accueil .defile").scrollTop = 0; } else ({ batteries: montrerBatteries, agenda: montrerAgenda, zone: montrerZone })[v](true); }
+const fermerVues = sauf => { for (const v of [app.batteries, app.agenda, app.zone, app.noms]) if (v.ouverte()) if (v !== sauf) v.montrer(false); };
 function montrerNoms(v) { if (v) { fermerVues(app.noms); q = $("#q").value = ""; } if (v && mobile.matches) feuille.aller(1); app.noms.montrer(v); lister(); $("#accueil .defile").scrollTop = 0; }
 function montrerAgenda(v) { app.agenda.montrer(v); if (v) { fermerVues(app.agenda); q = $("#q").value = ""; } lister(); $("#accueil .defile").scrollTop = 0; if (v && mobile.matches) feuille.aller(2); }
+function montrerBatteries(v) { app.batteries.montrer(v); if (v) { fermerVues(app.batteries); q = $("#q").value = ""; } lister(); $("#accueil .defile").scrollTop = 0; if (v && mobile.matches) feuille.aller(2); }
 function montrerZone(v) { app.zone.montrer(v); if (v) { fermerVues(app.zone); q = $("#q").value = ""; } lister(); $("#accueil .defile").scrollTop = 0; if (v && mobile.matches) feuille.aller(2); }
 function chercher(t) { fermerVues(); q = $("#q").value = t; lister(); $("#accueil .defile").scrollTop = 0; if (mobile.matches) feuille.aller(1); }
 /* Le prix de chaque voisin dépend de son partage : sans le moteur, encore en route, pas d'euros. */
@@ -341,7 +353,7 @@ function direPrix() { const g = prixAGarder(prix, depart); $("#b-prix span").tex
 function reglerPrix(k, v) { prix[k] = Array.isArray(base[k]) ? decaler(base[k], v) : v / 100; }
 /* Un curseur envoie des dizaines de valeurs par seconde : un seul calcul par image. */
 let prevu = 0;
-const recalculer = () => { prevu ||= requestAnimationFrame(() => { prevu = 0; direPrix(); C.forEach(evaluer); classer(C, tranches).forEach((c, i) => c.place = i); if (choisie) fiche.rafraichir(); lister(); app.zone.changer(); app.agenda.changer(); }); };
+const recalculer = () => { prevu ||= requestAnimationFrame(() => { prevu = 0; direPrix(); C.forEach(evaluer); classer(C, tranches).forEach((c, i) => c.place = i); if (choisie) fiche.rafraichir(); else app.ficheBatterie.rafraichir(); lister(); app.zone.changer(); app.agenda.changer(); app.batteries.changer(); }); };
 
 /* Les centrales ajoutées par Florent. Leur rang suit celui des données et ne change plus : Claude désigne une centrale par son rang. */
 const ajoutees = new Map();
@@ -380,20 +392,36 @@ function implanter() {
     /* À l'image suivante : avec la touche Tab, le curseur doit d'abord être passé au champ d'après. */
     requestAnimationFrame(() => patienter("fiche", () => { if (choisie === n && !placer.actif()) { fiche.ouvrir(n, true); if (bouge) viserCentrale(n); } })); } }
 }
+/* Cmd+K pendant la saisie, ou un toucher sur la carte : quitter le champ l'enregistre avant de partir, et « C » et « choisie » peuvent alors changer.
+   Sauf un champ du business plan : il n'est lu qu'un instant après, donc perdu si une fiche s'ouvre ou se ferme entre-temps. */
+const quitterChamp = () => { if (document.activeElement?.closest("#fiche,#fiche-batterie")) document.activeElement.blur(); };
 /* projet : identifiant du projet à ouvrir, sinon la version de travail. */
 function ouvrir(c, projet = null) {
-  if (!c) return;      // un lien peut viser une centrale disparue des données
-  rester(); retrouver(); app.france.fermer();
+  quitterChamp(); c = C.find(x => x.id === c?.id); if (!c) return;      // refaite par la saisie, ou disparue des données
+  rester(); retrouver(); app.france.fermer(); fermerBatterie();
   placer.fermer(); supprimee = null; if (c.a_recalculer) evaluer(c);
   /* La même centrale, retouchée ou replacée, garde son projet ouvert. */
   app.projet = projet || (choisie?.id === c.id ? app.projet : null); choisie = c; libre = false; $("#accueil").hidden = true; $("#fiche").hidden = false; fiche.ouvrir(c); $("#fiche .defile").scrollTop = 0; $("#panneau").setAttribute("aria-label", "Fiche de la centrale");
   legender(); if (mobile.matches) { feuille.aller(1); } viserCentrale(c); cam.foc.vers(1); animer(carteAnim);
 }
 function fermer() {
-  if (!choisie) return; if (document.activeElement?.closest("#fiche")) document.activeElement.blur();      // Cmd+K pendant la saisie : la valeur tapée est lue avant de partir
+  quitterChamp(); fermerBatterie(); if (!choisie) return;
   placer.fermer(); const c = choisie; choisie = null; app.projet = null; fiche.fermer(); $("#fiche").hidden = true; $("#accueil").hidden = false; $("#panneau").setAttribute("aria-label", "Choisir une centrale");
   cam.foc.vers(0); libre = false; lister(); toutVoir(); legender(); if (!mobile.matches) ([$(`#projets:not([hidden]) [data-id="${CSS.escape(c.id)}"]`), $(`.rang[data-id="${CSS.escape(c.id)}"]`), $(`#zone:not([hidden]) [data-id="${CSS.escape(c.id)}"]`), $(`#agenda:not([hidden]) [data-id="${CSS.escape(c.id)}"]`)].find(b => b?.offsetParent) || $("#q")).focus({ preventScroll: true });
 }
+/* La fiche d'une batterie se pose sur celle de sa centrale, qui reste ouverte dessous, ou sur l'accueil pour le groupe de sites de la zone. epci : cette zone. */
+let dessous = 0;
+function ouvrirBatterie(epci) {
+  quitterChamp(); if (epci) fermer(); else if (!choisie) return; const sous = epci ? "#accueil" : "#fiche";
+  dessous = $(sous + " .defile").scrollTop; $(sous).hidden = true; $("#fiche-batterie").hidden = false; app.ficheBatterie.ouvrir(epci); $("#fiche-batterie .defile").scrollTop = 0; $("#panneau").setAttribute("aria-label", "Batterie"); $("#bat-titre h2").focus({ preventScroll: true });
+}
+/* Rend faux s'il n'y avait rien à fermer. */
+function fermerBatterie() {
+  if (!app.ficheBatterie.ouverte()) return false; quitterChamp(); const seule = app.ficheBatterie.seule(), sous = seule ? "#accueil" : "#fiche"; if (!app.ficheBatterie.ouverte()) return true;      // la saisie a pu tout fermer
+  app.ficheBatterie.fermer(); $("#fiche-batterie").hidden = true; $(sous).hidden = false; $(sous + " .defile").scrollTop = dessous; $("#panneau").setAttribute("aria-label", seule ? "Choisir une centrale" : "Fiche de la centrale");
+  ($(seule ? "#b-batteries" : "#bat-carte button") || $("#titre h2"))?.focus({ preventScroll: true }); return true;
+}
+app.ouvrirBatterie = ouvrirBatterie; app.versBatteries = () => allerVue("batteries");
 const MARQUES = { cadre: '<path d="M2 2h12v12H2z"/>', friche: '<path d="m8 0 8 8-8 8-8-8z"/>', indice: '<path d="M8 1.5 15 14H1z"/>', immeuble: '<path d="M8 1 15 7v8H1V7z"/>', borne: '<path d="M10 0 3 9h4L6 16l7-9H9z"/>', sdis: '<path d="M8 0 14.5 3v5.5C14.5 12.5 11 15 8 16 5 15 1.5 12.5 1.5 8.5V3z"/>', parking: '<rect x="1" y="1" width="14" height="14" rx="4"/><text x="8" y="11.6" text-anchor="middle">P</text>' };
 const marque = t => `<svg class="marque" viewBox="0 0 16 16" style="--c:var(--${SIGNES[t]})" aria-hidden="true">${MARQUES[t]}</svg>`;
 function legender() {
@@ -495,7 +523,7 @@ function basculer(el, b) { if (flot === el) return fermerFlot(); fermerFlot(); c
 function fermerFlot() { if (!flot) return; flot.classList.remove("ouvert"); if (flot.contains(document.activeElement)) retour?.focus({ preventScroll: true }); flot = null; }
 
 /* ---------- Actions ---------- */
-const ACTIONS = { ...app.france.actions, chercher: () => { if (app.france.ouverte()) return app.france.chercher(); allerVue("centrales"); $("#q").focus(); $("#q").select(); }, toutes: () => { const n = $$("#rangs .rang").length; toutes = true; lister(); $$("#rangs .rang")[n]?.focus({ preventScroll: true }); }, bilan: () => allerVue("zone"), ...app.zone.actions, ...app.agenda.actions, ...app.mesprojets.actions, ...app.noms.actions, noms: () => { fermer(); montrerNoms(true); }, effacer: () => { chercher(""); $("#q").focus(); }, plus: () => toile.zoomer(1.7), moins: () => toile.zoomer(1 / 1.7), cadrer: () => { libre = false; placer.actif() ? cadrerCommune(placer.centrale()) : choisie ? viserCentrale(choisie) : toutVoir(); }, fermer, prix: b => basculer($("#p-prix"), b), limites: b => basculer($("#p-limites"), b), couches: b => { panneauCouches(); basculer($("#p-couches"), b); }, supprimer: b => { const c = C.find(c => c.id === b.dataset.centrale); if (!c?.ajoutee) return; const { efface, remet } = Affinage.supprimer(app.corrections.tout(), c.id); supprimee = { nom: nom(c), remet }; app.corrections.ecrire(efface); lister(); },
+const ACTIONS = { ...app.france.actions, chercher: () => { if (app.france.ouverte()) return app.france.chercher(); allerVue("centrales"); $("#q").focus(); $("#q").select(); }, toutes: () => { const n = $$("#rangs .rang").length; toutes = true; lister(); $$("#rangs .rang")[n]?.focus({ preventScroll: true }); }, bilan: () => allerVue("zone"), ...app.zone.actions, ...app.agenda.actions, ...app.batteries.actions, "bat-fermer": fermerBatterie, ...app.mesprojets.actions, ...app.noms.actions, noms: () => { fermer(); montrerNoms(true); }, effacer: () => { chercher(""); $("#q").focus(); }, plus: () => toile.zoomer(1.7), moins: () => toile.zoomer(1 / 1.7), cadrer: () => { libre = false; placer.actif() ? cadrerCommune(placer.centrale()) : choisie ? viserCentrale(choisie) : toutVoir(); }, fermer, prix: b => basculer($("#p-prix"), b), limites: b => basculer($("#p-limites"), b), couches: b => { panneauCouches(); basculer($("#p-couches"), b); }, supprimer: b => { const c = C.find(c => c.id === b.dataset.centrale); if (!c?.ajoutee) return; const { efface, remet } = Affinage.supprimer(app.corrections.tout(), c.id); supprimee = { nom: nom(c), remet }; app.corrections.ecrire(efface); lister(); },
   remettre: () => { const s = supprimee; supprimee = null; if (s?.remet) app.corrections.ecrire(s.remet); lister(); }, "fermer-objet": () => { montrerObjet(null); toile.focus({ preventScroll: true }); }, "fermer-flot": fermerFlot, defaut: () => { prix = structuredClone(depart); caleCurseurs(); recalculer(); }, ...fiche.actions, ...placer.actions };
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (flot && !e.target.closest(".flot") && !b?.dataset.act && !(flot.id === "p-couches" && e.target === toile)) fermerFlot(); if (!b) return;
@@ -505,7 +533,7 @@ document.addEventListener("click", e => {
   if (la && la !== zone.epci) return changerZone(la, { id: b.dataset.id, projet: b.dataset.projet, vers: b.dataset.vers });
   if (b.dataset.id) { ouvrir(C.find(c => c.id === b.dataset.id), b.dataset.projet); if (b.dataset.vers) fiche.vers(b.dataset.vers); if (e.detail === 0) $("#titre h2").focus({ preventScroll: true }); }   // au clavier : on entre dans la fiche
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") { if (flot) fermerFlot(); else if (objet) montrerObjet(null); else if (e.target.id === "q") chercher(""); else if (e.target.matches("input,textarea,select")) e.target.blur(); else if (placer.actif()) placer.quitter(); else if (app.france.ouverte()) app.france.retour(); else fermer(); } if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !e.target.closest("input,textarea"))) { e.preventDefault(); ACTIONS.chercher(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (flot) fermerFlot(); else if (objet) montrerObjet(null); else if (e.target.id === "q") chercher(""); else if (e.target.matches("input,textarea,select")) e.target.blur(); else if (placer.actif()) placer.quitter(); else if (app.france.ouverte()) app.france.retour(); else if (!fermerBatterie()) fermer(); } if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !e.target.closest("input,textarea"))) { e.preventDefault(); ACTIONS.chercher(); } });
 $("#q").oninput = e => { q = e.target.value.trim(); lister(); }; $("#q").onfocus = () => { if (mobile.matches) feuille.aller(2); };
 $("#q").onkeydown = e => { if (e.key === "Enter") $("#projets .rang[data-id],#rangs .rang")?.click(); };
 
@@ -529,7 +557,7 @@ addEventListener("online", reessayer); document.addEventListener("visibilitychan
 const lireFichier = f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); }), jamais = new Promise(() => {});
 const json = f => { const z = zone; return lireFichier(Zones.dossier(z.epci) + f + ".json").then(o => z === zone ? o : jamais, e => { if (z !== zone) return jamais; throw e; }); };
 /* Les courbes pèsent 1,5 Mo : la carte s'affiche sans les attendre. */
-const chargerMoteur = () => { app.panne = false; return json("moteur").then(m => { app.moteur = Moteur(m); recalculer(); if (choisie?.a_recalculer && !placer.actif()) { evaluer(choisie); fiche.ouvrir(choisie, true); } }).catch(e => { app.panne = true; lister(); fiche.rafraichir(); app.zone.dessiner(); console.error(e); }); };
+const chargerMoteur = () => { app.panne = false; return json("moteur").then(m => { app.moteur = Moteur(m); recalculer(); if (choisie?.a_recalculer && !placer.actif()) { evaluer(choisie); fiche.ouvrir(choisie, true); } }).catch(e => { app.panne = true; lister(); fiche.rafraichir(); app.zone.dessiner(); app.batteries.changer(); console.error(e); }); };
 /* Les couches ne bloquent rien : sans elles, le reste de l'outil marche. */
 const chargerCouches = () => Promise.all(["terrains", "fonds"].map(json)).then(([t, f]) => { terrains = t; fonds = f; legender(); if (flot?.id === "p-couches") panneauCouches(); redessiner(); }).catch(e => console.error(e));
 const chargerAutres = () => json("autres").then(l => { app.autres = l; if (flot?.id === "p-couches") panneauCouches(); redessiner(); fiche.rafraichir(); }).catch(e => console.error(e));
@@ -561,18 +589,18 @@ async function changerZone(epci, but = {}) {
 ACTIONS["zone-reessayer"] = () => changerZone(...voulue);
 let perdue = false;
 const introuvable = id => { if (id) { perdue = true; direZone(`Centrale introuvable dans les données de ${zone.nom}.`); } }, retrouver = () => { if (perdue) { perdue = false; direZone(""); } };
-function viserBut({ id, projet, vers }) { const c = id && C.find(c => c.id === id); if (!c) return introuvable(id); ouvrir(c, projet); if (vers) fiche.vers(vers); $("#titre h2")?.focus({ preventScroll: true }); }
+function viserBut({ id, projet, vers }) { quitterChamp(); const c = id && C.find(c => c.id === id); if (!c) return introuvable(id); ouvrir(c, projet); if (vers) fiche.vers(vers); $("#titre h2")?.focus({ preventScroll: true }); }
 const essentiels = z => Promise.all(["centrales", "carte", "reglages", "voisins", "baremes"].map(f => lireFichier(Zones.dossier(z.epci) + f + ".json")));
 function installer(z, [c, g, p, v, b]) {
   /* Rien de l'ancienne zone ne doit rester : ni courbes, ni couches, ni photos, ni recherche. */
-  $("#b-france").disabled = false; zone = z; situer(); Object.assign(app, { moteur: null, panne: false, indices: null, autres: null, postes: null }); indicesPrets = finePrete = null; placer.vider(); app.zone.oublier(); app.agenda.oublier(); terrains = { sources: {}, objets: [] }; fonds = { credit: "", dalles: [] };
+  $("#b-france").disabled = false; zone = z; situer(); Object.assign(app, { moteur: null, panne: false, indices: null, autres: null, postes: null }); indicesPrets = finePrete = null; placer.vider(); app.zone.oublier(); app.agenda.oublier(); app.batteries.oublier(); app.ficheBatterie.oublier(); terrains = { sources: {}, objets: [] }; fonds = { credit: "", dalles: [] };
   for (const m of [images, faites, ajoutees, questions]) m.clear(); visitee = null; libre = false; toutes = false; q = $("#q").value = ""; supprimee = null;
-  C = D = c.map(x => Implantation.finir(x, p.regles)); baremes = b; regles = p.regles; rendements = p.rendements; V = v; origine = p.origine; app.par = Object.fromEntries(v.map(x => [x.cle, x])); app.replie = p.replie_mwh; app.dependance = p.dependance; app.gain_cercle_min = p.gain_cercle_min; app.seuils = p.optimum || null; app.hypotheses = p.bp || []; app.finances = p.finance || null; for (const x of v) x.tendance = Calculs.tendance(x, p.baisse); Seance.marquer(V, app.questions); tranches = p.tranches_mwh;
+  C = D = c.map(x => Implantation.finir(x, p.regles)); baremes = b; regles = p.regles; rendements = p.rendements; V = v; origine = p.origine; app.par = Object.fromEntries(v.map(x => [x.cle, x])); app.replie = p.replie_mwh; app.dependance = p.dependance; app.gain_cercle_min = p.gain_cercle_min; app.seuils = p.optimum || null; app.hypotheses = p.bp || []; app.finances = p.finance || null; app.batterie = Batterie.reglages(p.batterie); for (const x of v) x.tendance = Calculs.tendance(x, p.baisse); Seance.marquer(V, app.questions); tranches = p.tranches_mwh;
   base = p.prix; depart = Prix.depart(base); prix = prixGardes(lire("prospection-prix", null), depart); limites(p); geo = g; for (const s of g.casernes || []) s.type = "sdis"; chemins = Object.fromEntries(["fleuves", "riviere", "autoroute", "routes"].map(k => [k, new Path2D(g[k])]));
   g.communes.sort((a, b) => b.pop - a.pop).forEach(k => k.path = new Path2D(k.d)); const n = g.communes.flatMap(k => k.d.match(/-?[\d.]+ -?[\d.]+/g).map(s => s.split(" ").map(Number))), X = n.map(p => p[0]), Y = n.map(p => p[1]); g.boite = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)];
   implanter(); Object.assign(app, lireSaisies()); app.engages = engager(app.affinages);
   direPrix(); C.forEach(evaluer);
-  lister(); app.zone.dessiner(); app.agenda.changer(); app.mesprojets.dessiner(); legender(); panneauPrix(); teinter(); format(); if (W) { toutVoir(true); dessiner(); } nommer(); chargerMoteur(); chargerCouches(); chargerAutres(); chargerIndices(); chargerPostes(); if (!autres.pret) chargerAutresZones();
+  lister(); app.zone.dessiner(); app.agenda.changer(); app.batteries.changer(); app.mesprojets.dessiner(); legender(); panneauPrix(); teinter(); format(); if (W) { toutVoir(true); dessiner(); } nommer(); chargerMoteur(); chargerCouches(); chargerAutres(); chargerIndices(); chargerPostes(); if (!autres.pret) chargerAutresZones();
 }
 /* La zone gardée d'abord ; si elle ne se charge pas, une autre vaut mieux qu'un écran vide. */
 lireFichier("donnees/zones.json").then(async l => {

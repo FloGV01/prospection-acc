@@ -26,7 +26,7 @@ MARGE_KM = 25                 # fleuves et routes dessinés autour des communes
 CENTRALE = ("rang", "id", "nom", "commune", "kw", "date_service", "contrat", "acc", "kwh_an", "origine_production",
             "localisation", "interet", "confiance", "partage_kwh", "autoconsommation", "nb_consommateurs", "bons_consommateurs",
             "alertes", "derogations", "lat", "lon", "production", "plancher")
-VOISIN = ("mention_nom", "naf2", "secteur", "confiance", "precision", "origine", "candidats", "annees")
+VOISIN = ("mention_nom", "naf2", "secteur", "confiance", "precision", "origine", "candidats", "annees", "compteurs")
 
 
 def origine(communes: list[dict]) -> tuple[float, float]:
@@ -242,7 +242,7 @@ def exporter(cfg: dict) -> None:
     zone_en_km = transform(zone, lambda points: [_km(x, y, centre) for x, y in points])
     contenus = donnees(sortie, cfg["prix"], centre, {k: c["nom"] for k, c in toutes.items()}, proposes, zone_en_km, densite)
     noms.proposer(contenus["voisins"], noms.lire_probables(config.RACINE / "donnees" / "noms-probables.csv"), cfg["zone"]["epci"])
-    contenus["reglages"] |= {"replie_mwh": cfg["affichage"]["replie_mwh"], "dependance": cfg["affichage"]["dependance"], "baisse": cfg["affichage"]["baisse"], "gain_cercle_min": cfg["affichage"]["gain_cercle_min"], "bp": cfg["bp"]["reglages"], "finance": cfg["finance"], "optimum": cfg["optimum"],
+    contenus["reglages"] |= {"replie_mwh": cfg["affichage"]["replie_mwh"], "dependance": cfg["affichage"]["dependance"], "baisse": cfg["affichage"]["baisse"], "gain_cercle_min": cfg["affichage"]["gain_cercle_min"], "bp": cfg["bp"]["reglages"], "finance": cfg["finance"], "optimum": cfg["optimum"], "batterie": cfg["batterie"],
                              "tranches_mwh": cfg["classement"]["tranches_mwh"],
                              "regles": cfg["regles"] | {"puissance_min_kw": cfg["sources"]["registre"]["puissance_min_kw"], "perimetre": cfg["perimetre"]}}
     tarifs = plancher.charger()

@@ -9,6 +9,9 @@ uv run python -m prospection.run --zone 240100883 telecharger preparer calculer 
 `--zone` : le code de l'intercommunalité (Plaine de l'Ain 240100883, Côtière à Montluel 240100610). Sans lui, la première de `config.toml`.
 Les résultats sont dans `donnees/sortie/<zone>/` (`classement.csv`, `rapport.md`), la version d'avant dans `donnees/sortie/<zone>.precedent/`.
 
+**Batteries (02/01/2027)** : elles restent cachées dans une zone dont les données n'ont pas été refaites. Lancer la commande pour `--zone 240100883`, puis pour `--zone 240100610`,
+et republier les fichiers de `app/`, avec les quatre nouveaux : `batterie.js`, `batterie-vue.js`, `batterie-liste.js` et `batterie-fiche.js`.
+
 ## La carte de France
 ```
 uv run python -m prospection.run france

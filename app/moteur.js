@@ -197,6 +197,29 @@ const Moteur = (Cb => brut => {
     return ({ INDUSTRIE: "I", AGRICULTURE: "G" }[secteur] || "T") + ":" + brut.plages[brut.bornes_kva.filter(b => kva > b).length];
   }
 
-  return { partage, partageBoucle, reunir, fixe, prevue, quand, mois, jourType, ordre, repartition, repartir, journee, forme, ajouter, poser, annee: brut.annee };
+  /* La puissance qu'un voisin consomme au moins 90 % du temps, en kW. */
+  const talon = (v, centile = 10) => garde("t" + centile + "|" + v.forme, () => charge(v.forme).slice().sort()[Math.floor(n * centile / 100)]) * 4 * v.kwh_an;
+
+  /* Des batteries qui gardent le solaire en trop pour le rendre ensuite, sur toute l'année, nuits comprises. Elles se chargent au prorata de leur
+     puissance et rendent dans l'ordre reçu ; chez un voisin, jamais plus qu'il ne consomme au même moment.
+     batteries : [{ kw, kwh, voisin }], voisin absent à la centrale. rendement : aller et retour, en %. charge et rendu suivent l'ordre des batteries. */
+  function stocker(centrale, voisins, batteries, rendement = 85) {
+    const { p } = soleil(lieu(centrale)), groupes = [...parForme(voisins)].map(([f, kwh]) => [charge(f), kwh]), E = Math.sqrt(rendement / 100);
+    const hotes = batteries.map(b => { if (!b.voisin) return null; const v = voisins.find(v => v.cle === b.voisin); return [charge(v.forme), v.kwh_an]; });
+    const q = batteries.map(b => b.kw / 4), Q = q.reduce((a, x) => a + x, 0), reserve = q.map(() => 0), pris = q.map(() => 0), rendu = q.map(() => 0); let surplus = 0;
+    for (let t = 0; t < n; t++) {
+      let d = p[t] * du(centrale); for (const [u, kwh] of groupes) d -= u[t] * kwh;
+      if (d > 0) {
+        surplus += d; const part = Math.min(1, d / Q);
+        for (let j = 0; j < q.length; j++) { const x = Math.min(q[j] * part, (batteries[j].kwh - reserve[j]) / E); reserve[j] += x * E; pris[j] += x; }
+      } else {
+        let manque = -d;
+        for (let j = 0; j < q.length; j++) { const h = hotes[j], x = Math.min(q[j], reserve[j] * E, manque, h ? h[0][t] * h[1] : Infinity); reserve[j] -= x / E; rendu[j] += x; manque -= x; }
+      }
+    }
+    return { surplus_kwh: surplus, charge: pris, rendu };
+  }
+
+  return { partage, partageBoucle, reunir, fixe, prevue, quand, mois, jourType, ordre, repartition, repartir, journee, talon, stocker, forme, ajouter, poser, annee: brut.annee };
 })(typeof module !== "undefined" ? require("./courbe.js") : Courbe);
 if (typeof module !== "undefined") module.exports = Moteur;

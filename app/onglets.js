@@ -9,8 +9,8 @@ const Onglets = (() => {
     return `<span class="pt ${pt}"></span><span class="sr">Verdict estimé : </span>${mot}`;
   }
   const panneaux = (blocs, ouvert) => NOMS.map(([k]) => `<div class="panneau" id="onglet-${k}" role="tabpanel" aria-labelledby="o-${k}"${k === ouvert ? "" : " hidden"}>${blocs[k]}</div>`).join("");
-  /* L'accueil : trois onglets, toujours les mêmes, à la même place. Le nombre dit ce qui attend. */
-  const vues = ({ appels }) => [["centrales", "Centrales"], ["agenda", "Appels", appels], ["zone", "Zone"]].map(([k, t, n]) => [k, n ? `${t} <span class="nb">${nb(n)}</span>` : t]);
+  /* L'accueil : quatre onglets, toujours les mêmes, à la même place. Le nombre dit ce qui attend. */
+  const vues = ({ appels }) => [["centrales", "Centrales"], ["batteries", "Batteries"], ["agenda", "Appels", appels], ["zone", "Zone"]].map(([k, t, n]) => [k, n ? `${t} <span class="nb">${nb(n)}</span>` : t]);
   return { NOMS, lire, bref, panneaux, vues };
 })();
 if (typeof module !== "undefined") module.exports = Onglets;

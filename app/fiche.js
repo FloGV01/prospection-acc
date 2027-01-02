@@ -1,7 +1,7 @@
 /* La fiche d'une centrale : verdict, qui recruter, corrections, prix. Les calculs sont dans affinage.js et moteur.js.
    app donne l'état partagé : moteur, par, prix, faits, affinages, corrections, garde, tri, portee, dossiers, sample. */
 const Fiche = app => {
-const { ENREGISTRE, $, $$, esc, ico, calme, borne, Ressort, animer, segments, remplacer, enPlace } = Outils;
+const { ENREGISTRE, $, $$, esc, ico, calme, borne, Ressort, animer, segments, remplacer, enPlace, dire, fleches } = Outils;
 const K_FIN = Calculs.finContrat, { nb, euro, couleur, prochaineAction, placee, production, titre, minus, casse, MOTS } = Calculs, A = Affinage;
 let onglet = "centrale", hauteurs = {}, c = null, e = null, fragiles = [], ouvert = null, tout = false, petits = false, chers = false, laissesVus = false, parRue = false, ajout = false, annexe = false, neuf = {}, papier = null, engage = null, coup = null, annulation = null, projetv = null, saison = 2, jour = 0;
 
@@ -45,7 +45,12 @@ function resserrer() {
   const [x] = manque.l; if (!x) return "";
   return `<div id="manque"><h4>${x.a === "organisateur" ? "À chiffrer d'abord" : x.a === "voisin" ? "À demander d'abord au voisin" : "À demander d'abord au producteur"}</h4>${x.gain ? Schemas.mesures([{ nom: x.titre, val: `${euro(x.gain[0])} à ${euro(x.gain[1])}`, cap: "Gain par an, selon la réponse", de: x.gain[0], a: x.gain[1] }]) : `<p>${esc(x.titre)}</p>`}</div>`;
 }
-const aLui = p => [p.choix, p.prix, p.bp, p.cercle || {}, p.optimum || {}, p.producteurs || {}].some(o => Object.keys(o).length);
+const aLui = p => [p.choix, p.prix, p.bp, p.tailles || {}, p.cercle || {}, p.optimum || {}, p.producteurs || {}].some(o => Object.keys(o).length);
+/* L'estimation de départ, avec de quoi y revenir. Un projet peut n'avoir choisi que des tailles de batterie : rien n'est corrigé, ses choix s'effacent quand même. */
+function direDepart(e, projet, estimation) {
+  const siens = projet && aLui(projet); if (!e.corrige && !siens) return "";
+  return `<p class="depart"><span>${e.corrige ? estimation : "Ce projet a ses propres choix."}</span>${projet ? siens ? '<button class="lien" data-fiche="depart" data-f="depart">Effacer les choix du projet</button>' : "" : e.a_effacer ? '<button class="lien" data-fiche="depart" data-f="depart">Revenir au départ</button>' : ""}</p>`;
+}
 function verdict() {
   const d = e.depart, dehors = e.hors.filter(v => !["prix", "optimum"].includes(v.etat));
   const ailleurs = dehors.filter(v => v.etat === "ailleurs").length, loin = dehors.filter(v => v.etat === "loin").length, sortis = dehors.length - ailleurs - loin;
@@ -55,7 +60,7 @@ function verdict() {
   return `${Decision.html(x, x.cas === "vente" ? "p-vente" : x.cas === "crete" ? "g-kwc" : champ)}
 ${x.lignes.length && !["crete", "vieux"].includes(x.cas) ? `<p class="cap">${["contrat", "vente"].includes(x.cas) ? "Estimé" : "Euros par an, estimés"}, hors TVA.${c.perimetre ? ` À ${c.perimetre} km, il faut ${c.sdis ? "qu'un service de secours participe" : "une dérogation du ministère"}. Gain sans doute surestimé : les frais de gestion ne montent pas avec le nombre de voisins.` : ""}</p>` : ""}
 ${question}
-${e.corrige ? `<p class="depart"><span>Estimation de départ : <b class="nb">${nb(d.total_kwh / 1000)} MWh${d.euros.prod ? ", " + euro(d.euros.prod[1]) : ""}</b>. ${faits[0].toUpperCase() + faits.slice(1)}.</span>${app.leProjet(c) ? aLui(app.leProjet(c)) ? '<button class="lien" data-fiche="depart" data-f="depart">Effacer les choix du projet</button>' : "" : e.a_effacer ? '<button class="lien" data-fiche="depart" data-f="depart">Revenir au départ</button>' : ""}</p>` : ""}
+${direDepart(e, app.leProjet(c), e.corrige && `Estimation de départ : <b class="nb">${nb(d.total_kwh / 1000)} MWh${d.euros.prod ? ", " + euro(d.euros.prod[1]) : ""}</b>. ${faits[0].toUpperCase() + faits.slice(1)}.`)}
 ${e.verdict === "non" || connu && (posee || question && e.verdict !== "interessant") ? "" : `<p class="action"><b>À faire</b>${esc(prochaineAction(c, e))}</p>`}`;
 }
 
@@ -489,7 +494,6 @@ const sansVide = o => Object.fromEntries(Object.entries(o).filter(([, x]) => x !
 const ajoute = (v, champs) => ({ [A.ligne.ajout(c.id, v.cle)]: { valeur: sansVide({ nom: v.nom, kwh_an: v.kwh_an, naf2: v.naf2, etat: app.leProjet(c) ? "recruter" : v.reponse || v.etat, ...app.commun(c)?.ajoutes[v.cle], ...champs }) } });
 /* « qui » : de quoi le nommer si une mise à jour des données le fait disparaître. */
 const fait = (v, champ, valeur) => v.ajoute ? ajoute(v, { [champ]: valeur }) : { [A.ligne.fait(v.cle, champ)]: { valeur, qui: sur(v) } };
-const dire = (zone, texte) => { zone.closest("form,.dans,.edit,.bp-reglages,.pan").querySelector(".err").textContent = texte; zone.setAttribute("aria-invalid", !!texte); };
 const NOMBRE = "Écris un nombre de MWh par an, par exemple 1 250,5. Maximum : 50 000.";
 const TARIF = `Écris un prix en €/MWh, de ${A.PRIX_MIN} à ${A.PRIX.vente}. 0,115 € le kWh s'écrit 115.`;
 /* Une fois enregistré, le texte tapé n'est plus « en cours » : le prochain dessin peut le remplacer. */
@@ -543,7 +547,7 @@ function changerEtat(cle, etat) {
 /* Toutes les corrections visibles sur cette fiche, avec de quoi les remettre. */
 function revenir() {
   const avant = app.corrections.tout(), a = app.commun(c) || {}, ids = []; let voisins = 0;
-  if (app.leProjet(c)) return effacer(Object.keys(avant).filter(id => new RegExp(`^[cpboe]_${app.projet}_`).test(id) && avant[id].valeur !== null), avant, "Choix de ce projet effacés. Les accords et les vraies valeurs restent.");
+  if (app.leProjet(c)) return effacer(Object.keys(avant).filter(id => new RegExp(`^[cpboeh]_${app.projet}_`).test(id) && avant[id].valeur !== null), avant, "Choix de ce projet effacés. Les accords et les vraies valeurs restent.");
   for (const k in a.choix) ids.push(A.ligne.choix(c.id, k)); for (const k in a.convenus) ids.push(A.ligne.convenu(c.id, k)); for (const k in a.ajoutes) ids.push(A.ligne.ajout(c.id, k)); for (const k in a.prix) ids.push(A.ligne.prix(app.portee_ecriture(c), k));
   if (a.cercle) ids.push(A.ligne.cercle(c.id)); if (a.optimum) ids.push(A.ligne.optimum(c.id));
   for (const k in app.implantations[c.id]) ids.push(A.ligne.implantation(c.id, k)); app.placer.oublier();
@@ -608,7 +612,7 @@ const FICHE = {
   bpDuree: b => ecrire({ [A.ligne.bp(ecrireSur(c.id), "duree_ferme")]: { valeur: +b.dataset.v } }),
   prixFixer: b => { const v = voisin(b.dataset.cle); ecrire(A.accorder(c.id, v, "accord", convenuDe(v), prixDe(v))); },
   prixPropose: b => { const cle = b.dataset.cle; effacer([A.ligne.convenu(c.id, cle)], app.corrections.tout(), "Retour au prix proposé."); ouvert = cle; rafraichir(); },
-  ...PROJET, ...BOUCLE, bpEtude: () => { bpv.essai = { prix: 0, marche: 0 }; rafraichir(); $('#essai [data-f="essai-prix"]')?.focus({ preventScroll: true }); },
+  ...PROJET, ...BOUCLE, batterie: () => app.ouvrirBatterie(), bpEtude: () => { bpv.essai = { prix: 0, marche: 0 }; rafraichir(); $('#essai [data-f="essai-prix"]')?.focus({ preventScroll: true }); },
   web: b => { const v = voisin(b.dataset.cle); return app.dialogue.demander(trouves, v.cle, signal => app.sample(Assistant.consigneNom(v), { webSearch: true, signal }), r => Assistant.nettoyerNom(r.text, r.sources), rafraichir); },
   prepa: b => { const f = faitsAppel(voisin(b.dataset.cle)); return app.dialogue.demander(prepas, f, signal => app.sample.json(Preparation.consigne(f), { signal, cache: false }), r => Preparation.nettoyer(r, f), rafraichir); },
   prepaStop: b => prepas.get(faitsAppel(voisin(b.dataset.cle)))?.arret?.abort(), prepaFin: b => { prepas.delete(faitsAppel(voisin(b.dataset.cle))); rafraichir(); },
@@ -666,6 +670,7 @@ const direRetour = () => remplacer($("#annulation"), annulation ? `<p class="dep
 function allerOnglet(v) {
   const d = $("#fiche .defile"); v = Onglets.lire(v); if (v === onglet) return;
   const perdu = $("#onglet-" + onglet).contains(document.activeElement);   // le bouton touché va se cacher : le clavier repart de l'onglet
+  if (perdu) document.activeElement.blur(); if (!c) return;      // un champ se lit dans son onglet. La saisie peut aussi apprendre que la centrale n'existe plus
   hauteurs[onglet] = d.scrollTop; onglet = v; $("#onglets").caler(v);
   for (const [k] of Onglets.NOMS) $("#onglet-" + k).hidden = k !== v;
   direComplet(); direParametres(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
@@ -766,7 +771,7 @@ function rafraichir() {
   direProjet(); direProducteurs(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); direOptimum(); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); direParametres(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
   $("#recruter").hidden = $("#bp").hidden = $("#jour-type").hidden = $("#producteur").hidden = false;
   direGarde(); direAnalyse(); direContacts(); tracer();
-  retenir();
+  const bat = app.ficheBatterie.carte(c, e); remplacer($("#bat-carte"), bat); $("#bat-carte").hidden = !bat; retenir(); app.ficheBatterie.rafraichir();
 }
 /* Les premiers chiffres d'un projet, une fois tout le reste à jour : le calcul est refait ici, celui de l'écran peut dater d'avant la base. */
 let retenue = 0;
@@ -797,6 +802,7 @@ function remplir(centrale, garder) {
 prix: `<div class="pan" id="bpc" hidden></div><div class="pan" id="bp" hidden></div>`,
 parametres: `${["cles", "operation", "prix", "centrale", "reglages"].map(k => `<div class="pan" id="r-${k}" hidden></div>`).join("")}`,
 centrale: `<div class="pan" id="verdict"></div>${avis.length ? `<div class="avis">${ico("triangle")}<div>${avis.map(esc).join("<br>")}</div></div>` : ""}
+<div class="bat" id="bat-carte" hidden></div>
 <div class="suivi"><span class="cap" id="t-etat">Mon choix</span><div class="seg" id="etat" role="radiogroup" aria-labelledby="t-etat"></div></div>
 <div class="pan" id="boucle" hidden></div>
 <div class="pan" id="optimum" hidden></div>
@@ -827,7 +833,7 @@ function garderProjet() {
   if (erreur) { v.erreur = erreur; rafraichir(); $('#projet-f [name="nom"]').focus(); return false; }
   if (!v.neuf) { projetv = null; const l = Projets.changements(app.projet, v.avant, v); if (Object.keys(l).length) ecrire(l); rafraichir(); return true; }
   const id = Projets.identifiant();
-  ecrire({ ...Projets.creer(id, { nom, centrale: c.id, zone: app.zoneOuverte }, app.commun(c), app.plan(c)[c.id], Projets.repere(e, jourAuj(), app.reglages)), ...Projets.champ(id, "etape", v.etape), ...(v.note.trim() ? Projets.champ(id, "note", v.note.trim()) : {}) }); app.projet = id; projetv = null; rafraichir(); return true;
+  ecrire({ ...Projets.creer(id, { nom, centrale: c.id, zone: app.zoneOuverte }, app.commun(c), app.plan(c)[c.id], Projets.repere(e, jourAuj(), app.reglages), app.taillesDe(c)), ...Projets.champ(id, "etape", v.etape), ...(v.note.trim() ? Projets.champ(id, "note", v.note.trim()) : {}) }); app.projet = id; projetv = null; rafraichir(); return true;
 }
 function basculerVoisin(cle, montrer) {
   if (montrer) allerOnglet("recruter");
@@ -913,7 +919,7 @@ new ResizeObserver(() => rendreCourbe()).observe($("#fiche"));
 /* ---------- Gestes de la fiche ---------- */
 const ouvrable = (i, f) => { if (!i) return; i.disabled = !accordPret(f); if (i.disabled) i.parentElement.setAttribute("aria-disabled", true); else i.parentElement.removeAttribute("aria-disabled"); };
 $("#fiche").addEventListener("click", x => {
-  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset;
+  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset; 
   if (d.voisin) basculerVoisin(d.voisin); else if (d.etat) changerEtat(d.cle, d.etat); else if (d.complement !== undefined) ecrire({ [A.ligne.prix(app.portee_ecriture(c), "complement")]: { valeur: d.complement === "" ? null : +d.complement } }); else if (d.taxe) app.reglerTaxe(d.taxe === "due"); else if (d.nom) ecrire(fait(voisin(d.cle), "nom", d.nom)); else if (d.releve) releve.geste(b); else if (d.fiche) FICHE[d.fiche](b);
 });
 $("#fiche").addEventListener("change", x => { const z = x.target; if (z.dataset.saison) garderPrix(z); else if (z.dataset.projets) changerProjet(z.value); else if (z.dataset.boucle) saisirBoucle(z); else if (z.closest("#lecture")) { if (z.type === "file") lireFacture(z.files[0]); else if (z.type === "checkbox") { papier.f.accord = z.checked; rafraichir(); } } else if (z.closest("#c68")) { if (z.type === "file") lireContrat(z.files[0]); else if (z.type === "checkbox") { engage.f.accord = z.checked; rafraichir(); } } else if (z.closest("#releve")) { if (z.type !== "date") releve.changer(z); } else if (z.dataset.champV || z.dataset.prix) saisir(z); else if (z.dataset.bp) { if (z.type !== "date") setTimeout(saisirPlan, 0, z); } else if (z.dataset.centrale && z.tagName !== "BUTTON" && z.type !== "date") saisirCentrale(z); });
@@ -926,10 +932,7 @@ function tirer(z) {
   const v = planifier(); $(`#essai [data-lu="${z.dataset.essai}"]`).textContent = Plan.lu(v, z.dataset.essai); $("#essai-r").innerHTML = Plan.resultat(v); $("#bp").dernier = null;      // l'écran a bougé sans passer par remplacer()
 }
 $("#fiche").addEventListener("input", x => { if (x.target.dataset.saison) return tirerPrix(x.target); if (x.target.dataset.essai) return tirer(x.target); if (projetv && x.target.closest("#projet-f")) { projetv[x.target.name] = x.target.value; return; } if (x.target.closest("#ajout")) neuf[x.target.name] = x.target.value; if (papier && x.target.closest("#lecture")) { if (x.target.type === "date") { papier.f.date = x.target.value; ouvrable($("#lecture input[type=file]"), papier.f); } } else if (papier && x.target.closest("#papier")) { const { name, value } = x.target; if (name in papier) papier[name] = value; else papier.prix[name] = value; } if (engage && x.target.closest("#c68")) { if (x.target.type === "date") { engage.f.date = x.target.value; ouvrable($("#c68 input[type=file]"), engage.f); } } else if (engage && x.target.closest("#contrat")) engage[x.target.name] = x.target.value; if (coup && x.target.closest("#coup")) coup[x.target.name] = x.target.value; if (x.target.type === "date" && x.target.closest("#releve")) releve.changer(x.target); const { champ, contact } = x.target.dataset; if (champ) Object.assign(messages.get(cleMessage(+contact)), { [champ]: x.target.value, modifie: true }); });
-$("#fiche").addEventListener("keydown", x => {
-  const d = { ArrowRight: 1, ArrowLeft: -1 }[x.key], g = x.target.closest(".seg.fixe"); if (!d || !g) return; x.preventDefault();
-  const B = $$("button", g), b = B[(B.indexOf(x.target) + d + B.length) % B.length]; b.focus(); b.click();
-});
+fleches($("#fiche"));
 $("#fiche").addEventListener("submit", x => {
   if (x.target.id === "projet-f") { x.preventDefault(); if (garderProjet()) $("#projet select")?.focus({ preventScroll: true }); return; }
   if (x.target.id === "papier") { x.preventDefault(); return garderFacture(x.target); }
@@ -949,7 +952,7 @@ return {
     if (id.startsWith("c_")) { allerOnglet("centrale"); return $("#producteur").scrollIntoView({ block: "start" }); }
     const cle = id.slice(2); if (!e) return; if (voisin(cle)) return basculerVoisin(cle, true);
     absent = { c: c.id, cle, nom: app.par[cle] ? sur(app.par[cle]) : "Ce voisin" }; rafraichir(); $("#absent")?.scrollIntoView({ block: "nearest" });
-  }, fermer: () => { c = e = null; }, ouvert: () => ouvert,
+  }, calcul: () => ({ c, e }), fermer: () => { c = e = null; }, ouvert: () => ouvert,
   voisins: () => e ? [...e.hors, ...[...e.rangs].reverse()] : [], numero: cle => numeros.get(cle), nomDe: sur, caler: v => $("#etat")?.caler(v),
   actions: { analyser, arreter: () => analyses.get(faitsLus())?.arret?.abort(), rediger, copier, arreterMessage: b => messages.get(cleMessage(+b.dataset.contact))?.arret?.abort() },
 };
