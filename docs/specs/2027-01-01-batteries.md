@@ -93,7 +93,7 @@ Rendu : solde moyen par an (somme des flux ÷ 15), rendement (`Finance.tri`), an
 
 ### 4. Les calculs à l'envers
 - **Part maximale pour les hôtes** au rendement visé, par scénario, avec l'offre et le prix d'achat en cours. De 0,5 en 0,5. « Rien » a deux sens : il n'y arrive jamais, ou seulement s'il ne laisse rien. BP dit lequel ; Paramètres, qui montre aussi cette part, ne le dit pas *(en codant)*.
-- **Revenu moyen nécessaire**, constant sur 15 ans, pour se rembourser et pour le rendement visé. C'est un revenu brut : avant la part de l'agrégateur, avant celle des hôtes. Une offre déjà écrite n'y compte pas. C'est un prix du marché : un hôte à prix fixe y perd aussi ses 7 k€/MW. Constant en euros courants, comme la courbe du marché à côté. Sur la centrale d'exemple, 198 au lieu de 196 si les deux voisins sont à prix fixe *(en codant)*.
+- **Revenu moyen nécessaire**, constant sur 15 ans, pour se rembourser et pour le rendement visé. C'est un revenu brut : avant la part de l'agrégateur, avant celle des hôtes. Une offre déjà écrite n'y compte pas. C'est un prix du marché : un hôte à prix fixe y perd aussi ses 7 k€/MW. Constant en euros courants, comme la courbe du marché à côté. Sur la centrale d'exemple, 187 au lieu de 185 si les deux voisins sont à prix fixe *(en codant)*.
 - **Offre à demander** : le plus petit prix garanti, pendant la durée choisie, qui donne le rendement visé si le scénario prudent suit. Part de l'agrégateur déjà déduite, avant celle des hôtes. Elle remplace l'offre déjà écrite. Ce n'est pas une garantie contre tout : le prudent paie encore 56 k€/MW après l'offre, plus l'inflation. À 24, l'investisseur fait 6,0 %, pas 8 *(en codant)*. Elle est comptée sans hausse avec l'inflation, et ce prix couvre les frais de réseau, que l'investisseur paie lui-même : l'écran le dit *(complété)*. Le curseur monte à 500 : pour une offre de deux ans, il en faudrait 664 ; pour un an, rien ne suffit sous 1 000.
 - **Prix d'achat maximal**, en €/kWh pour tout le groupe, qui donne le rendement visé en normal : c'est la demande à faire à un vendeur de batteries. Sans offre garantie.
 - **Deux bases** : l'offre à demander est calculée en prudent, tout le reste en normal. L'écran le dit à côté de chaque nombre. À 230 €/kWh sans offre, le normal donne 8 % mais le prudent −15,3 % *(en codant)*.
@@ -155,6 +155,8 @@ Règles :
 Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, en ligne droite entre ces points. Si un contrat de voisin est inconnu, le résultat à prix fixe s'écrit dessous, sauf s'il ne change aucun des trois montants : une offre sur toute l'étude *(en codant)*.
 
 ## Écrans (`app/batterie-vue.js`)
+Depuis le 02/01/2027, ces quatre onglets sont ceux de la fiche d'une batterie, et non plus ceux de la fiche solaire : voir « La partie Batteries à part ».
+
 | Onglet | Blocs |
 |---|---|
 | Analyse | « Une batterie commune ? » (une phrase, trois scénarios, règle provisoire, tailles, part des hôtes), « Ce qui ferait entrer l'investisseur », « Où la règle le permet » |
@@ -162,7 +164,7 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 | BP | L'investisseur, les hôtes, part maximale, revenu nécessaire, offre et prix d'achat à demander, les sept marchés de 2026 puis les saisons, première année (place laissée au solaire, frais de réseau, raccordement et impôt compris), effet sur la boucle |
 | Paramètres | Résultat, partage, batteries, marché, offre d'agrégateur |
 
-- Les blocs viennent après ceux qui existent. Le haut de l'Analyse (`app/decision.js`) ne change pas : la batterie ne change pas le verdict de la centrale.
+- Le haut de l'Analyse d'une centrale (`app/decision.js`) ne change pas : la batterie ne change pas le verdict de la centrale.
 - Aucun hôte possible : un seul bloc dans Analyse, « Aucun site assez gros pour une batterie », et rien ailleurs. Seule exception *(en codant)* : Paramètres garde « Revenir aux valeurs de départ » tant qu'une taille ou un réglage est écrit pour cette centrale ou ce projet. Si la centrale est assez grosse mais bloquée par son contrat (69 centrales sur 147) : « Aucun voisin assez gros… », puis la raison. Si un voisin assez gros refuse, est retiré, hors du cercle ou d'accord ailleurs : « Aucun site disponible… », puis la raison *(en codant)*.
 - Le résultat de l'investisseur n'est vert qu'à partir du rendement visé. En dessous, un gain reste neutre ; une perte est rouge *(en codant)*.
 - Paramètres *(en codant)* : la carte de l'investisseur reste en haut de la zone batterie pendant qu'on règle. « Toutes » n'agit que dans Paramètres : on y voit et on y règle les valeurs communes, résultat compris. Les trois autres onglets gardent les réglages de la centrale ou du projet. « Effacer les choix du projet » se montre pour tout projet qui a ses propres choix.
@@ -171,6 +173,36 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 - Calcul fait seulement pour l'onglet ouvert.
 - Rien n'apparaît tant que les données n'ont pas été refaites avec `[batterie]` et ses sept marchés (`Batterie.reglages`) : l'app marche comme avant *(complété)*.
 - La maquette fait foi pour l'ordre des blocs et l'allure ; les textes et leurs variantes sont ceux de `tests/test_batterie_vue.py`, plus récents que le plan *(complété)*.
+
+## La partie « Batteries » à part, 02/01/2027
+Accord de Florent sur la maquette, 02/01/2027. Raison : la réserve se vend sans boucle, et le bloc batterie allongeait les quatre onglets de la fiche solaire.
+
+**1. L'accueil a un onglet « Batteries »** (`app/batterie-liste.js`), entre Centrales et Appels.
+- En tête : combien de sites atteignent le rendement visé, combien finissent au-dessus de zéro, combien n'ont aucune centrale proche.
+- La liste : tous les consommateurs assez gros de la zone, avec ou sans centrale proche, chacun avec sa taille et son rendement en normal, compté seul. Filtre : Tous, Près d'une centrale, Sans centrale.
+- Dessous, les centrales qui peuvent héberger : une batterie commune peut réunir producteur et consommateurs.
+- Cocher un site l'ajoute au groupe de la zone. Une barre en bas donne la taille du groupe et son rendement, et l'ouvre.
+
+**2. Une batterie a sa propre fiche** (`app/batterie-fiche.js`), avec les mêmes quatre onglets. Deux sortes :
+
+| Batterie | S'ouvre depuis | Portée des lignes `b_` et `h_` |
+|---|---|---|
+| D'une centrale ou d'un projet | sa fiche solaire, « Ouvrir la batterie » | la centrale ou le projet, comme avant |
+| Le groupe de la zone | l'onglet « Batteries » | le code de l'intercommunalité |
+
+- La fiche d'une batterie se pose par-dessus celle de sa centrale, ou par-dessus l'accueil. Retour : là d'où on vient.
+- Le groupe de la zone part vide : Florent choisit. Seuls ses sites se montrent dans sa fiche ; une taille à 0 y reste, décocher dans la liste l'enlève.
+- Sans centrale, pas d'« Effet sur la boucle », et c'est dit.
+
+**3. La fiche solaire ne garde qu'une carte**, « Et une batterie ? », au bas de l'Analyse : puissance possible, résultat en normal, bouton. Les trois autres onglets n'ont plus rien sur la batterie.
+
+Règles :
+- Un site, une batterie : le groupe de la zone et les fiches des centrales se voient l'un l'autre (« déjà prévue »).
+- Les corrections de Florent (nom, consommation, activité, vraie courbe, contrat) comptent dans la liste comme dans une fiche : `Affinage.connaitre`.
+- Un refus ou un accord pour une boucle solaire n'écarte pas un site de la liste : ce n'est pas la même question.
+- Les voisins ajoutés à la main restent dans la batterie de leur centrale.
+- Limite connue : un site sans centrale proche n'a pas de fiche de voisin. Son raccordement s'écrit dans la batterie, mais ni sa consommation ni son contrat.
+- Hors de ce lot : les sites de la liste mis en avant sur la carte, plusieurs groupes par zone.
 
 ## Enregistrer
 - Réglages : lignes `b_<portée>_bat_<réglage>`, comme ceux du business plan, pour une centrale, un projet ou toutes. Un réglage de la centrale ou du projet passe avant celui de toutes.
@@ -239,7 +271,7 @@ Trouvés par les relectures, laissés en l'état. Aucun ne fausse un montant.
 
 ## Hors de ce lot
 - Excel, PDF du producteur, carte de France, tri de l'accueil par batterie, analyse et questions à Claude.
-- Liste des 57 sites assez gros pour une batterie, avec ou sans centrale (environ 15 MW sur les deux zones, 23 sites communs aux deux, 31 ne sont voisins d'aucune centrale). Seuls, en normal : de −3,4 % par an pour 100 kW à 5,2 % pour 1 000 ; 28 finissent au-dessus de zéro, dont les 9 de 500 kW et plus. **Sans doute le meilleur lot suivant** : la réserve ne dépend pas de la boucle.
+- ~~Liste des sites assez gros~~ : faite, voir « La partie Batteries à part ». Mesuré avant : 57 sites, avec ou sans centrale (environ 15 MW sur les deux zones, 23 sites communs aux deux, 31 ne sont voisins d'aucune centrale). Seuls, en normal : de −3,4 % par an pour 100 kW à 5,2 % pour 1 000 ; 28 finissent au-dessus de zéro, dont les 9 de 500 kW et plus.
 - **Emprunt.** Il n'améliore le résultat que si la batterie rapporte plus qu'il ne coûte. En normal, l'exemple rend 0 % par an : tout intérêt serait une perte. À revoir avec une offre garantie.
 - Puissance souscrite évitée chez un voisin, impôts locaux, ligne neuve ou transformateur neuf, batterie branchée avant l'onduleur (couplage continu) : sa puissance ne s'ajoute pas à celle du solaire, piste pour les centrales de 150 à 250 kW.
 - Tarif de réseau « injection-soutirage » : réservé au stockage seul, pas aux batteries d'une boucle.
