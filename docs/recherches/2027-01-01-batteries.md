@@ -2,7 +2,7 @@
 
 Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100 kW à 1 MW change pour une boucle, chez le producteur ou chez un voisin.
 
-**Complément du 02/01/2027 : partie 9** (les sept marchés, frais de réseau, inflation, impôt, usure, projets GitHub). Elle remplace les chiffres de rendement des parties 3, 5, 6 et 7, gardés pour contrôle. « À retenir » est à jour.
+**Complément du 02/01/2027 : partie 9** (les sept marchés, frais de réseau, inflation, impôt, usure, projets GitHub). Elle remplace les chiffres de rendement des parties 3, 5, 6 et 7, gardés pour contrôle. **Partie 10 : raccordement et ligne partagée avec le solaire.** Elle remplace à son tour les rendements et les frais de réseau de la partie 9. « À retenir » est à jour.
 
 **Statuts.** [S] lu à la source. [E] lu seulement en extrait de recherche, à relire avant de s'en servir. [C] calcul fait ici. Légifrance refuse les robots (403) : aucun texte de loi lu directement.
 
@@ -10,12 +10,12 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 1. **L'autoconsommation collective ne paie pas une batterie.** Elle rapporte 3 à 5 €/kWh installé et par an, pour un coût d'environ 50 [C].
 2. **Le revenu vient du marché, surtout de la réserve secondaire (aFRR).** Il est élevé en 2025 et 2026, et très instable.
 3. **106 centrales sur 147 sont probablement sous obligation d'achat**, et 20 ont un contrat à demander [C]. Leur batterie ne peut se charger que sur leur solaire : les marchés leur sont presque fermés.
-4. **Le meilleur emplacement est chez un voisin** : aucune limite de charge dans le texte d'Enedis, et un acteur français vend déjà la réserve secondaire derrière le compteur de sites industriels [E].
+4. **Le meilleur emplacement est chez un voisin** : aucune puissance de plus à souscrire, aucune place à laisser au solaire (partie 10), aucune limite de charge dans le texte d'Enedis, et un acteur français vend déjà la réserve secondaire derrière le compteur de sites industriels [E].
 5. **La réserve secondaire a déjà perdu 28 % entre 2025 et 2026** [C sur CRE et RTE]. Au rythme mesuré, une batterie de 250 kW mise en service en 2028 se rembourse tout juste en 15 ans si elle laisse 10 % à son hôte.
 6. **Le contrat d'électricité du voisin compte, moins que prévu.** À prix fixe, un opérateur d'effacement peut vendre ses décalages (NEBCO) : on perd alors environ 7 k€/MW/an, pas tout [C]. Sans opérateur, les trois scénarios perdent. Cumul avec la réserve : aucune interdiction trouvée, à confirmer.
-7. **La prévision se remplace par un prix à demander** : pour 250 kW, 177 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, ou 201 en laissant 10 % à l'hôte [C]. Méthode : partie 5.
-8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale rapporte plus (6,2 % contre 4,7 %, sans part aux hôtes), car les petites batteries coûtent plus cher [C]. Voir la partie 6.
-9. **Avec un tiers investisseur qui paie tout, le scénario normal ne suffit pas** : 2,4 % par an s'il laisse 10 % des recettes aux hôtes, 4,7 % s'il ne laisse rien [C]. Il lui faut un prix garanti par l'agrégateur, ou des batteries moins chères. Voir les parties 7 et 9.
+7. **La prévision se remplace par un prix à demander** : pour 250 kW chez un voisin, 218 k€/MW/an garantis 7 ans, part de l'agrégateur déduite, ou 246 en laissant 10 % à l'hôte [C]. Méthode : partie 5.
+8. **Une batterie commune à la centrale et aux voisins est possible en réserve, à titre d'essai.** Le partage au prorata des kWh ne crée pas de valeur : il la répartit. À taille égale, tout poser à la centrale ne rapporte presque rien de plus (1,3 % contre 1,1 %, sans part aux hôtes) : les petites batteries coûtent plus cher, mais la centrale paie plus au réseau [C]. Voir les parties 6 et 10.
+9. **Avec un tiers investisseur qui paie tout, le scénario normal ne suffit pas** : il perd 1,2 % par an s'il laisse 10 % des recettes aux hôtes, en gagne 1,1 % s'il ne laisse rien [C]. Il lui faut un prix garanti par l'agrégateur, ou des batteries moins chères. Voir les parties 7, 9 et 10.
 
 ## 1. Règles
 
@@ -42,8 +42,8 @@ Recherche du 01/01/2027, avant tout code. But : savoir ce qu'une batterie de 100
 - **Charge sur le réseau** : 7 à 20 €/MWh en HTA, 15 à 43 en basse tension au-dessus de 36 kVA. Note CRE, p. 15 [S]
 - **Puissance souscrite évitée** : 0 à 36 €/kW/an selon les plages vraiment effacées [C, grille [CRE 2026-105](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/260521_2026-105_Evolution_TURPE_7_HTA-BT.pdf)].
 - **Accise** : charge exonérée, restitution à un consommateur taxée. [BOFiP, 18/09/2024](https://bofip.impots.gouv.fr/bofip/14357-PGP.html/identifiant=BOI-RES-EAT-000164-20240918) [E]. Batterie chez un consommateur : cas non trouvé.
-- **Seuil de 250 kVA en basse tension** : en couplage alternatif, on additionne solaire et batterie. [Seuils, 26/11/2026](https://www.photovoltaique.info/fr/realiser-une-installation/raccordement/bien-choisir-sa-puissance-de-raccordement/connaitre-les-seuils-techniques-et-reglementaires/) [S]. Or 83 centrales sur 147 font 100 à 250 kW [C].
-- **Coût de raccordement d'une batterie ajoutée** : aucun montant type trouvé, devis Enedis nécessaire. Un minimum se calcule pour un raccordement neuf en moyenne tension : partie 9, projets GitHub.
+- **Seuil de 250 kVA en basse tension** : en couplage alternatif, on additionne solaire et batterie. [Seuils, 26/11/2026](https://www.photovoltaique.info/fr/realiser-une-installation/raccordement/bien-choisir-sa-puissance-de-raccordement/connaitre-les-seuils-techniques-et-reglementaires/) [S]. Or 83 centrales sur 147 font 100 à 250 kW [C]. Détail : partie 10.
+- **Coût de raccordement d'une batterie ajoutée** : aucun montant type trouvé, devis Enedis nécessaire. Règles, coûts évités et valeur retenue : partie 10.
 
 ### Sécurité
 - **Site classé** : déclaration au-delà de 600 kW de charge cumulés (rubrique 2925-2). [AIDA](https://aida.ineris.fr/reglementation/2925-ateliers-charge-daccumulateurs-electriques) [E]
@@ -364,3 +364,63 @@ Aucun projet trouvé sur une boucle française avec une batterie en réserve, ni
 - **Le prix d'achat est le levier le plus fort** : 254 €/kWh suffisent en normal, contre 328 en moyenne aujourd'hui.
 - **126 k€ garantis ne suffisent plus** : sans hausse avec l'inflation, avec les frais de réseau et l'impôt à payer. Il en faut 177, ou 159 avec un achat groupé.
 - Une garantie basse protège du prudent et coûte cher en optimiste : 9,6 au lieu de 18,5 %.
+
+## 10. Raccordement et ligne partagée avec le solaire, 02/01/2027
+Demandé par Florent : ajouter le raccordement, en tenant compte du partage avec le solaire.
+
+### Les règles
+- **Une batterie s'ajoute au raccordement d'une centrale existante.** Le contrat type d'Enedis en moyenne tension le prévoit. Dès que la puissance installée dépasse la puissance de raccordement, un appareil de bridage est obligatoire : solaire et batterie ne sortent jamais ensemble plus que prévu. [Enedis, modèle du 25/08/2026](https://www.enedis.fr/media/1987/download) [S]
+- **Basse tension : 250 kW au plus, solaire et batterie additionnés.** Au-delà, tout passe en moyenne tension. [Note CRE, 05/03/2026](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/260305_Note_PV_Stockage.pdf), p. 14-15 [S] ; [Enedis, PRO-RES_78E](https://www.enedis.fr/media/2177/download) [S]. La CRE envisage de changer ce seuil.
+- Une batterie branchée avant l'onduleur du solaire ne s'additionne pas. [photovoltaique.info](https://www.photovoltaique.info/fr/realiser-une-installation/raccordement/raccordement-36-kva/dispositif-de-stockage/) [S]. Piste non étudiée.
+- L'offre de raccordement à moindre prix, qui accepte des coupures, est interdite à une batterie ajoutée sur un point existant. [Enedis, NMO-RES_030E](https://www.enedis.fr/media/2173/download), § 11 [S]
+- Sur nos 147 centrales, 62 font de 151 à 250 kW : plus assez de place pour 100 kW de batterie. Toutes étaient déjà exclues par leur contrat [C].
+
+### Ce que le partage évite
+- **Une ligne neuve** : 200 m en moyenne tension coûtent environ 39 000 €, sans le poste. Barème d'Enedis V8, [CRE 2026-160](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/260728_2026-160_Bareme_de_raccordement_Enedis_Annexe.pdf), § 7.4 [S, C]
+- Un poste de transformation neuf : 17 787 à 42 545 €, même barème, § 18.1 [S].
+- Ajouter une batterie sur un site déjà raccordé se fait **sur devis**, même barème, § 14.4 [S]. Reprise d'étude : 464 à 3 418 €, § 14.6 [S].
+
+### Ce qui reste à payer
+- Étude, coffrets, câbles, protection, comptage. **Aucun prix français publié trouvé.**
+- Seul ordre de grandeur : 46 $/kW de raccordement et 12 de permis, batterie commerciale, [NREL, 2021](https://atb.nlr.gov/electricity/2021/commercial_battery_storage) [E].
+- Retenu : 50 €/kW, 20 si tout est déjà là, 150 avec un transformateur à changer. **Supposé**, à remplacer par le devis.
+
+### Ce que le partage coûte
+- **La place.** Calcul demi-heure par demi-heure, prix réels de 2026 et courbe solaire de 2025 déjà dans l'app, solaire servi d'abord [C]. Part des recettes perdue par la batterie :
+
+| Centrale, par rapport à la batterie | 1 fois | 1,5 fois | 2 fois | 5 fois |
+|---|---|---|---|---|
+| L'opérateur connaît le soleil du lendemain | 7,2 % | non calculé | 4,0 % | non calculé |
+| Il réserve le plus fort soleil du mois | 10,4 % | 7,0 % | 5,8 % | 3,9 % |
+| **Retenu** | **7 %** | **5 %** | **4 %** | **3 %** |
+
+- **La puissance souscrite.** Une centrale n'en paie presque pas ; une batterie qui se charge au réseau, si. Tarif du 01/08/2026 : 14,85 €/kW par an en moyenne tension. [CRE 2026-105](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/260521_2026-105_Evolution_TURPE_7_HTA-BT.pdf), p. 24-26 [S]
+- La moitié suffit : 261 k€ net par MW, contre 260 pour toute la puissance et 251 sans rien [C].
+- **L'énergie.** 56 à 80 % de la charge vient du solaire sur place, sans rien payer au réseau. Le reste, aux heures choisies par la batterie, coûte 14 €/MWh en moyenne [C]. Les 7 €/MWh de la partie 9 étaient le tarif des heures les moins chères de l'année : trop optimiste.
+- Chez un voisin : ni l'un ni l'autre. Il souscrit déjà assez pour sa consommation, la taille de la batterie en vient.
+
+### Ce que cela change, centrale d'exemple [C]
+1 000 kW à une centrale de 2 365, 250 et 150 kW chez deux voisins, 10 % aux hôtes. Rendement de l'investisseur, en normal, chaque ligne ajoutée à la précédente.
+
+| | Rendement | Par an |
+|---|---|---|
+| Partie 9 | 2,4 % | +9 100 € |
+| Énergie au vrai tarif, solaire sur place déduit | 2,6 % | +9 900 € |
+| Puissance souscrite, **oubliée en partie 9** | 0,7 % | +2 600 € |
+| Place laissée au solaire | 0,0 % | 0 € |
+| **Raccordement, 50 €/kW** | **−1,2 %** | **−4 200 €** |
+
+| | Prudent | Normal | Optimiste |
+|---|---|---|---|
+| **Tout compté** | **jamais** | **−1,2 %** | **16,4 %** |
+| Raccordement à 20 €/kW | jamais | −0,5 % | 16,4 % |
+| Raccordement à 150 €/kW | jamais | −3,1 % | 12,6 % |
+| Achat groupé, 300 €/kWh | jamais | 0,7 % | 18,7 % |
+| Prix d'achat de 250 €/kWh | −19,3 % | 4,3 % | 24,0 % |
+| 126 k€/MW/an garantis 7 ans | jamais | 1,0 % | 8,3 % |
+| Garantie et achat groupé | jamais | 2,8 % | 9,8 % |
+| 1 400 kW à la centrale, rien aux hôtes | jamais | 1,3 % | 20,7 % |
+| Les deux voisins seuls, rien aux hôtes | −11,5 % | 0,5 % | 16,0 % |
+
+- Pour 8 % en normal : 209 €/kWh, batteries seules, ou 247 k€/MW/an garantis 7 ans.
+- **Vérifier d'abord le raccordement** : c'est le seul poste sans prix français, et il fait basculer le résultat.

@@ -62,6 +62,7 @@ Une consommation estimée (confiance B, C ou D) ou une courbe type se dit toujou
 
 ### 2. Quelle taille
 - Tailles proposées : 100, 150, 250, 500, 750, 1 000 kW. La plus grande qui ne dépasse pas la limite du site : 10e centile pour un voisin, puissance de la centrale pour la centrale.
+- **Basse tension** : solaire et batterie réunis s'arrêtent à 250 kW (`seuil_bt_kw`). Une centrale de 250 kW ou moins héberge donc au plus 250 kW moins sa puissance : 120 kW pour 130, rien au-dessus de 150. L'écran donne cette raison, pas « trop petite ». Une centrale de plus de 250 kW est déjà en moyenne tension : pas cette limite *(raccordement)*.
 - Groupe de départ : la centrale si elle est possible, et les trois plus grosses batteries de voisins. Les autres s'ajoutent par leur curseur, dans Paramètres.
 - Chaque taille se change de 10 en 10, de 100 kW à la limite du site, 1 000 kW au plus. 0 retire l'hôte ; aucun autre ne prend sa place tout seul. Un voisin qui refuse, que Florent retire du calcul, hors du cercle, qui signe ailleurs ou passe sous 100 kW laisse, lui, sa place au suivant dans le groupe de départ *(en codant)*. Au clavier, une flèche passe de 0 à 100 kW et retour. Une taille écrite au-dessus de la limite (consommation corrigée depuis) est ramenée à la dizaine sous la limite, et l'écran le dit. Limite passée sous 100 kW : l'hôte sort, et l'écran le dit.
 - Alerte si une centrale et des voisins sont réunis et que tous les sites font moins de 250 kW : la règle de RTE l'exclut.
@@ -69,28 +70,30 @@ Une consommation estimée (confiance B, C ou D) ou une courbe type se dit toujou
 - Une centrale déjà hôte dans le projet d'une autre reste proposée au départ sur sa propre fiche. Analyse et Paramètres disent qu'une batterie y est déjà prévue, et pour quelle centrale *(en codant)*.
 
 ### 3. L'argent
-Par an, de l'année 1 à 15, en euros de l'année, hors TVA et hors raccordement *(complété)*. « Hausse » = (1 + inflation)^(année − 2026) :
+Par an, de l'année 1 à 15, en euros de l'année, hors TVA *(complété, puis raccordement)*. « Hausse » = (1 + inflation)^(année − 2026) :
 - revenu brut (k€/MW) = (plancher + (départ − plancher) × (1 − baisse)^(année − 2026)) × hausse. La baisse et le plancher sont en euros de 2026, l'inflation s'ajoute ;
 - hôte à prix fixe : 7 k€/MW de moins, × hausse, chez lui seulement, toute l'étude. Le contrat vient de ce que l'app sait déjà du voisin (`f_<voisin>_contrat`) ; indexé ou inconnu : prix du marché ;
 - usure : revenu et énergie × (1 − usure × (rang de l'année − 1)) ;
-- **frais de réseau** = réglage en €/MWh × énergie tirée × hausse × usure. Énergie rendue : 2 h × 1,15 charge par jour × 365, soit 840 MWh par MW et par an ; énergie chargée : 988, à 85 % de rendement. **À la centrale, toute la charge est tirée du réseau : 988. Chez un voisin, seulement les pertes : 148**, car la batterie baisse sa consommation quand elle rend. À 7 €/MWh : 6,9 et 1,0 k€ par MW ;
-- recettes nettes d'un hôte = brut × (1 − part de l'agrégateur) − frais de réseau, jamais sous zéro, année par année : personne ne fait tourner une batterie à perte ;
+- **place laissée au solaire**, à la centrale seulement : la batterie passe par la ligne du solaire, sans dépasser la puissance déjà payée. Elle perd 7 % de ses recettes si la centrale fait sa taille, 5 % à 1,5 fois, 4 % à 2 fois, 3 % à 5 fois et plus, en ligne droite entre ces points (`partage`). Pas de perte sur une offre garantie : l'agrégateur paie ce qu'il promet *(raccordement)* ;
+- **frais de réseau** = (énergie × tarif × usure + puissance souscrite) × hausse. Puissance souscrite : à la centrale seulement, en €/kW de batterie et par an ; un voisin en paie déjà assez pour sa consommation *(raccordement)*. Énergie rendue : 2 h × 1,15 charge par jour × 365, soit 840 MWh par MW et par an ; énergie chargée : 988, à 85 % de rendement. **À la centrale, 60 % de la charge vient du solaire sur place et ne paie rien au réseau (`charge_solaire`) : il reste 395 MWh. Chez un voisin, seulement les pertes : 148**, car la batterie baisse sa consommation quand elle rend. À 14 €/MWh et 7,5 €/kW : 13,0 et 2,1 k€ par MW, avant inflation ;
+- recettes nettes d'un hôte = brut × (1 − place laissée au solaire) × (1 − part de l'agrégateur) − frais de réseau, jamais sous zéro, année par année : personne ne fait tourner une batterie à perte ;
 - avec une offre garantie, pendant sa durée : recettes nettes = offre − frais de réseau. Ni part d'agrégateur, ni usure, ni inflation ;
-- entretien = taux × achat × (1 + inflation)^(rang − 1) ;
+- entretien = taux × prix des batteries × (1 + inflation)^(rang − 1). Le raccordement n'en demande pas ;
 - **impôt** = taux × bénéfice. Bénéfice = recettes nettes × (1 − part des hôtes) − entretien − achat ÷ 15. Une perte se déduit des années suivantes ;
 - investisseur = recettes nettes × (1 − part des hôtes) − entretien − impôt. Année 0 : − achat ;
-- achat = Σ kWh × prix au kWh, en euros de 2026, gardé tel quel jusqu'à la mise en service : les batteries baissent, mais rien ne le garantit. Monté de 4 % en deux ans, le rendement normal de l'exemple tombe de 2,4 à 1,6 % *(complété)*. Le prix d'un devis s'il est écrit ; sinon le barème, à la taille du groupe entier si l'achat est groupé, à celle de chaque batterie sinon.
+- **raccordement** = réglage en €/kW × kW du groupe, payé une fois, l'année 0, avec les batteries, et amorti comme elles. Chez un voisin aussi : même étude, mêmes coffrets *(raccordement)* ;
+- achat = Σ kWh × prix au kWh, plus le raccordement. Batteries en euros de 2026, gardé tel quel jusqu'à la mise en service : les batteries baissent, mais rien ne le garantit. Monté de 4 % en deux ans, le rendement normal de l'exemple tombe de −1,2 à −2,0 % *(complété)*. Le prix d'un devis s'il est écrit ; sinon le barème, à la taille du groupe entier si l'achat est groupé, à celle de chaque batterie sinon.
 
 Pourquoi l'inflation : les 8 % visés sont un taux en euros courants. Les comparer à des recettes sans inflation noircissait le résultat. Pourquoi l'impôt : le plan complet de la centrale le compte déjà (`app/finance.js`).
 
-Rendu : solde moyen par an (somme des flux ÷ 15), rendement (`Finance.tri`), année de remboursement (celle à partir de laquelle le cumul reste positif jusqu'au bout), part de chaque hôte, avant son impôt. Cette part est une moyenne sur 15 ans : le voisin de 250 kW touche 4 300 € la première année et 1 300 € la dernière, pour 2 000 € en moyenne. Chaque écran le dit *(en codant)*. Trois scénarios : prudent, normal, optimiste.
+Rendu : solde moyen par an (somme des flux ÷ 15), rendement (`Finance.tri`), année de remboursement (celle à partir de laquelle le cumul reste positif jusqu'au bout), part de chaque hôte, avant son impôt. Cette part est une moyenne sur 15 ans : le voisin de 250 kW touche 4 000 € la première année et 1 100 € la dernière, pour 1 800 € en moyenne. Chaque écran le dit *(en codant)*. Trois scénarios : prudent, normal, optimiste.
 
 ### 4. Les calculs à l'envers
 - **Part maximale pour les hôtes** au rendement visé, par scénario, avec l'offre et le prix d'achat en cours. De 0,5 en 0,5. « Rien » a deux sens : il n'y arrive jamais, ou seulement s'il ne laisse rien. BP dit lequel ; Paramètres, qui montre aussi cette part, ne le dit pas *(en codant)*.
-- **Revenu moyen nécessaire**, constant sur 15 ans, pour se rembourser et pour le rendement visé. C'est un revenu brut : avant la part de l'agrégateur, avant celle des hôtes. Une offre déjà écrite n'y compte pas. C'est un prix du marché : un hôte à prix fixe y perd aussi ses 7 k€/MW. Constant en euros courants, comme la courbe du marché à côté. Sur la centrale d'exemple, 174 au lieu de 172 si les deux voisins sont à prix fixe *(en codant)*.
-- **Offre à demander** : le plus petit prix garanti, pendant la durée choisie, qui donne le rendement visé si le scénario prudent suit. Part de l'agrégateur déjà déduite, avant celle des hôtes. Elle remplace l'offre déjà écrite. Ce n'est pas une garantie contre tout : le prudent paie encore 56 k€/MW après l'offre, plus l'inflation. À 24, l'investisseur fait 4,4 %, pas 8 *(en codant)*. Elle est comptée sans hausse avec l'inflation, et ce prix couvre les frais de réseau, que l'investisseur paie lui-même : l'écran le dit *(complété)*. Le curseur monte à 500 : pour une offre d'un an, il en faudrait 797, hors de portée.
+- **Revenu moyen nécessaire**, constant sur 15 ans, pour se rembourser et pour le rendement visé. C'est un revenu brut : avant la part de l'agrégateur, avant celle des hôtes. Une offre déjà écrite n'y compte pas. C'est un prix du marché : un hôte à prix fixe y perd aussi ses 7 k€/MW. Constant en euros courants, comme la courbe du marché à côté. Sur la centrale d'exemple, 198 au lieu de 196 si les deux voisins sont à prix fixe *(en codant)*.
+- **Offre à demander** : le plus petit prix garanti, pendant la durée choisie, qui donne le rendement visé si le scénario prudent suit. Part de l'agrégateur déjà déduite, avant celle des hôtes. Elle remplace l'offre déjà écrite. Ce n'est pas une garantie contre tout : le prudent paie encore 56 k€/MW après l'offre, plus l'inflation. À 24, l'investisseur fait 6,0 %, pas 8 *(en codant)*. Elle est comptée sans hausse avec l'inflation, et ce prix couvre les frais de réseau, que l'investisseur paie lui-même : l'écran le dit *(complété)*. Le curseur monte à 500 : pour une offre de deux ans, il en faudrait 664 ; pour un an, rien ne suffit sous 1 000.
 - **Prix d'achat maximal**, en €/kWh pour tout le groupe, qui donne le rendement visé en normal : c'est la demande à faire à un vendeur de batteries. Sans offre garantie.
-- **Deux bases** : l'offre à demander est calculée en prudent, tout le reste en normal. L'écran le dit à côté de chaque nombre. À 254 €/kWh sans offre, le normal donne 8 % mais le prudent −3,8 % *(en codant)*.
+- **Deux bases** : l'offre à demander est calculée en prudent, tout le reste en normal. L'écran le dit à côté de chaque nombre. À 209 €/kWh sans offre, le normal donne 8 % mais le prudent −14,9 % *(en codant)*.
 - Un prix qui « donne le rendement visé » laisse aussi le total des 15 ans à zéro ou plus : une offre courte et haute, suivie de pertes, ne compte pas *(en codant)*.
 
 ### 5. L'énergie
@@ -112,7 +115,9 @@ Règles :
 | Départ 2026, k€/MW/an | 349 | 349 | 349 | somme des sept marchés, voir plus bas *(complété)* |
 | Baisse par an, %, hors inflation | 65 | 29 | 9 | Grande-Bretagne, 2022 à 2023 ; mesuré en France 2025 à 2026, 28 % en euros courants ; analystes cités par Solmeria, 70 à 80 % de moins de 2026 à 2040 *(complété)* |
 | Plancher, k€/MW/an, euros de 2026 | 56 | 72 | 95 | calculé, prix 2024 à 2026 |
-| Frais de réseau, €/MWh tirés | 7 | 7 | 7 | CRE, 05/03/2026 : 7 à 20 en moyenne tension, heures creuses *(complété)* |
+| Énergie prise au réseau, €/MWh | 27 | 14 | 14 | tarif d'Enedis du 01/08/2026 : 14 en moyenne tension aux heures que la batterie choisit, 27 en basse tension, calculé sur 2026 *(raccordement)* |
+| Puissance souscrite, €/kW par an, à la centrale | 15 | 7,5 | 6 | même tarif : toute la puissance, la moitié, la moitié en été aux heures creuses *(raccordement)* |
+| Raccordement, €/kW, une fois | 150 | 50 | 20 | **supposé** : aucun prix français publié trouvé. À remplacer par le devis d'Enedis et de l'installateur *(raccordement)* |
 | Inflation, % par an | 2 | 2 | 2 | cible de la Banque centrale européenne *(complété)* |
 | Impôt, % du bénéfice | 25 | 25 | 25 | Code général des impôts, article 219 *(complété)* |
 | Part de l'agrégateur, % | 20 | 20 | 20 | vendeurs, 15 à 35 |
@@ -140,7 +145,7 @@ Règles :
 | **Total** | **349** | |
 
 - Calculé : les quatre marchés optimisés ensemble, à 80 % du meilleur score possible, comme Modo (90 % avant). Détail : recherche, partie 9.
-- Les 58 k€ repris à Solmeria ne sont **pas vérifiés** par nous. Sans eux, le rendement normal de l'exemple passe de 2,4 à 1,0 %.
+- Les 58 k€ repris à Solmeria ne sont **pas vérifiés** par nous. Sans eux, le rendement normal de l'exemple passe de −1,2 à −2,5 %.
 
 **Une valeur écrite par Florent** remplace les trois scénarios, comme dans le business plan, sauf pour la baisse et le plancher : elle ne change que « Normal ». Sinon les trois scénarios deviendraient identiques. Si « Normal » sort alors de l'intervalle prudent à optimiste, l'écran le dit. Le curseur du plancher descend à 20, pour tester le mauvais cas : environ 24 avant 2021 *(en codant)*.
 
@@ -151,7 +156,7 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 |---|---|
 | Analyse | « Une batterie commune ? » (une phrase, trois scénarios, règle provisoire, tailles, part des hôtes), « Ce qui ferait entrer l'investisseur », « Où la règle le permet » |
 | Prospect | « Qui peut rejoindre la batterie commune », « Ce que chaque site consomme 90 % du temps », « À demander » |
-| BP | L'investisseur, les hôtes, part maximale, revenu nécessaire, offre et prix d'achat à demander, les sept marchés de 2026 puis les saisons, première année (frais de réseau et impôt compris), effet sur la boucle |
+| BP | L'investisseur, les hôtes, part maximale, revenu nécessaire, offre et prix d'achat à demander, les sept marchés de 2026 puis les saisons, première année (place laissée au solaire, frais de réseau, raccordement et impôt compris), effet sur la boucle |
 | Paramètres | Résultat, partage, batteries, marché, offre d'agrégateur |
 
 - Les blocs viennent après ceux qui existent. Le haut de l'Analyse (`app/decision.js`) ne change pas : la batterie ne change pas le verdict de la centrale.
@@ -172,26 +177,27 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 
 ## Contrôles
 - `tests/test_batterie.py` recalcule en Python : tailles, flux, rendements, simulation d'énergie. Chaque réponse à l'envers est essayée dans ces flux, puis la valeur d'à côté, qui ne doit plus convenir. `tests/test_batterie_vue.py` : textes, états vides, aucun tiret long.
-- Cas de référence, 1 000 + 250 + 150 kW, 10 % aux hôtes : achat 918 000 €. Investisseur −30 700, +9 100, +94 400 € par an ; −8,7, 2,4 et 18,5 %. Hôtes en normal : 7 900, 2 000, 1 200 €. Offre 7 ans pour 8 % : 177, ou 159 en achat groupé. Revenu brut moyen nécessaire : 109 pour se rembourser, 172 pour 8 %. Prix d'achat maximal : 254 €/kWh, contre 328 en moyenne.
-- Frais de réseau, inflation et impôt à zéro, départ à 283, baisse de 28 et 15 : les anciens chiffres reviennent à l'euro près (−30 800, +4 700, +50 000 € ; 144, 130, 251). Un test le garde.
+- Cas de référence, 1 000 kW à une centrale de 2 365, 250 et 150 kW chez deux voisins, 10 % aux hôtes : 988 000 €, dont 70 000 de raccordement. Investisseur −66 900, −4 200, +84 300 € par an ; jamais remboursé, −1,2 % et 16,4 %. Hôtes en normal : 7 100, 1 800, 1 100 €. Offre 7 ans pour 8 % : 247, ou 229 en achat groupé. Revenu brut moyen nécessaire : 126 pour se rembourser, 196 pour 8 %. Prix d'achat maximal : 209 €/kWh, contre 328 en moyenne.
+- Raccordement, place laissée au solaire, frais de réseau, inflation et impôt à zéro, départ à 283, baisse de 28 et 15 : les anciens chiffres reviennent à l'euro près (−30 800, +4 700, +50 000 € ; 144, 130, 251). Un test le garde.
 - Ces chiffres vérifient le calcul, pas les hypothèses du marché.
 - Contrôlé le 02/01/2027 par des scripts jetables, sur les vraies données des deux zones : les 147 centrales avec `app/batterie.js`, ancien tableau retrouvé à l'identique, puis refait avec les nouveaux réglages ; un projet à deux producteurs, écran égal à un calcul à part ; les quatre onglets à 1280 et 375 px, clair et sombre ; chaque curseur, le clavier seul et un changement de zone. Chromium, doigt simulé : **aucun vrai téléphone**. La carte et les barèmes de la deuxième zone manquaient, ceux de la première les remplaçaient.
 
 ## Mesuré (estimé, chaque centrale seule, nombre de compteurs non compté)
 | Groupe | Centrales | Rendement normal, médian | Optimiste, médian |
 |---|---|---|---|
-| Centrale et voisins | 13 | 3,7 % | 19,7 % |
-| Centrale seule | 8 | 3,9 % | 20,8 % |
-| Voisins seuls | 36 | 3,6 % | 19,2 % |
+| Centrale et voisins | 13 | 1,3 % | 18,3 % |
+| Centrale seule | 8 | −0,8 % | 18,0 % |
+| Voisins seuls | 36 | 2,1 % | 18,3 % |
 | Aucun site | 90 | | |
 
-Refait le 02/01/2027 avec les sept marchés, les frais de réseau, l'inflation et l'impôt. Avant : 2,3, 3,4 et 1,4 % en normal. Les voisins seuls remontent le plus, en partie parce qu'ils ne paient le réseau que sur les pertes.
+Refait le 02/01/2027 avec le raccordement, la puissance souscrite et la place laissée au solaire. Avant : 3,7, 3,9 et 3,6 % en normal. La centrale perd le plus : elle souscrit de la puissance et laisse passer son solaire. **Le meilleur emplacement est donc chez un voisin.**
+- **Limite de 250 kW** : 62 centrales n'ont plus assez de place pour une batterie. Aucun groupe perdu : leur contrat les excluait déjà (56 en obligation d'achat, 6 à demander).
 - **Ces groupes ne s'additionnent pas** : 49 centrales se partagent les mêmes 26 sites.
 - Contrat : 21 centrales possibles, 106 en obligation d'achat, 20 à demander.
 - Solaire partagé : avec les voisins gardés par l'app, aucune batterie ne se paie ainsi. Sur les 5 centrales qui en ont : gain au plus de 4 700 à 8 100 € par an pour 53 200 € de coût sur 3, gain inconnu sur une, faute de puissance crête, tout le solaire déjà partagé sur la dernière.
 - Compteurs, déduits de la classe de puissance : sur 57 gros sites des deux zones, 23 ont un seul compteur, 3 en ont plusieurs, 31 restent à vérifier. Ces chiffres baisseront sans doute.
 
-**Aucun groupe n'atteint 8 % en normal.** Le meilleur est à 5,4 %. Même avec 126 k€ garantis 7 ans et un achat groupé, le meilleur s'arrête à 6,8 %. L'offre à demander va de 151 à 168 k€ par MW garantis 7 ans pour la plupart des groupes. L'outil sert donc d'abord à préparer deux demandes : un prix garanti à un agrégateur, un prix groupé à un vendeur de batteries.
+**Aucun groupe n'atteint 8 % en normal.** Le meilleur est à 3,8 %, et 29 groupes sur 57 finissent au-dessus de zéro. Même avec 126 k€ garantis 7 ans et un achat groupé, le meilleur s'arrête à 5,2 %. L'offre à demander va de 196 à 243 k€ par MW garantis 7 ans pour la plupart des groupes. L'outil sert donc d'abord à préparer deux demandes : un prix garanti à un agrégateur, un prix groupé à un vendeur de batteries.
 
 ## Choix de Claude, à corriger
 1. L'investisseur paie aussi la batterie de la centrale.
@@ -201,8 +207,10 @@ Refait le 02/01/2027 avec les sept marchés, les frais de réseau, l'inflation e
 5. Un scénario prudent en plus des deux de l'app : ici l'investisseur peut tout perdre.
 6. Une adresse à plusieurs compteurs : limite divisée par leur nombre.
 7. Impôt à 25 %, le taux normal. Le vrai dépend de la société de l'investisseur : 0 dans Paramètres donne le résultat avant impôt. Le calcul suppose qu'elle n'a aucun autre bénéfice : les pertes des dernières années ne lui servent à rien. Sinon le résultat serait un peu meilleur *(complété)*.
-8. Le même frais de réseau, 7 €/MWh, dans les trois scénarios : le bas de la fourchette, car la batterie choisit ses heures. À 20, le rendement normal de l'exemple tombe à −0,6 %. Un voisin en basse tension paierait 15 à 43 *(complété)*.
-9. L'usure reste à 2,2 points par an. Le modèle public du NREL donne 1,1 à 1,6 : à 1,3, le rendement normal de l'exemple passe à 3,6 % *(complété)*.
+8. **Corrigé** *(raccordement)* : le premier calcul prenait 7 €/MWh, le tarif des heures les moins chères de l'année, et oubliait la puissance souscrite à la centrale. C'est elle qui pèse : le rendement normal de l'exemple passe de 2,6 à 0,7 % avant raccordement.
+9. L'usure reste à 2,2 points par an. Le modèle public du NREL donne 1,1 à 1,6 : à 1,3, le rendement normal de l'exemple passe de −1,2 à 0,4 % *(complété)*.
+10. La batterie ne souscrit que la moitié de sa puissance. Calcul sur les prix de 2026, batterie de 1 MW à une centrale de 2,4 MW : toute la puissance rapporte 260 k€ net, la moitié 261, rien du tout 251. Au plancher : 57, 63 et 62 *(raccordement)*.
+11. Aucune augmentation de la puissance de raccordement de la centrale. C'est tout l'intérêt de partager la ligne du solaire *(raccordement)*.
 
 ## Petits défauts connus, 02/01/2027
 Trouvés par les relectures, laissés en l'état. Aucun ne fausse un montant.
@@ -215,14 +223,18 @@ Trouvés par les relectures, laissés en l'état. Aucun ne fausse un montant.
 - Une batterie arrêtée, car ses frais dépassent ce qu'elle rapporte, compte zéro sans que l'écran le dise. Cas extrêmes seulement : plancher et frais de réseau à 20, ou offre garantie à 7.
 
 ## Ce qui peut fausser un montant, 02/01/2027
-- **Plancher et meilleur score** : les 72 viennent d'une revente parfaitement prévue, sans les 80 % appliqués au départ. En face, ce plancher compte zéro pour les réserves et pour le jour même. À 80 %, il serait de 59 au lieu de 72 : les 13 d'écart reviennent à supposer qu'il reste 13 k€ de réserve sur les 290 d'aujourd'hui, moins que ce qu'attendent les analystes en 2040 (20 à 30 %). Gardé. Avec 47, 59 et 78 au lieu de 56, 72 et 95, l'exemple donne −12,8, −0,4 et 17,7 %.
+- **Plancher et meilleur score** : les 72 viennent d'une revente parfaitement prévue, sans les 80 % appliqués au départ. En face, ce plancher compte zéro pour les réserves et pour le jour même. À 80 %, il serait de 59 au lieu de 72 : les 13 d'écart reviennent à supposer qu'il reste 13 k€ de réserve sur les 290 d'aujourd'hui, moins que ce qu'attendent les analystes en 2040 (20 à 30 %). Gardé. Avec 47, 59 et 78 au lieu de 56, 72 et 95, l'exemple donne jamais remboursé, −4,6 et 15,6 %.
 - Hôte à prix fixe : ses 7 k€/MW de retrait contiennent déjà le réseau sur les pertes. Il est donc compté deux fois, pour environ 1 k€/MW.
 - Accise sur les pertes chez un voisin : règle non trouvée, non comptée. Au plus 4 à 5 k€/MW par an, au tarif plein de 26 à 31 €/MWh.
+- **Raccordement, 50 €/kW** : l'hypothèse la plus faible de ce lot. De 20 à 150, le rendement normal de l'exemple va de −0,5 à −3,1 %. Un transformateur à remplacer ferait bien plus *(raccordement)*.
+- Même tarif de réseau pour tous les sites : une centrale en basse tension paie plus que 14 €/MWh, et les 62 centrales de 150 à 250 kW n'hébergent rien. Le scénario prudent porte ce tarif de basse tension *(raccordement)*.
+- Place laissée au solaire : calculée avec les prix de 2026 et une courbe solaire de 2025, la plus courante des deux zones, pas celle de chaque centrale. Au plus haut, 10 % au lieu de 7 pour une centrale de la taille de la batterie *(raccordement)*.
+- Frais de gestion et de comptage du réseau : non comptés, quelques centaines d'euros par site *(raccordement)*.
 
 ## Hors de ce lot
 - Excel, PDF du producteur, carte de France, tri de l'accueil par batterie, analyse et questions à Claude.
 - Liste des 57 sites assez gros pour une batterie, avec ou sans centrale (environ 15 MW sur les deux zones, 31 ne sont voisins d'aucune centrale). **Sans doute le meilleur lot suivant** : la réserve ne dépend pas de la boucle.
-- **Emprunt.** Il n'améliore le résultat que si la batterie rapporte plus qu'il ne coûte. En normal, l'exemple rapporte 2,4 % : s'endetter le ferait baisser. À revoir avec une offre garantie.
-- Puissance souscrite évitée, raccordement, impôts locaux.
+- **Emprunt.** Il n'améliore le résultat que si la batterie rapporte plus qu'il ne coûte. En normal, l'exemple perd 1,2 % par an : s'endetter creuserait la perte. À revoir avec une offre garantie.
+- Puissance souscrite évitée chez un voisin, impôts locaux, ligne neuve ou transformateur neuf, batterie branchée avant l'onduleur (couplage continu) : sa puissance ne s'ajoute pas à celle du solaire, piste pour les centrales de 150 à 250 kW.
 - Tarif de réseau « injection-soutirage » : réservé au stockage seul, pas aux batteries d'une boucle.
 - Contrats entre investisseur et hôtes, pilotage, suivi des recettes : hors du périmètre de l'outil.

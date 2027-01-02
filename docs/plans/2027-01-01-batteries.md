@@ -10,7 +10,7 @@
 
 **Spec:** `docs/specs/2027-01-01-batteries.md`. Sources : `docs/recherches/2027-01-01-batteries.md`.
 
-**Statut :** validé par Florent, 01/01/2027.
+**Statut :** validé par Florent, 01/01/2027. Complété le 02/01/2027 par deux lots demandés ensuite : sept marchés, réseau, inflation et impôt, puis raccordement et ligne partagée. Leurs chiffres et leurs règles sont dans la conception, qui fait foi.
 
 ## Pour Florent : ce que tu auras
 

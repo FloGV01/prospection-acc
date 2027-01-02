@@ -1,8 +1,8 @@
 /* Une batterie commune, payée par un tiers investisseur : qui peut l'héberger, de quelle taille, ce que chacun y gagne et quel prix demander. Aucun écran ici.
    Testé par tests/test_batterie.py. Règles : docs/specs/2027-01-01-batteries.md. cfg : [batterie] de config.toml. */
 const Batterie = ((B, F) => {
-  /* Des données préparées avant les marchés détaillés n'ont ni frais de réseau, ni inflation, ni impôt : rien ne s'affiche tant qu'elles n'ont pas été refaites, plutôt que de faux zéros. */
-  const reglages = b => b?.marches ? b : null;
+  /* Des données préparées avant les marchés détaillés, puis avant le raccordement, n'ont pas tous les coûts : rien ne s'affiche tant qu'elles n'ont pas été refaites, plutôt que de faux zéros. */
+  const reglages = b => b?.marches && b.partage ? b : null;
   /* [prudent, normal, optimiste] pour chaque réglage. Une valeur de Florent, pour cette centrale d'abord, sinon pour toutes, remplace les trois.
      normal_seul : elle ne change que « normal », sinon les trois scénarios deviendraient identiques. */
   const lire = (cfg, corrections, id) => Object.fromEntries(cfg.reglages.map(r => {
@@ -29,12 +29,14 @@ const Batterie = ((B, F) => {
   /* Une taille écrite, de 10 en 10 : jamais entre zéro et la plus petite batterie. */
   const arrondir = (kw, cfg) => kw < cfg.kw_min / 2 ? 0 : Math.max(cfg.kw_min, auPas(kw, cfg));
 
-  /* permis : ce que dit le contrat de vente. Un voisin n'en a pas. */
-  const deCentrale = (p, cfg, annee) => ({ cle: p.id, centrale: true, limite: Math.min(cfg.kw_max, Math.floor(p.kw)), permis: contrat(p, annee), compteurs: null, averifier: false, fixe: false, boucle: true, etat: null, kwh_an: null, source: null, secteur: null, confiance: null, courbe: false });
+  /* La place qu'une centrale laisse à une batterie sur sa ligne. En basse tension, solaire et batterie s'additionnent : passer le seuil voudrait dire se raccorder à neuf. */
+  const place = (kw, cfg) => kw > cfg.seuil_bt_kw ? kw : Math.min(kw, cfg.seuil_bt_kw - kw);
+  /* permis : ce que dit le contrat de vente. Un voisin n'en a pas. solaire : la puissance de la centrale, pour savoir ce que la ligne partagée fait perdre. */
+  const deCentrale = (p, cfg, annee) => ({ cle: p.id, centrale: true, solaire: p.kw, limite: Math.min(cfg.kw_max, Math.floor(place(p.kw, cfg) + 1e-6)), permis: contrat(p, annee), compteurs: null, averifier: false, fixe: false, boucle: true, etat: null, kwh_an: null, source: null, secteur: null, confiance: null, courbe: false });
   /* La batterie se pose derrière un seul compteur. Une adresse mesurée par Enedis peut en réunir plusieurs ; une vraie courbe vient d'un seul. */
   function deVoisin(v, cfg, moteur, gardes) {
     const courbe = !!v.courbe, compteurs = v.compteurs >= 1 ? v.compteurs : null, sorte = v.signe?.sorte, kw = moteur.talon(v, cfg.talon) / (courbe ? 1 : compteurs ?? 1);
-    return { cle: v.cle, centrale: false, limite: Math.min(cfg.kw_max, Math.floor(kw + 1e-6)), permis: "possible", compteurs, averifier: !courbe && compteurs !== 1, fixe: sorte ? sorte === "fixe" : null, boucle: gardes.has(v.cle), etat: v.etat ?? null, kwh_an: v.kwh_an, source: v.source ?? null, secteur: v.secteur ?? null, confiance: v.confiance ?? null, courbe };
+    return { cle: v.cle, centrale: false, solaire: null, limite: Math.min(cfg.kw_max, Math.floor(kw + 1e-6)), permis: "possible", compteurs, averifier: !courbe && compteurs !== 1, fixe: sorte ? sorte === "fixe" : null, boucle: gardes.has(v.cle), etat: v.etat ?? null, kwh_an: v.kwh_an, source: v.source ?? null, secteur: v.secteur ?? null, confiance: v.confiance ?? null, courbe };
   }
 
   /* e : rendu d'Affinage.calculer, avec le détail. annee : mise en service. tailles : { hôte: kW } écrites pour cette centrale ou ce projet, 0 pour un hôte retiré.
@@ -48,12 +50,12 @@ const Batterie = ((B, F) => {
     const vus = [
       ...(e.centrale.producteurs || [e.centrale]).map(p => deCentrale(p, cfg, annee)),
       ...lus.filter(h => !ECARTES.includes(h.etat)),
-    ].map(({ permis, ...h }) => ({ ...h, refus: h.limite < cfg.kw_min ? "petit" : permis === "possible" ? null : permis }));
+    ].map(({ permis, ...h }) => ({ ...h, refus: h.limite < cfg.kw_min ? h.solaire >= cfg.kw_min ? "tension" : "petit" : permis === "possible" ? null : permis }));
     const libres = vus.filter(h => !h.refus), depart = new Set([...libres.filter(h => h.centrale), ...libres.filter(h => !h.centrale && !pris[h.cle]).slice(0, cfg.voisins_max)].map(h => h.cle));
     const l = vus.map(h => {
       const maxi = auPas(h.limite, cfg), ecrite = tailles[h.cle] ?? null, voulue = ecrite === null ? null : arrondir(ecrite, cfg), propose = h.refus ? 0 : Math.max(0, ...cfg.tailles.filter(t => t <= h.limite));
       const kw = h.refus ? 0 : voulue === null ? depart.has(h.cle) ? propose : 0 : Math.min(voulue, maxi);
-      return { ...h, maxi, propose, kw, ecrite, reduite: h.refus === "petit" ? voulue > 0 : !h.refus && ecrite > h.limite, pris: pris[h.cle] ?? null };
+      return { ...h, maxi, propose, kw, ecrite, reduite: ["petit", "tension"].includes(h.refus) ? voulue > 0 : !h.refus && ecrite > h.limite, pris: pris[h.cle] ?? null };
     });
     return { possibles: l.filter(h => !h.refus), exclus: l.filter(h => h.refus), ecartes: lus.filter(h => ECARTES.includes(h.etat) && h.limite >= cfg.kw_min), total: voisins.length };
   }
@@ -83,41 +85,47 @@ const Batterie = ((B, F) => {
   }
 
   /* ---------- L'argent ---------- */
-  /* groupe : les hôtes retenus, kw au-dessus de zéro. h : une valeur par réglage, celles d'un seul scénario. En euros courants par an, hors TVA et hors raccordement. */
+  /* groupe : les hôtes retenus, kw au-dessus de zéro. h : une valeur par réglage, celles d'un seul scénario. En euros courants par an, hors TVA.
+     Un hôte à la centrale partage la ligne du solaire : il ne paie ni ligne neuve ni puissance d'injection, mais il laisse passer le solaire d'abord. */
   const somme = l => l.reduce((s, x) => s + x, 0), puissance = groupe => somme(groupe.map(x => x.kw));
-  /* Le barème, en €/kWh : en ligne droite entre les points de cfg.cout, constant avant le premier et après le dernier. */
-  function cout(kw, cfg) {
-    const l = cfg.cout, i = l.findIndex(([x]) => kw <= x); if (i < 1) return l.at(i)[1];
-    const [[a, avant], [b, apres]] = [l[i - 1], l[i]]; return avant + (apres - avant) * (kw - a) / (b - a);
+  /* En ligne droite entre des points [x, y], constant avant le premier et après le dernier. */
+  function droite(l, x) {
+    const i = l.findIndex(([a]) => x <= a); if (i < 1) return l.at(i)[1];
+    const [[a, avant], [b, apres]] = [l[i - 1], l[i]]; return avant + (apres - avant) * (x - a) / (b - a);
   }
+  /* Le barème, en €/kWh. */
+  const cout = (kw, cfg) => droite(cfg.cout, kw);
+  /* La part des recettes du marché perdue, de 0 à 1, parce que le solaire occupe la ligne : plus la centrale est grosse face à la batterie, plus il reste de place. */
+  const perte = (x, cfg) => x.centrale ? droite(cfg.partage, x.solaire / x.kw) / 100 : 0;
   /* Le prix au kWh de chaque batterie : celui du devis, sinon le barème, à la taille du groupe entier si l'achat est groupé. */
   const prixDe = (groupe, h, cfg) => groupe.map(x => h.bat_prix || cout(h.bat_groupe ? puissance(groupe) : x.kw, cfg));
   const indice = (h, n) => (1 + h.bat_inflation / 100) ** n;
   /* Ce que le marché paie cette année-là, en k€ par MW, donc en € par kW. En euros de l'année : la baisse et le plancher sont en euros du départ, l'inflation s'ajoute. */
   const marche = (h, an, cfg) => (h.bat_plancher + (h.bat_depart - h.bat_plancher) * (1 - h.bat_baisse / 100) ** (an - cfg.annee_prix)) * indice(h, an - cfg.annee_prix);
-  /* Ce qu'une batterie tire du réseau en plus, par an, en MWh par kW : toute sa charge à la centrale, seulement ses pertes chez un voisin, dont elle baisse la consommation quand elle rend. */
-  const tire = (x, cfg) => { const rendu = cfg.heures * cfg.cycles * 365 / 1000, charge = rendu / (cfg.rendement / 100); return x.centrale ? charge : charge - rendu; };
+  /* Ce qu'une batterie tire du réseau en plus, par an, en MWh par kW : à la centrale, sa charge moins ce que le solaire sur place lui donne ; chez un voisin, seulement ses pertes, car elle baisse sa consommation quand elle rend. */
+  const tire = (x, cfg) => { const rendu = cfg.heures * cfg.cycles * 365 / 1000, charge = rendu / (cfg.rendement / 100); return x.centrale ? charge * (1 - cfg.charge_solaire / 100) : charge - rendu; };
 
-  /* Les recettes d'une année, rang de 1 à cfg.duree : ce que paie le marché, la part de l'agrégateur, les frais de réseau, et ce qui reste à partager. Une offre garantie vaut pour tout le groupe,
-     sa part déjà déduite, sans usure ni inflation ; les frais de réseau restent dus. Le retrait à prix fixe ne touche que son hôte. Contrat inconnu : prix du marché.
+  /* Les recettes d'une année, rang de 1 à cfg.duree : ce que paie le marché, ce que la ligne partagée avec le solaire fait perdre, la part de l'agrégateur, les frais de réseau, et ce qui reste à partager. Une offre garantie vaut pour tout le groupe,
+     sa part déjà déduite, sans usure, ni inflation, ni perte de place ; les frais de réseau restent dus : l'énergie tirée, et à la centrale la puissance souscrite, qu'un voisin paie déjà. Le retrait à prix fixe ne touche que son hôte. Contrat inconnu : prix du marché.
      Jamais sous zéro, hôte par hôte : personne ne fait tourner une batterie à perte. constant remplace le prix du marché et l'offre, avec les mêmes retraits. */
   function recettesDe(groupe, h, cfg, rang, constant) {
     const an = h.bat_annee + rang - 1, hausse = indice(h, an - cfg.annee_prix), use = 1 - h.bat_usure / 100 * (rang - 1), offre = constant === undefined && h.bat_garanti && rang <= h.bat_garanti_duree, prix = offre ? h.bat_garanti : constant ?? marche(h, an, cfg);
-    const r = { brut: 0, agregateur: 0, reseau: 0, nettes: 0 };
+    const r = { brut: 0, place: 0, agregateur: 0, reseau: 0, nettes: 0 };
     for (const x of groupe) {
-      const brut = offre ? prix : Math.max(0, prix - (x.fixe ? h.bat_fixe * hausse : 0)) * use, agregateur = offre ? 0 : brut * h.bat_agregateur / 100, reseau = h.bat_reseau * tire(x, cfg) * hausse * use, nettes = brut - agregateur - reseau;
-      if (nettes > 0) for (const [k, v] of Object.entries({ brut, agregateur, reseau, nettes })) r[k] += v * x.kw;
+      const brut = offre ? prix : Math.max(0, prix - (x.fixe ? h.bat_fixe * hausse : 0)) * use, place = offre ? 0 : brut * perte(x, cfg), agregateur = offre ? 0 : (brut - place) * h.bat_agregateur / 100;
+      const reseau = (h.bat_reseau * tire(x, cfg) * use + (x.centrale ? h.bat_abonnement : 0)) * hausse, nettes = brut - place - agregateur - reseau;
+      if (nettes > 0) for (const [k, v] of Object.entries({ brut, place, agregateur, reseau, nettes })) r[k] += v * x.kw;
     }
     return r;
   }
-  /* L'année 0 est l'achat. constant : un prix du marché en k€/MW, le même chaque année, facultatif. L'impôt : sur ce qui reste une fois l'achat étalé sur la durée étudiée ; une perte se déduit des années suivantes. */
+  /* L'année 0 est l'achat, raccordement compris ; l'entretien se compte sur les batteries seules. constant : un prix du marché en k€/MW, le même chaque année, facultatif. L'impôt : sur ce qui reste une fois l'achat étalé sur la durée étudiée ; une perte se déduit des années suivantes. */
   function flux(groupe, h, cfg, constant) {
-    const prix = prixDe(groupe, h, cfg), achat = somme(groupe.map((x, i) => x.kw * cfg.heures * prix[i])), recettes = [0], investisseur = [-achat], impots = [0]; let report = 0;
+    const prix = prixDe(groupe, h, cfg), batteries = somme(groupe.map((x, i) => x.kw * cfg.heures * prix[i])), raccordement = puissance(groupe) * h.bat_raccordement, achat = batteries + raccordement, recettes = [0], investisseur = [-achat], impots = [0]; let report = 0;
     for (let rang = 1; rang <= cfg.duree; rang++) {
-      const { nettes } = recettesDe(groupe, h, cfg, rang, constant), avant = nettes * (1 - h.bat_hotes / 100) - h.bat_entretien / 100 * achat * indice(h, rang - 1), benefice = avant - achat / cfg.duree, impot = Math.max(0, benefice - report) * h.bat_impot / 100;
+      const { nettes } = recettesDe(groupe, h, cfg, rang, constant), avant = nettes * (1 - h.bat_hotes / 100) - h.bat_entretien / 100 * batteries * indice(h, rang - 1), benefice = avant - achat / cfg.duree, impot = Math.max(0, benefice - report) * h.bat_impot / 100;
       report = Math.max(0, report - benefice); recettes.push(nettes); impots.push(impot); investisseur.push(avant - impot);
     }
-    return { achat, investisseur, recettes, impots };
+    return { achat, batteries, raccordement, investisseur, recettes, impots };
   }
 
   /* ---------- Les calculs à l'envers ---------- */
@@ -154,7 +162,7 @@ const Batterie = ((B, F) => {
   function etudier(groupe, hyp, cfg) {
     if (!groupe.length) return null;
     const cas = [0, 1, 2].map(i => Object.fromEntries(Object.entries(hyp).map(([cle, l]) => [cle, l[i]]))), [prudent, normal] = cas, annee = normal.bat_annee, kw = puissance(groupe), kwh = kw * cfg.heures, parts = groupe.map(x => x.kw / kw * 100);
-    const solde = f => somme(f.investisseur) / cfg.duree, { achat, recettes, impots } = flux(groupe, normal, cfg), { brut, agregateur, reseau, nettes } = recettesDe(groupe, normal, cfg, 1);
+    const solde = f => somme(f.investisseur) / cfg.duree, { achat, batteries, raccordement, recettes, impots } = flux(groupe, normal, cfg), { brut, place, agregateur, reseau, nettes } = recettesDe(groupe, normal, cfg, 1);
     const scenarios = cas.map((h, i) => {
       const f = flux(groupe, h, cfg), commune = somme(f.recettes) / cfg.duree * h.bat_hotes / 100;
       return { nom: ["prudent", "normal", "optimiste"][i], solde: solde(f), tri: F.tri(f.investisseur), retour: retour(f.investisseur, annee), hotes: parts.map(p => commune * p / 100) };
@@ -162,10 +170,10 @@ const Batterie = ((B, F) => {
     const centaines = (recette, p) => Math.round(recette * normal.bat_hotes / 100 * p / 100 / 100), moyenne = somme(recettes) / cfg.duree, declin = parts.map(p => centaines(recettes[1], p) > centaines(moyenne, p) && centaines(moyenne, p) > centaines(recettes.at(-1), p));
     /* Un contrat de voisin inconnu : le résultat s'il paie un prix fixe. */
     const fixe = groupe.some(x => x.fixe === null) ? cas.map(h => solde(flux(groupe.map(x => ({ ...x, fixe: x.fixe ?? true })), h, cfg))) : null;
-    const un = { brut, agregateur, reseau, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * achat, achat: achat / cfg.duree, impot: impots[1] }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
+    const un = { brut, place, agregateur, reseau, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * batteries, achat: achat / cfg.duree, impot: impots[1] }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
     return {
-      kw, kwh, achat, prix: prixDe(groupe, normal, cfg), prix_moyen: achat / kwh, prix_ensemble: cout(kw, cfg), parts, annee, scenarios, fixe, declin, marche_bas: Math.min(prudent.bat_depart, prudent.bat_plancher),
-      un: { ...un, reste: brut - agregateur - reseau - un.hotes - un.entretien - un.achat - un.impot },
+      kw, kwh, achat, raccordement, prix: prixDe(groupe, normal, cfg), prix_moyen: batteries / kwh, prix_ensemble: cout(kw, cfg), parts, annee, scenarios, fixe, declin, marche_bas: Math.min(prudent.bat_depart, prudent.bat_plancher),
+      un: { ...un, reste: brut - place - agregateur - reseau - un.hotes - un.entretien - un.achat - un.impot },
       courbe: [cfg.annee_prix, ...[0, 1, 2, 4, 7, 14].map(n => annee + n)].map(an => [an, marche(normal, an, cfg)]),
       part: cas.map(h => partMax(groupe, h, cfg)), part_deux: cas.map(h => partMax(groupe, { ...h, ...ENSEMBLE, ...repere(cfg) }, cfg)),
       necessaire: { rembourser: revenu(groupe, normal, cfg, 0), viser: revenu(groupe, normal, cfg, normal.bat_rendement) },
@@ -191,8 +199,8 @@ const Batterie = ((B, F) => {
     if (!e.gardes.length || !dedans.length) return { gardes: null, tous, annee: moteur.annee };
     /* Le prix complet que paient les voisins, selon ce que chacun reçoit. Le solaire chargé se vendait déjà : le producteur y renonce. Un prix inconnu le reste, et le gain avec lui. */
     const s = simuler(e.gardes, dedans), recu = somme(Object.values(s.par)), prix = recu ? somme(e.gardes.map(v => s.par[v.cle] * v.haut[1])) / recu : null, vente = e.plancher?.[1] ?? null;
-    const achat = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0));
-    return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * achat }, tous, annee: moteur.annee };
+    const batteries = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0)), achat = batteries + etude.raccordement * puissance(dedans) / etude.kw;
+    return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * batteries }, tous, annee: moteur.annee };
   }
   return { reglages, lire, contrat, suppose, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
 })(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));
