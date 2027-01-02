@@ -49,7 +49,7 @@
 **Interfaces:**
 - Produces: `reglages.json` contient `"batterie": cfg["batterie"]` ; `voisins.json` contient `compteurs`, `null` quand Enedis ne le donne pas (`Consommateur.compteurs: int | None = None`, ajouté à `VOISIN`).
 
-- [ ] **Step 1: tests qui échouent**
+- [x] **Step 1: tests qui échouent**
 
 ```python
 def test_le_nombre_de_compteurs_sort():            # test_consommateurs.py, avec l'aide « ligne » du fichier
@@ -66,8 +66,8 @@ def test_les_reglages_de_la_batterie():            # test_app.py
 
 Et dans le test qui lit déjà `reglages.json` : `reglages["batterie"] == CFG["batterie"]`.
 
-- [ ] **Step 2: les voir échouer** : `uv run pytest tests/test_consommateurs.py tests/test_app.py -q`.
-- [ ] **Step 3: écrire.** `[batterie]`, valeurs exactes :
+- [x] **Step 2: les voir échouer** : `uv run pytest tests/test_consommateurs.py tests/test_app.py -q`.
+- [x] **Step 3: écrire.** `[batterie]`, valeurs exactes :
 
 ```toml
 [batterie]
@@ -125,7 +125,7 @@ marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207
 | `bat_usure` | Mesuré sur des batteries de maison. Nature Energy, 2024. |
 | `bat_fixe` | Calculé sur les prix de 2024 à 2026 : ce que perd un site à prix fixe, même avec un opérateur. |
 
-- [ ] **Step 4: les voir passer**, puis commit « Batteries : réglages sourcés et nombre de compteurs ».
+- [x] **Step 4: les voir passer**, puis commit « Batteries : réglages sourcés et nombre de compteurs ».
 
 ### Task 2: l'énergie, dans le moteur
 
@@ -135,7 +135,7 @@ marche = [["Janvier à mars", 177], ["Avril à septembre", 381], ["Octobre", 207
 - Produces: `M.talon(v, centile = 10) -> kW` : valeur de rang ⌊n × centile / 100⌋ de la courbe triée, × 4 × `v.kwh_an`. Mémorisée par forme et par centile.
 - Produces: `M.stocker(centrale, voisins, batteries, rendement = 85) -> { surplus_kwh, charge: [kWh], rendu: [kWh] }`. `batteries` : `[{ kw, kwh, voisin? }]`, `voisin` absent à la centrale. Les deux listes suivent l'ordre reçu.
 
-- [ ] **Step 1: tests qui échouent.** Moteur de test : formes `PLAT` (tout à 1) et `NUIT` (0,2 sur les 12 premiers quarts d'heure, 1 ensuite), soleil `MIDI` égal à 1 de 12 h à 13 h. Voisin `PLAT` de 350 400 kWh, soit 10 kWh par quart d'heure.
+- [x] **Step 1: tests qui échouent.** Moteur de test : formes `PLAT` (tout à 1) et `NUIT` (0,2 sur les 12 premiers quarts d'heure, 1 ensuite), soleil `MIDI` égal à 1 de 12 h à 13 h. Voisin `PLAT` de 350 400 kWh, soit 10 kWh par quart d'heure.
 
 ```python
 def test_le_talon(brut):
@@ -153,8 +153,8 @@ def test_chez_un_voisin_elle_ne_rend_pas_plus_que_sa_consommation(brut):
     # surplus_kwh 131 400, charge [10 066.34], rendu [8 383] ; la même batterie à la centrale : charge [36 500], rendu [31 025]
 ```
 
-- [ ] **Step 2: les voir échouer** : `uv run pytest tests/test_batterie.py -q`.
-- [ ] **Step 3: écrire.** L'algorithme, qui n'est pas déterminé par les tests :
+- [x] **Step 2: les voir échouer** : `uv run pytest tests/test_batterie.py -q`.
+- [x] **Step 3: écrire.** L'algorithme, qui n'est pas déterminé par les tests :
 
 ```
 E = √(rendement / 100) ; pour chaque batterie q = kw / 4, réserve s = 0 ; Q = Σ q
@@ -165,7 +165,7 @@ pour chacun des 35 040 quarts d'heure, nuit comprise : d = production − Σ con
 
 La production passe par `soleil(lieu(centrale)).p` et `du(centrale)`, comme dans `partage`.
 
-- [ ] **Step 4: les voir passer**, puis commit « Batteries : puissance toujours consommée et simulation au quart d'heure ».
+- [x] **Step 4: les voir passer**, puis commit « Batteries : puissance toujours consommée et simulation au quart d'heure ».
 
 ### Task 3: enregistrer les tailles
 
@@ -176,7 +176,7 @@ La production passe par `soleil(lieu(centrale)).p` et `du(centrale)`, comme dans
 - Produces: `Projets.creer(id, infos, affinage, bp, repere, tailles = {})`.
 - Produces: `app.tailles` (`{}` au départ), `app.taillesDe(c) -> { hote: kW }` : celles du projet ouvert, sinon de la centrale.
 
-- [ ] **Step 1: tests qui échouent**
+- [x] **Step 1: tests qui échouent**
 
 ```python
 LIGNES = TRAVAIL | {"h_c1_a": {"valeur": 250}, "h_c1_c1": {"valeur": 0}, "b_c1_bat_hotes": {"valeur": 12}}
@@ -191,14 +191,14 @@ def test_une_taille_abimee_est_ignoree(valeur):
 
 Dans `tests/test_depot.py`, trois tests comparent l'objet entier de `depuisLignes` : y ajouter `"tailles": {}`. Dans `tests/test_onglets.py` : les deux appels à `Projets.creer`, dans `fiche.js` et `carte-france.js`, passent `app.tailles` ou `app.taillesDe`, sinon un projet perd les tailles sans erreur.
 
-- [ ] **Step 2: les voir échouer**, puis **Step 3: écrire.**
+- [x] **Step 2: les voir échouer**, puis **Step 3: écrire.**
   - `FORME` : ajouter `h_[A-Za-z0-9]+_[A-Za-z0-9]+`. Valeur gardée : nombre fini de 0 à 1 000.
   - `depuisLignes` : ajouter `h` à `"jcpboe"`, `h: "tailles"` à la table et `tailles: {}` à l'objet de départ d'un projet (`bruts`), sinon la première taille plante ; hors projet, un cas à part avant le dernier `else`, qui planterait avec « h ».
   - `Projets.lire` et `Projets.lignes` : `tailles`, avec le même filtre de 0 à 1 000.
   - Les deux créations : `Projets.creer(…, app.taillesDe(c))` dans `fiche.js` ; dans `carte-france.js`, `Projets.creer(…, app.bp[l.id], undefined, app.tailles[l.id])`.
   - Ajouter `h` aux trois expressions qui effacent : `app/affinage.js` (`supprimer`), `app/projets.js` (`supprimer`), `app/fiche.js` (`revenir`, projet ouvert).
   - `app/app.js` : `tailles` dans la liste comparée par `change()`, puis `app.tailles = tailles` ; compléter le commentaire des clés dans `affinage.js`.
-- [ ] **Step 4: les voir passer**, `uv run pytest tests/test_projets.py tests/test_affinage.py tests/test_depot.py tests/test_onglets.py -q`, puis commit « Batteries : une taille par hôte, pour une centrale ou un projet ».
+- [x] **Step 4: les voir passer**, `uv run pytest tests/test_projets.py tests/test_affinage.py tests/test_depot.py tests/test_onglets.py -q`, puis commit « Batteries : une taille par hôte, pour une centrale ou un projet ».
 
 ### Task 4: qui peut héberger
 
@@ -212,7 +212,7 @@ Dans `tests/test_depot.py`, trois tests comparent l'objet entier de `depuisLigne
   `Hote = { cle, centrale: bool, limite, propose, kw, ecrite: kW | null, reduite: bool, compteurs: n | null, averifier: bool, fixe: true | false | null, boucle: bool, pris: id | null, refus: null | "petit" | "achat" | "demander", kwh_an, source, secteur, confiance, courbe: bool }`. Les cinq derniers viennent du voisin, tels quels ; `null` et `false` pour une centrale.
 - Produces: `Batterie.pris({ tailles, projets, centrales }) -> { hote: id de l'autre centrale }`, `centrales` : tous les producteurs de la boucle affichée ; `Batterie.aussi(cle, centrales, siennes) -> n` ; `Batterie.alertes(groupe, annee, cfg) -> { essai: bool, certificats: null | "avant" | "pendant", petits: bool }`.
 
-- [ ] **Step 1: tests qui échouent.** `v(cle, kw, **champs)` : voisin `PLAT` de `kw × 8760` kWh.
+- [x] **Step 1: tests qui échouent.** `v(cle, kw, **champs)` : voisin `PLAT` de `kw × 8760` kWh.
 
 ```python
 def test_l_exemple(brut):      # centrale c1 de 2 365 kW avec complément, a 343,1 kW, b 160,6 kW, petit 93,99 kW
@@ -251,13 +251,13 @@ def test_les_alertes():
     # centrale 150 + voisin 150 -> petits ; centrale 250 + voisin 150 -> pas petits ; voisins seuls -> pas petits
 ```
 
-- [ ] **Step 2: les voir échouer**, puis **Step 3: écrire.**
+- [x] **Step 2: les voir échouer**, puis **Step 3: écrire.**
   - Voisins étudiés : `e.rangs` et `e.hors`, sauf les états `refus`, `retire`, `loin`, `ailleurs`. Limite : `⌊talon ÷ compteurs + 1e-6⌋`, 1 000 au plus ; pas de division si `v.courbe` existe. Centrale : `⌊kw⌋`, 1 000 au plus.
   - Ordre des `possibles` : centrales, puis voisins par limite décroissante, puis par `cle`. Au départ : chaque centrale possible et les `voisins_max` premiers voisins sans `pris`. Ce trio se calcule avant de lire les tailles écrites.
   - `fixe` : `v.signe.sorte === "fixe"`, `null` sans contrat connu, `false` pour une centrale. `boucle` : centrale, ou présent dans `e.gardes`.
   - Taille écrite au-dessus de la limite : la dizaine en dessous. Limite sous 100 kW : `refus: "petit"`, et `reduite` si une taille était écrite.
   - Contrat : les règles de la conception, dans l'ordre de son tableau. Un appel d'offres se reconnaît à `plancher.origine` (« appel d'offres », « lauréat ») ou à une `plancher.source` qui commence par « Appel d'offres simplifié », jamais au nom du contrat. `fin_loi` se compare au 1er janvier de `annee`.
-- [ ] **Step 4: les voir passer**, puis commit « Batteries : qui peut héberger, et de quelle taille ».
+- [x] **Step 4: les voir passer**, puis commit « Batteries : qui peut héberger, et de quelle taille ».
 
 ### Task 5: l'argent et les calculs à l'envers
 
@@ -271,7 +271,7 @@ def test_les_alertes():
 - Produces: `Batterie.energie({ moteur, e, groupe, etude, cfg, entretien }) -> { gardes, tous }` :
   `gardes = null | { nombre, batteries, deja_mwh, surplus_mwh, plus_mwh, prix, vente, gain, cout_an }`, avec les voisins gardés et les seules batteries dans la boucle ; `tous = null | { nombre, deja_mwh, surplus_mwh, plus_mwh }`, avec tous les voisins du cercle et tout le groupe.
 
-- [ ] **Step 1: tests qui échouent.** `REF` : 1 000 kW à la centrale, 250 chez a, 150 chez b, contrats connus au prix du marché.
+- [x] **Step 1: tests qui échouent.** `REF` : 1 000 kW à la centrale, 250 chez a, 150 chez b, contrats connus au prix du marché.
 
 ```python
 def test_le_cas_de_reference():
@@ -309,7 +309,7 @@ def test_l_energie_sans_personne(brut):
     # batterie chez w, écarté : absente de gardes, son achat aussi ; e.plancher None -> vente et gain None, jamais c.plancher.prix
 ```
 
-- [ ] **Step 2: les voir échouer**, puis **Step 3: écrire** les formules de la conception, partie 3, 4 et 5. Ce qu'elles ne disent pas :
+- [x] **Step 2: les voir échouer**, puis **Step 3: écrire** les formules de la conception, partie 3, 4 et 5. Ce qu'elles ne disent pas :
   - `retour` : première année à partir de laquelle le cumul reste positif jusqu'à la quinzième, sinon `null`.
   - `part` : le plus grand pas de 0,5 de 0 à 100 dont la valeur actuelle au rendement visé est positive ou nulle. `offre` : le plus petit entier de 1 à 1 000, scénario prudent. `prix_max` : le plus grand entier de 1 à 2 000, scénario normal. `necessaire` : par moitiés, de 0 à 2 000. Introuvable : `null`.
   - Ce que chacun garde d'une offre, d'un devis ou d'« Ensemble » déjà saisis :
@@ -328,7 +328,7 @@ def test_l_energie_sans_personne(brut):
   - `un` : année 1, normal. Sous offre, `brut` est l'offre et `agregateur` vaut 0.
   - `croise` : le solde normal sort de l'intervalle prudent à optimiste.
   - `energie`. Batteries de `gardes` : les hôtes avec `boucle`. Voisins de `tous` : `e.rangs`, et ceux de `e.hors` à l'état `prix` ou `optimum`. `deja` : `M.partage(e.centrale, voisins)`. `plus` : rendu à la centrale et chargé chez les voisins. `prix` : moyenne de `haut[1]` des voisins gardés, pondérée par ce qu'ils reçoivent. `vente` : `e.plancher[1]`, `null` si la crête ou le prix de vente est inconnu. `gain` : rendu × `prix` − charge × `vente`. `cout_an` : achat de ces seules batteries, aux prix de `etude.prix`, ÷ 15, plus l'entretien.
-- [ ] **Step 4: les voir passer**, puis commit « Batteries : gain de l'investisseur, part des hôtes et prix à demander ».
+- [x] **Step 4: les voir passer**, puis commit « Batteries : gain de l'investisseur, part des hôtes et prix à demander ».
 
 ### Task 6: les écrans
 
@@ -369,7 +369,7 @@ def test_l_energie_sans_personne(brut):
 
 Sous chaque curseur, son `source` de `config.toml`.
 
-- [ ] **Step 1: tests qui échouent.** Le cas de référence passe par les vraies fonctions de `batterie.js`.
+- [x] **Step 1: tests qui échouent.** Le cas de référence passe par les vraies fonctions de `batterie.js`.
 
 ```python
 def test_le_repere():      # mesures([...], undefined, 100) : <u class="repere"> à 100 / max ; sans repère, sortie identique à un témoin écrit
@@ -388,7 +388,7 @@ def test_toutes_les_centrales():      # portee "tous" et propres -> « Cette cen
 def test_sans_offre_possible():      # offre None, prix_max None -> « Aucun prix ne suffit. », pas de chiffre
 ```
 
-- [ ] **Step 2: les voir échouer**, **Step 3: écrire**, **Step 4: les voir passer**, puis commit « Batteries : les écrans ».
+- [x] **Step 2: les voir échouer**, **Step 3: écrire**, **Step 4: les voir passer**, puis commit « Batteries : les écrans ».
 
 ### Task 7: brancher la fiche
 
@@ -398,8 +398,8 @@ def test_sans_offre_possible():      # offre None, prix_max None -> « Aucun pri
 - Consumes: tout ce qui précède.
 - Produces: `app.batterie = p.batterie || null` dans `installer` ; quatre zones `bat-analyse`, `bat-prospect`, `bat-bp`, `bat-parametres` (classe `bat`), chacune en dernier dans son panneau.
 
-- [ ] **Step 1: tests qui échouent.** Dans `test_onglets.py` : les quatre zones existent, une seule fois, après les blocs actuels ; `batterie.js` vient après `moteur.js` et `finance.js`, `batterie-vue.js` après `schemas.js` et `plan.js`, les deux avant `fiche.js`. Dans `test_batterie_vue.py` : sans `cfg`, les quatre fonctions rendent `""`.
-- [ ] **Step 2: les voir échouer**, puis **Step 3: écrire.**
+- [x] **Step 1: tests qui échouent.** Dans `test_onglets.py` : les quatre zones existent, une seule fois, après les blocs actuels ; `batterie.js` vient après `moteur.js` et `finance.js`, `batterie-vue.js` après `schemas.js` et `plan.js`, les deux avant `fiche.js`. Dans `test_batterie_vue.py` : sans `cfg`, les quatre fonctions rendent `""`.
+- [x] **Step 2: les voir échouer**, puis **Step 3: écrire.**
   - `direBatteries()` : appelée par `rafraichir` et `allerOnglet`. Sans `app.batterie`, sans moteur ou sans `e`, les zones restent cachées. Seule la zone de l'onglet ouvert se calcule ; l'énergie, seulement dans BP. Seuls les appels à `stocker` restent en mémoire, tant que le groupe et `e` ne changent pas : le coût et le gain se refont à chaque fois.
   - Réglages lus par `Batterie.lire(app.batterie, app.plan(c), c.id)`. En mode « Toutes » : les réglages communs seuls.
   - Écrire : `A.ligne.bp(ecrireSur(portee), cle)` et `A.ligne.taille(app.portee_ecriture(c), hote)`. Champ vide : `null`.
@@ -408,15 +408,15 @@ def test_sans_offre_possible():      # offre None, prix_max None -> « Aucun pri
   - Un nouveau projet reçoit `app.taillesDe(c)` : sixième argument de `Projets.creer`.
   - L'état d'écran (`portee`, `ouvert`, `tout`) se vide aux deux endroits où `bpv` se vide : `remplir` et `changerProjet`.
   - `batDepart` est le seul geste qui efface les tailles hors projet. Hors projet, « Retour à l'estimation » ne touche pas à la batterie, comme il ne touche pas au business plan ; dans un projet, il efface tout ce qui est propre au projet, tailles comprises.
-- [ ] **Step 4: suite complète** : `uv run pytest -q`. Attendu : aucun nouvel échec. Un échec est connu sans les données : `test_preparer_estime_avec_toutes_les_mesures_puis_retire`.
-- [ ] **Step 5: commit** « Batteries : visibles dans les quatre onglets ».
+- [x] **Step 4: suite complète** : `uv run pytest -q`. Attendu : aucun nouvel échec. Un échec est connu sans les données : `test_preparer_estime_avec_toutes_les_mesures_puis_retire`.
+- [x] **Step 5: commit** « Batteries : visibles dans les quatre onglets ».
 
 ### Task 8: contrôler sur de vraies données, et documenter
 
 **Files:** Modify `CLAUDE.md`, `README.md` si une commande change, `docs/specs/2027-01-01-batteries.md` (écarts trouvés). Aucune donnée dans git.
 
-- [ ] **Step 1: données d'essai.** Chez Florent : `uv run python -m prospection.run --zone 240100883 preparer calculer exporter app`, puis `--zone 240100610`. Ailleurs : partir des fichiers de zone déjà publiés dans l'app et y ajouter `reglages.batterie` depuis `config.toml`, hors du dépôt.
-- [ ] **Step 2: comparer à la conception**, par un script jetable qui appelle `app/batterie.js` sur les 147 centrales, sans `compteurs` : 13 centrales avec voisins, 8 seules, 36 par leurs voisins, 90 sans site ; rendement normal médian 2,3, 3,4 et 1,4 % ; aucune à 8 %. Contrats : 21, 106, 20. Centrale d'exemple, `e` calculé comme dans l'app, gains minimums et durée compris (`installer`, `app/app.js`) : groupe 1 000, 250 et 150 kW ; `gardes` 5 voisins, 792, 1 988 et +541 MWh, gain 8 100 €, coût 53 200 € ; `tous` 17 voisins, 2 608, 172 et +144 MWh. Sur les 57 groupes : 52 sans voisin gardé. Tout écart s'explique avant de continuer.
-- [ ] **Step 3: à l'écran**, 1280 et 375 px, clair et sombre : les quatre onglets de la centrale d'exemple face à la maquette ; une centrale en obligation d'achat avec voisins ; une sans aucun site ; un projet à deux producteurs ; tirer chaque curseur, retirer puis remettre un hôte par son curseur, écrire un devis faux, changer de projet, annuler ; clavier seul. Aucune erreur dans la console, aucun débordement.
-- [ ] **Step 4: documenter.** `CLAUDE.md` : `app/batterie.js` et `app/batterie-vue.js`, les lignes `h_…` et `b_…_bat_…`, et la règle « réserve et solaire partagé jamais additionnés ».
+- [x] **Step 1: données d'essai.** Chez Florent : `uv run python -m prospection.run --zone 240100883 preparer calculer exporter app`, puis `--zone 240100610`. Ailleurs : partir des fichiers de zone déjà publiés dans l'app et y ajouter `reglages.batterie` depuis `config.toml`, hors du dépôt.
+- [x] **Step 2: comparer à la conception**, par un script jetable qui appelle `app/batterie.js` sur les 147 centrales, sans `compteurs` : 13 centrales avec voisins, 8 seules, 36 par leurs voisins, 90 sans site ; rendement normal médian 2,3, 3,4 et 1,4 % ; aucune à 8 %. Contrats : 21, 106, 20. Centrale d'exemple, `e` calculé comme dans l'app, gains minimums et durée compris (`installer`, `app/app.js`) : groupe 1 000, 250 et 150 kW ; `gardes` 5 voisins, 792, 1 988 et +541 MWh, gain 8 100 €, coût 53 200 € ; `tous` 17 voisins, 2 608, 172 et +144 MWh. Sur les 57 groupes : 52 sans voisin gardé. Tout écart s'explique avant de continuer.
+- [x] **Step 3: à l'écran**, 1280 et 375 px, clair et sombre : les quatre onglets de la centrale d'exemple face à la maquette ; une centrale en obligation d'achat avec voisins ; une sans aucun site ; un projet à deux producteurs ; tirer chaque curseur, retirer puis remettre un hôte par son curseur, écrire un devis faux, changer de projet, annuler ; clavier seul. Aucune erreur dans la console, aucun débordement.
+- [x] **Step 4: documenter.** `CLAUDE.md` : `app/batterie.js` et `app/batterie-vue.js`, les lignes `h_…` et `b_…_bat_…`, et la règle « réserve et solaire partagé jamais additionnés ».
 - [ ] **Step 5: suite complète**, commit « Batteries : contrôle sur les deux zones et documentation », puis relecture de toute la branche par un agent neuf.
