@@ -14,10 +14,12 @@ const Affinage = R("affinage"), Bp = R("bp"), Projets = R("projets"), Calculs = 
 const Z = {}, envois = [], erreurs = [], dits = [], listes = [], console = { error: x => erreurs.push(x.message) }; let simulations = 0;
 const ecouteurs = [], ecouter = { addEventListener: (type, f) => ecouteurs.push([type, f]) }, document = { activeElement: null, ...ecouter };
 const element = id => ({ id, html: "", textContent: "", lus: [], scrollTop: 0, attributs: {}, caler(v) { this.choisi = v; }, setAttribute(k, v) { this.attributs[k] = v; }, contains: z => !!z?.dedans, focus() { document.activeElement = this; } });
-for (const s of ["#bat-corps", "#bat-resultat", "#bat-onglets", "#bat-titre h2", "#bat-titre p", "#bat-annulation", "#bat-garde", "#fiche-batterie .defile", ...Onglets.NOMS.map(([k]) => "#bat-o-" + k)]) Z[s] = element(s); Z["#fiche-batterie"] = ecouter; const cases = []; Z["#batteries"] = { ...element("#batteries"), addEventListener: (type, f) => cases.push(f) }; Z["#bat-barre"] = element("#bat-barre");
+for (const s of ["#b-batteries", "#accueil .defile", "#bat-corps", "#bat-resultat", "#bat-onglets", "#bat-titre h2", "#bat-titre p", "#bat-annulation", "#bat-garde", "#fiche-batterie .defile", ...Onglets.NOMS.map(([k]) => "#bat-o-" + k)]) Z[s] = element(s); Z["#fiche-batterie"] = ecouter; const cases = []; Z["#batteries"] = { ...element("#batteries"), addEventListener: (type, f) => cases.push(f) }; Z["#bat-barre"] = element("#bat-barre");
 const minuteurs = [], passer = () => { while (minuteurs.length) minuteurs.shift()(); }, setTimeout = (f, n, ...a) => minuteurs.push(() => f(...a));
 const emettre = (type, target, plus = {}) => { for (const [t, f] of ecouteurs) if (t === type) f({ target, preventDefault() {}, ...plus }); };
-const Outils = { $: s => Z[s] || null, $$: (s, z) => z.lus, segments() {}, remplacer: (z, h) => { z.html = h; }, fleches() {}, dire: (z, t) => { if (t) dits.push(t); }, ENREGISTRE: { ok: "Enregistré", envoi: "Envoi" } };
+const Outils = { $: s => Z[s] || null, $$: (s, z) => z?.lus || lignesListe(), segments() {}, remplacer: (z, h) => { z.html = h; }, fleches() {}, dire: (z, t) => { if (t) dits.push(t); }, ENREGISTRE: { ok: "Enregistré", envoi: "Envoi" } };
+/* Les cases de la liste, lues dans ce qui est dessiné. */
+const lignesListe = () => [...Z["#batteries"].html.matchAll(/data-site="([^"]+)"/g)].map(m => ({ dataset: { site: m[1] }, focus() { document.activeElement = this; } }));
 const moteur = { annee: 2025, talon: x => x.kw, partage: (la, l) => ({ total_kwh: 1000, par: Object.fromEntries(l.map(x => [x.cle, 10])) }), stocker: (la, l, bat) => { simulations++; return { surplus_kwh: 9e5, charge: bat.map(x => x.kwh), rendu: bat.map(x => x.kwh * .85) }; } };
 const zones = [{ epci: "240100883", nom: "Zone A" }], tout = { ...o.lignes }; let apresEcrire = () => {};
 const app = { batterie: o.sans ? null : CFG, moteur, zoneOuverte: "240100883", centrales: o.centrales || [{ ...o.centrale, voisins: [] }], voisins: o.voisins, questions: {}, projet: o.projet || null, etatsDe: (id, projet) => etatsDe(id, projet), ou: id => app.centrales.some(x => x.id === id) ? null : (o.ailleurs || {})[id] ?? null, nomDe: id => "Centrale " + id, get raccordements() { return app.batterie ? Batterie.lignes(app.bp, app.batterie) : {}; }, nomZone: id => zones.find(z => z.epci === id)?.nom || "",
@@ -398,3 +400,56 @@ def test_la_liste_dit_ce_qui_lui_manque():
         h, cachee, barre, vues = fiche(avant + lire, **(sans | plus))
         assert mot in h and cachee is False and barre is True and vues == erreurs, mot
     assert fiche("app.batteries.montrer(true); app.batteries.montrer(false); return [Z['#batteries'].hidden, Z['#bat-barre'].hidden, app.batteries.ouverte()];", lignes=GROUPE, **sans) == [True, True, False]
+
+
+def test_un_site_qui_ne_tient_plus_se_decoche_et_un_raccordement_s_efface():
+    lignes = GROUPE | poser(b_a_bat_ligne=350)
+    r = fiche(LISTE + "const t = Z['#batteries'].html, avant = voir(), barre = Z['#bat-barre'].html; app.batteries.actions['bat-ligne']({ dataset: { v: 'a' } }); app.batteries.changer(); const rendu = voir(); app.corrections.ecrire({ b_a_bat_ligne: { valeur: 350 } }); app.batteries.changer(); cocher('a', false); app.batteries.changer(); return [t, avant, barre, rendu, envois, voir()];", lignes=lignes, **ZONE)
+    assert re.search(r"À revoir\s+1", texte(r[0])) and r[1] == ["a*", "b*", "c1"] and "Un site, 150 kW" in texte(r[2]) and "Un site à revoir" in texte(r[2])
+    assert r[3] == ["a*", "b*", "c1"] and [r[4][0], r[4][-1]] == [poser(b_a_bat_ligne=None), poser(h_240100883_a=None)]
+    assert r[5] == ["b*", "c1"]      # il n'est plus dans le groupe, mais « À revoir » garde son raccordement à effacer
+    assert 'data-act="bat-ligne" data-v="a"' in r[0]
+
+
+def test_le_classement_ne_suit_pas_un_prix_negocie_pour_le_groupe():
+    """Un devis ou une offre écrits pour tout le groupe ne valent pas pour un site seul de 100 kW. La barre, elle, en tient compte."""
+    lire = LISTE + "return [Z['#batteries'].html, Z['#bat-barre'].html];"
+    avant, apres, commun = [fiche(lire, lignes=GROUPE | x, **ZONE) for x in ({}, poser(b_240100883_bat_prix=180), poser(b_tous_bat_prix=180))]
+    assert "Aucun site n'atteint 8 % en normal. 1 sur 2 finit au-dessus de zéro." in texte(avant[0]) and "Aucun site n'atteint 8 % en normal. 1 sur 2 finit au-dessus de zéro." in texte(apres[0])
+    assert "ses propres réglages" in texte(apres[0]) and "ses propres réglages" not in texte(avant[0]) and apres[1] != avant[1]
+    assert "2 sites atteignent 8 % en normal" in texte(commun[0]) and commun[1] == apres[1]
+
+
+def test_deplier_la_liste_garde_la_place_et_va_au_premier_ajoute():
+    l = [A | {"cle": f"x{i:02}", "kw": 400 - i, "commune": "Lagnieu", "forme": "industrie", "etat": None} for i in range(14)]
+    r = fiche(LISTE + "const d = Z['#accueil .defile']; d.scrollTop = 120; const n = voir().length; geste('bat-tous'); const vu = [n, voir().length, document.activeElement?.dataset?.site, d.scrollTop]; document.activeElement = null; geste('bat-tous'); return [...vu, voir().length, document.activeElement];", **(ZONE | {"voisins": l, "centrales": []}))
+    assert r == [10, 14, "x10", 120, 10, None]
+
+
+def test_annuler_apres_une_saisie_annule_quand_meme():
+    """Toucher « Annuler » quitte le champ : sa valeur s'écrit, et l'écriture oubliait ce qu'il fallait annuler."""
+    r = fiche("""toucher({ fiche: "batVider" }); envois.length = 0; taper("200"); const b = bouton({ fiche: "annuler" }), cible = { ...b, closest: s => s === "button" || s.includes("annuler") ? b : null };
+      emettre("pointerdown", cible); document.activeElement.blur(); passer(); emettre("click", cible); return [envois, erreurs];""", lignes=GROUPE, onglet="parametres", **ZONE)
+    assert r == [[poser(b_240100883_bat_prix=200), GROUPE], []]
+    assert fiche("toucher({ fiche: 'annuler' }); return [envois, erreurs];", lignes=GROUPE, **ZONE) == [[], []]
+
+
+def test_un_projet_supprime_pendant_la_saisie_ne_laisse_rien_a_la_centrale():
+    """Le prix tapé était pour ce projet. Un raccordement, lui, est un fait sur le site : il s'écrit quand même."""
+    corps = "rafraichir(); const z = taper('200', %s); delete app.projets.Pabcdefgh; rafraichir(); const vu = z.value; z.blur(); passer(); return [vu, envois];"
+    assert fiche(corps % "{ bat: 'bat_prix' }", lignes=PROJET, projet="Pabcdefgh", onglet="parametres")[0] == ""
+    assert fiche(corps % "{ bat: 'bat_ligne', site: 'a' }", lignes=PROJET, projet="Pabcdefgh", onglet="parametres") == ["200", [poser(b_a_bat_ligne=200)]]
+
+
+def test_un_groupe_dit_ses_centrales_et_ceux_qui_ne_tiennent_plus():
+    lignes = poser(h_240100883_c1=500, h_240100883_c2=500)
+    prospect, reglages = [texte(fiche(f"rafraichir(); return {VU};", lignes=lignes, onglet=x, **ZONE)) for x in ("recruter", "parametres")]
+    assert "Aucun consommateur, une centrale" in prospect and re.search(r"Lac touche .* €\. Par an, en normal", prospect)
+    for t in (prospect, reglages):
+        assert "Pré : en obligation d'achat, la batterie se chargerait au solaire seulement." in t
+
+
+def test_le_clavier_ne_se_perd_pas_quand_un_bouton_disparait():
+    r = fiche("""const ecran = Z['#bat-corps']; document.activeElement = { dedans: true, dataset: {} }; Object.defineProperty(ecran, "html", { set() { document.activeElement = null; }, get() { return ""; } });
+      rafraichir(); return document.activeElement?.id;""", lignes=GROUPE, onglet="parametres", **ZONE)
+    assert r == "#bat-o-parametres"

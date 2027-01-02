@@ -67,8 +67,8 @@ const Batterie = ((B, F) => {
   const zone = ({ voisins, centrales, ...x }) => hotes({ ...x, e: { rangs: voisins, hors: [], gardes: [], centrale: { producteurs: centrales } }, vide: true });
   /* Le groupe de la zone ne montre que les sites choisis : ceux dont la taille est écrite, même 0, même ceux qui ne tiennent plus. */
   const choisis = h => ({ ...h, possibles: h.possibles.filter(x => x.ecrite !== null), exclus: h.exclus.filter(x => x.ecrite !== null) });
-  /* Chaque site compté seul, en normal, à la taille choisie ou proposée : du meilleur rendement au moins bon, puis du plus gros au plus petit. */
-  const classer = (l, hyp, cfg) => l.map(h => ({ ...h, ...bref([{ ...h, kw: h.kw || h.propose }], hyp, cfg), choisi: h.kw > 0 }))
+  /* Chaque site compté seul, en normal, à la taille choisie ou proposée : du meilleur rendement au moins bon, puis du plus gros au plus petit. choisi : dans le groupe. retire : dans le groupe, avec une taille à 0. */
+  const classer = (l, hyp, cfg) => l.map(h => ({ ...h, ...bref([{ ...h, kw: h.kw || h.propose }], hyp, cfg), choisi: h.ecrite !== null, retire: h.ecrite !== null && !h.kw }))
     .sort((a, b) => (b.tri ?? -Infinity) - (a.tri ?? -Infinity) || b.solde - a.solde || (b.kwh_an ?? 0) - (a.kwh_an ?? 0) || (a.cle < b.cle ? -1 : 1));
 
   /* l : rendu de classer(). Combien atteignent le rendement visé, combien finissent au-dessus de zéro. */

@@ -40,13 +40,15 @@ app.garde = Garde({ lire, garder, change() {
   if (C.length && avant !== JSON.stringify(app.tri)) { lister(); if (choisie) { fiche.caler(app.tri[choisie.id] || "etude"); fiche.direContacts(); } }
   fiche.direGarde();
 } });
+/* Ce qui ne change aucun calcul du solaire, mais se lit à l'écran : la liste des batteries, puis la fiche ouverte. */
+const redire = () => { app.batteries.changer(); fiche.rafraichir(); if (app.ficheBatterie.seule()) app.ficheBatterie.rafraichir(); };
 app.corrections = Depot({ nom: "affinages", valider: Affinage.ligneValide, lire, garder, change() {
   const { faits, affinages, implantations, nouvelles, suivis, bp, tailles, projets, questions } = lireSaisies(), neuf = JSON.stringify([faits, affinages, implantations, nouvelles, bp, tailles]);
   /* Un appel noté ne change aucun calcul. */
   if (JSON.stringify(suivis) !== JSON.stringify(app.suivis)) { app.suivis = suivis; app.agenda.changer(); if (C.length) { lister(); fiche.rafraichir(); } }
-  if (JSON.stringify(questions) !== JSON.stringify(app.questions)) { app.questions = questions; Seance.marquer(V, questions); app.agenda.changer(); app.batteries.changer(); if (C.length) { lister(); fiche.rafraichir(); } }
+  if (JSON.stringify(questions) !== JSON.stringify(app.questions)) { app.questions = questions; Seance.marquer(V, questions); app.agenda.changer(); if (C.length) { lister(); redire(); } }
   app.bp = bp; app.tailles = tailles;      // durée, frais, dates, batteries : la fiche en dépend, tout se recalcule plus bas
-  if (JSON.stringify(projets) !== JSON.stringify(app.projets)) { app.projets = projets; if (C.length) lister(); fiche.rafraichir(); }
+  if (JSON.stringify(projets) !== JSON.stringify(app.projets)) { app.projets = projets; if (C.length) lister(); redire(); }      // un projet peut prendre un site à une batterie, ou le rendre
   fiche.retenir(); app.france?.dessiner();      // aussi quand seul l'enregistrement avance
   app.mesprojets.dessiner(); app.noms.dessiner(); if (neuf === app.lu) { app.ficheBatterie.direGarde(); return fiche.direGarde(); } app.lu = neuf; const place = x => JSON.stringify([x.implantations, x.nouvelles, Affinage.accords(x.affinages), Affinage.consommations(x.faits), Affinage.poses(x.affinages)]), deplacee = D.length && place({ faits, affinages, implantations, nouvelles }) !== place(app);
   Object.assign(app, { faits, affinages, implantations, nouvelles }); if (zone) situer(); if (deplacee) implanter(); app.engages = engager(affinages);
@@ -417,7 +419,7 @@ function ouvrirBatterie(epci) {
 function fermerBatterie() {
   if (!app.ficheBatterie.ouverte()) return false; quitterChamp(); const seule = app.ficheBatterie.seule(), sous = seule ? "#accueil" : "#fiche"; if (!app.ficheBatterie.ouverte()) return true;      // la saisie a pu tout fermer
   app.ficheBatterie.fermer(); $("#fiche-batterie").hidden = true; $(sous).hidden = false; $(sous + " .defile").scrollTop = dessous; $("#panneau").setAttribute("aria-label", seule ? "Choisir une centrale" : "Fiche de la centrale");
-  $(seule ? "#b-batteries" : "#bat-carte button")?.focus({ preventScroll: true }); return true;
+  ($(seule ? "#b-batteries" : "#bat-carte button") || $("#titre h2"))?.focus({ preventScroll: true }); return true;
 }
 app.ouvrirBatterie = ouvrirBatterie; app.versBatteries = () => allerVue("batteries");
 const MARQUES = { cadre: '<path d="M2 2h12v12H2z"/>', friche: '<path d="m8 0 8 8-8 8-8-8z"/>', indice: '<path d="M8 1.5 15 14H1z"/>', immeuble: '<path d="M8 1 15 7v8H1V7z"/>', borne: '<path d="M10 0 3 9h4L6 16l7-9H9z"/>', sdis: '<path d="M8 0 14.5 3v5.5C14.5 12.5 11 15 8 16 5 15 1.5 12.5 1.5 8.5V3z"/>', parking: '<rect x="1" y="1" width="14" height="14" rx="4"/><text x="8" y="11.6" text-anchor="middle">P</text>' };

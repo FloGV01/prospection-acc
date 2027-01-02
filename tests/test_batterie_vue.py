@@ -959,8 +959,8 @@ def test_la_carte_de_la_fiche_solaire(o, lu, bouton):
     assert lignes[0] == "Et une batterie ?" and (lignes[1:1 + len(lu)] == lu if lu else lignes[1].startswith("Aucun ")) and ("Ouvrir la batterie" in h) == bouton
 
 
-ACCUEIL = """const z = B.zone({ voisins: o.voisins, centrales: o.centrales || [], moteur: { talon: x => x.kw }, cfg: CFG, annee: 2028, tailles: o.tailles || {}, pris: o.pris || {} }), l = B.classer(z.possibles, v.hyp, CFG), s = l.filter(x => !x.centrale);
-  return V.accueil({ ...v, sites: s, centrales: l.filter(x => x.centrale), exclues: z.exclus.filter(x => x.centrale), compte: o.compte || B.compter(s, v.hyp), seuls: o.seuls ?? 0, filtre: o.filtre || "tous", tout: !!o.tout, toutes: false, lieu: () => "Lagnieu" });"""
+ACCUEIL = """const z = B.zone({ voisins: o.voisins, centrales: o.centrales || [], moteur: { talon: x => x.kw }, cfg: CFG, annee: 2028, tailles: o.tailles || {}, pris: o.pris || {}, lignes: o.raccordes || {} }), l = B.classer(z.possibles, v.hyp, CFG), s = l.filter(x => !x.centrale);
+  return V.accueil({ ...v, sites: s, centrales: l.filter(x => x.centrale), exclues: z.exclus.filter(x => x.centrale), revoir: z.exclus.filter(x => x.ecrite !== null || x.refus === "ligne"), a_part: !!o.a_part, compte: o.compte || B.compter(s, v.hyp), seuls: o.seuls ?? 0, filtre: o.filtre || "tous", tout: !!o.tout, toutes: false, lieu: () => "Lagnieu" });"""
 
 
 @pytest.mark.parametrize("compte, n, phrase", [
@@ -987,6 +987,23 @@ def test_l_accueil_dit_pourquoi_une_centrale_ne_peut_pas():
     centrales = [CENTRALE, ACHAT | {"id": "c2"}, CENTRALE | {"id": "c3", "kw": 240}, CENTRALE | {"id": "c4", "kw": 36}]
     t = texte(appeler(ACCUEIL, centrales=centrales, pris={"c1": "c9"}))
     assert "Les autres ne peuvent pas : 1 sans place en basse tension, 1 trop petite et 1 en obligation d'achat." in t and "Une batterie y est déjà prévue, dans un projet pour Centrale c9." in t
+
+
+def test_l_accueil_garde_ceux_qui_ne_tiennent_plus():
+    """Sans cela, un site choisi devenu impossible ne se décoche plus, et un raccordement mal tapé fait disparaître un site pour de bon."""
+    h = appeler(ACCUEIL, voisins=[voisin("a", 300), voisin("b", 300), voisin("c", 60), voisin("d", 60)], centrales=[ACHAT | {"id": "c2"}], tailles={"b": 150, "c": 100, "c2": 500}, raccordes={"a": 310, "b": 310})
+    t = texte(h.split("Centrales possibles")[0])
+    assert re.search(r"À revoir\s+4", t) and "Voisin A : avec sa consommation, elle dépasserait son raccordement de 310 kW." in t and "Voisin D" not in t
+    for mot in ("Avec sa consommation, elle dépasserait son raccordement de 310 kW.", "Il ne consomme plus 100 kW 90 % du temps.", "En obligation d'achat, la batterie se chargerait au solaire seulement."):
+        assert mot in t, mot
+    assert sorted(re.findall(r'data-site="(\w+)"[^>]*? checked>', h)) == ["b", "c", "c2"] and re.findall(r'data-act="bat-ligne" data-v="(\w+)"', h) == ["a", "b"]
+    assert "À revoir" not in appeler(ACCUEIL, voisins=[voisin("a", 300), voisin("d", 60)])
+
+
+def test_l_accueil_dit_une_taille_a_zero_et_des_reglages_a_part():
+    h = appeler(ACCUEIL, voisins=[voisin("a", 300)], tailles={"a": 0}, a_part=True)
+    assert "Dans ton groupe, taille à 0 : pas de batterie ici." in texte(h) and re.search(r'data-site="a"[^>]*? checked>', h) and "ils comptent dans la barre, pas dans cette liste" in texte(h)
+    assert "ils comptent dans la barre" not in texte(appeler(ACCUEIL, voisins=[voisin("a", 300)]))
 
 
 @pytest.mark.parametrize("court, n, ecrits, lu", [

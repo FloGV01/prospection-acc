@@ -339,3 +339,14 @@ def test_une_taille_changee_refait_la_fiche():
            "const fiche = { retenir: rien, rafraichir: rien, direGarde: rien }, recalculer = () => { n++; }, app = { ...lireSaisies(), agenda: { changer: rien }, batteries: { changer: rien }, ficheBatterie: { direGarde: rien }, mesprojets: { dessiner: rien }, noms: { dessiner: rien } };"
            f"const change = () => {{ {corps}\n }}; change(); const un = n; change(); const deux = n; l = {{ ...l, h_c1_a: {{ valeur: 0 }} }}; change(); return [un, deux, n, app.tailles];", l=LIGNES)
     assert r == [1, 1, 2, {"c1": {"a": 0, "c1": 0}}]
+
+
+def test_un_projet_change_ailleurs_se_voit_dans_les_batteries():
+    """Un projet peut prendre un site à une batterie ou le rendre, sans changer aucun calcul du solaire : la liste et le groupe ouvert se redessinent quand même."""
+    code = (APP / "app.js").read_text()
+    corps, redire = code.split("app.corrections = Depot(", 1)[1].split("change() {", 1)[1].split("\n} });", 1)[0], re.search(r"const redire = .*;", code).group(0)
+    r = js("let l = poser({}, v.l), seule = true; const vus = [], Affinage = A, C = [1], D = [], V = [], zone = null, rien = () => {}, lireSaisies = () => A.depuisLignes(l), engager = () => ({}), lister = rien, situer = rien, implanter = rien, Seance = { marquer: rien }, recalculer = () => vus.push('calcul');"
+           "const fiche = { retenir: rien, rafraichir: () => vus.push('fiche'), direGarde: rien }, app = { ...lireSaisies(), agenda: { changer: rien }, batteries: { changer: () => vus.push('liste') }, ficheBatterie: { direGarde: rien, seule: () => seule, rafraichir: () => vus.push('groupe') }, mesprojets: { dessiner: rien }, noms: { dessiner: rien } };"
+           f"{redire} const change = () => {{ {corps}\n }}; change(); const suite = [vus.splice(0)]; l = {{ ...l, j_Pabcdefgh_nom: {{ valeur: 'Essai' }}, j_Pabcdefgh_centrale: {{ valeur: 'c1' }} }}; change(); suite.push(vus.splice(0)); seule = false; l = {{ ...l, j_Pabcdefgh_archive: {{ valeur: true }} }}; change(); suite.push(vus.splice(0));"
+           "l = { ...l, q_v1_ecartes: { valeur: ['Nom'] } }; seule = true; change(); return [...suite, vus];", l=LIGNES)
+    assert r == [["calcul"], ["liste", "fiche", "groupe"], ["liste", "fiche"], ["liste", "fiche", "groupe"]]

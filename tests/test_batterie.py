@@ -400,7 +400,7 @@ def test_les_sites_classes(brut):
     l = [v("b", 160.6), v("a", 343.1), v("fixe", 343.1, signe={"sorte": "fixe"}), v("z", 1500), v("y", 1600)]
     r, etudes = js(f"{REGLES} const h = B.zone({{ ...v.x, voisins: v.l, centrales: v.c, cfg: v.cfg, moteur: M }}), l = B.classer(h.possibles, v.h, v.cfg); return [l, l.map(x => B.etudier([x], v.h, v.cfg).scenarios[1])];", brut,
                    l=l, c=[LIBRE], cfg=CFG, h=hypotheses(), x={"annee": 2028, "tailles": {"y": 500, "b": 0}})
-    assert [(h["cle"], h["kw"], h["choisi"]) for h in r] == [("z", 1000, False), ("y", 500, True), ("c1", 1000, False), ("a", 250, False), ("fixe", 250, False), ("b", 150, False)]
+    assert [(h["cle"], h["kw"], h["choisi"]) for h in r] == [("z", 1000, False), ("y", 500, True), ("c1", 1000, False), ("a", 250, False), ("fixe", 250, False), ("b", 150, True)]      # une taille à 0 reste un choix : sa case reste cochée
     assert [(h["solde"], h["tri"], h["retour"]) for h in r] == [(s["solde"], s["tri"], s["retour"]) for s in etudes]
     assert r[0]["tri"] == approx(5.2, abs=.05) and r[-1]["tri"] < 0
 

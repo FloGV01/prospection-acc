@@ -4,7 +4,7 @@ const BatterieFiche = app => {
 const { $, $$, segments, remplacer, fleches, dire, ENREGISTRE } = Outils, A = Affinage;
 const VUES = { centrale: "analyse", recruter: "prospect", prix: "bp", parametres: "parametres" }, corps = "#bat-corps";
 /* zone : le code de la zone pour son groupe de sites, sinon null. c et e : la centrale et le calcul de la fiche solaire, ouverte dessous. Pour une zone, c ne porte que son code, et il n'y a pas de boucle. */
-let zone = null, c = null, e = null, onglet = "centrale", hauteurs = {}, annulation = null, ecrits = false;
+let zone = null, c = null, e = null, onglet = "centrale", hauteurs = {}, annulation = null, retenue = null, ecrits = false, sur = null;
 const batNeuf = () => ({ portee: "", ouvert: false, tout: false }); let batv = batNeuf(), simulees;
 
 /* ---------- Ce que l'écran lit ---------- */
@@ -38,9 +38,12 @@ const batterie = tenu => lire(c, e, { tenu, portee: porteeBat(), energie: onglet
 const RATE = `<div class="pan"><h3>Une batterie commune</h3><p>Elle n'a pas pu être calculée.</p></div>`, ATTENTE = t => `<p class="cap" role="status">${t}</p>`;
 function rafraichir() {
   if (!c) return; if (!zone) ({ c, e } = app.fiche.calcul()); if (!c) return; let t = ["Batterie", ""], h;
+  /* Son projet a été supprimé ailleurs pendant la saisie : ce prix était pour lui, il ne passe pas à la centrale. */
+  const ou = app.portee_ecriture(c), dedans = $(corps).contains(document.activeElement), z = enSaisie(); if (sur !== ou && z?.dataset.bat === "bat_prix") { z.value = z.defaultValue; z.repris = false; } sur = ou;
   if (!app.moteur || !zone && !e) h = ATTENTE(app.panne ? "Calcul indisponible : vérifie ta connexion, puis recharge la page." : "Calcul en cours…");
   else try { const v = batterie(); t = BatterieVue.titre(v); ecrits = v.ecrits; h = BatterieVue[VUES[onglet]](v) || BatterieVue.rien(v); } catch (x) { console.error(x); h = RATE; }
   $("#bat-titre h2").textContent = t[0]; $("#bat-titre p").textContent = t[1]; direRetour(); direGarde(); remplacer($(corps), h);
+  if (dedans && !$(corps).contains(document.activeElement)) $("#bat-o-" + onglet).focus({ preventScroll: true });      // le bouton touché a disparu : le clavier repart de l'onglet
 }
 const direRetour = () => remplacer($("#bat-annulation"), annulation ? `<p class="depart" role="status"><span>${annulation.texte}</span>${annulation.lignes ? '<button class="lien" data-fiche="annuler" data-f="annuler">Annuler</button>' : ""}</p>` : "");
 function direGarde() { if (!c) return; const etat = app.corrections.bilan(); $("#bat-garde").textContent = etat === "ok" && !ecrits ? "" : ENREGISTRE[etat]; }
@@ -106,11 +109,13 @@ const GESTES = {
     if (ids.length) return effacer(ids, avant, `Batteries${commun ? ", réglages communs" : ""} : retour aux valeurs de départ.`); annulation = { texte: "Batteries : rien à effacer." }; rafraichir();
   },
   batVider: () => { const avant = app.corrections.tout(), ids = tailles().filter(id => avant[id]); if (ids.length) effacer(ids, avant, "Groupe vidé."); },
-  batListe: () => app.versBatteries(), annuler: () => ecrire(annulation.lignes),
+  batListe: () => app.versBatteries(), annuler: () => { const a = annulation || retenue; if (a?.lignes) ecrire(a.lignes); },
   /* Vers un autre onglet, jusqu'au champ à remplir. */
   onglet: b => { const { v, z } = b.dataset; allerOnglet(v); const champ = z && $(`${corps} [data-f="${z}"]`); if (!champ) return; champ.focus({ preventScroll: true }); champ.scrollIntoView({ block: "center" }); },
 };
 const tailles = () => Object.keys(app.taillesDe(c)).map(k => A.ligne.taille(app.portee_ecriture(c), k));
+/* Quitter un champ en touchant « Annuler » écrit ce champ, et l'écriture oublie ce qu'il fallait annuler : on le retient dès l'appui. */
+$("#fiche-batterie").addEventListener("pointerdown", x => { retenue = x.target.closest('[data-fiche="annuler"]') ? annulation : null; });
 $("#fiche-batterie").addEventListener("click", x => {
   const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset; if (d.fiche !== "annuler") finirDevis(); if (c && d.fiche) GESTES[d.fiche](b);      // écrire enlève « Annuler » : ce bouton-là passe d'abord. Et la fiche a pu se fermer
 });
@@ -122,7 +127,7 @@ segments($("#bat-onglets"), Onglets.NOMS, onglet, allerOnglet, { role: "tab", et
 
 return {
   /* epci : le groupe de cette zone. Sans lui, la batterie de la centrale ou du projet de la fiche solaire. */
-  ouvrir(epci = null) { zone = epci; c = epci ? { id: epci } : app.fiche.calcul().c; e = annulation = null; batv = batNeuf(); hauteurs = {}; onglet = "centrale"; $("#bat-onglets").caler(onglet); $(corps).setAttribute("aria-labelledby", "bat-o-centrale"); $(corps).dernier = null; rafraichir(); },
-  fermer() { zone = c = e = null; }, ouverte: () => !!c, seule: () => !!zone, rafraichir, direGarde, carte, lire, oublier: oublierSimulations,
+  ouvrir(epci = null) { zone = epci; c = epci ? { id: epci } : app.fiche.calcul().c; e = annulation = retenue = null; sur = app.portee_ecriture(c); batv = batNeuf(); hauteurs = {}; onglet = "centrale"; $("#bat-onglets").caler(onglet); $(corps).setAttribute("aria-labelledby", "bat-o-centrale"); $(corps).dernier = null; rafraichir(); },
+  fermer() { zone = c = e = null; }, ouverte: () => !!c, seule: () => !!zone, rafraichir, direGarde, carte, oublier: oublierSimulations,
 };
 };

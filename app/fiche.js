@@ -670,7 +670,7 @@ const direRetour = () => remplacer($("#annulation"), annulation ? `<p class="dep
 function allerOnglet(v) {
   const d = $("#fiche .defile"); v = Onglets.lire(v); if (v === onglet) return;
   const perdu = $("#onglet-" + onglet).contains(document.activeElement);   // le bouton touché va se cacher : le clavier repart de l'onglet
-  if (perdu) document.activeElement.blur(); if (!c) return;      // un prix de devis se lit dans son onglet. La saisie peut aussi apprendre que la centrale n'existe plus
+  if (perdu) document.activeElement.blur(); if (!c) return;      // un champ se lit dans son onglet. La saisie peut aussi apprendre que la centrale n'existe plus
   hauteurs[onglet] = d.scrollTop; onglet = v; $("#onglets").caler(v);
   for (const [k] of Onglets.NOMS) $("#onglet-" + k).hidden = k !== v;
   direComplet(); direParametres(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();

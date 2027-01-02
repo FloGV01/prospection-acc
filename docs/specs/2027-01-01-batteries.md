@@ -181,6 +181,8 @@ Accord de Florent sur la maquette, 02/01/2027. Raison : la réserve se vend sans
 - En tête : combien de sites atteignent le rendement visé, combien finissent au-dessus de zéro, combien n'ont aucune centrale de la zone à côté (l'app ne connaît que la zone ouverte).
 - La liste : tous les consommateurs assez gros de la zone et de ses alentours, avec ou sans centrale à côté, chacun avec sa taille et son rendement en normal, compté seul. Filtre : Tous, Près d'une centrale, Sans centrale.
 - Dessous, les centrales qui peuvent héberger : une batterie commune peut réunir producteur et consommateurs. Celles qui ne peuvent pas sont comptées, avec la raison.
+- « À revoir » *(relecture)* : un site choisi qui ne tient plus (contrat, consommation, raccordement) se décoche ici ; un raccordement écrit qui écarte un site s'efface ici.
+- Le classement prend les réglages communs *(relecture)* : un prix obtenu pour tout le groupe ne vaut pas pour un site seul. La barre prend les réglages du groupe.
 - Cocher un site l'ajoute au groupe de la zone. Une barre en bas donne la taille du groupe et son rendement, et l'ouvre.
 
 **2. Une batterie a sa propre fiche** (`app/batterie-fiche.js`), avec les mêmes quatre onglets. Deux sortes :
@@ -250,6 +252,8 @@ Refait le 02/01/2027 avec la puissance souscrite et la place laissée au solaire
 12. 95e centile pour les heures chargées d'un voisin. Au maximum de l'année, une seule pointe suffirait à l'écarter, alors que la batterie peut attendre l'heure d'après *(derrière le compteur)*.
 
 ## Petits défauts connus, 02/01/2027
+Relecture indépendante de la partie à part : 4 défauts importants et 5 mineurs, tous corrigés, chacun avec son test ou rejoué dans la vraie app, sauf un : le clavier au retour vers une fiche solaire dont la carte n'a plus de bouton (corrigé, non essayé).
+
 Trouvés par les relectures, laissés en l'état. Aucun ne fausse un montant.
 - Marché de départ écrit sous 56, ou offre de 1 à 3 ans : « au moins X k€ par MW » est un peu optimiste (de 7,2 à 7,96 % au lieu de 8 pour une offre courte ; 6,5 % pour un départ à 40).
 - Offre écrite plus basse que le marché qui suit : « plus au début, moins à la fin » peut cacher un pic au milieu.
