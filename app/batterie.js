@@ -71,6 +71,9 @@ const Batterie = ((B, F) => {
   const classer = (l, hyp, cfg) => l.map(h => ({ ...h, ...bref([{ ...h, kw: h.kw || h.propose }], hyp, cfg), choisi: h.kw > 0 }))
     .sort((a, b) => (b.tri ?? -Infinity) - (a.tri ?? -Infinity) || b.solde - a.solde || (b.kwh_an ?? 0) - (a.kwh_an ?? 0) || (a.cle < b.cle ? -1 : 1));
 
+  /* l : rendu de classer(). Combien atteignent le rendement visé, combien finissent au-dessus de zéro. */
+  const compter = (l, hyp) => ({ atteignent: l.filter(x => x.tri !== null && x.tri >= hyp.bat_rendement[1]).length, positifs: l.filter(x => x.solde > 0).length });
+
   /* ---------- Un site, une batterie ---------- */
   /* Les sites où une batterie est déjà écrite pour une autre centrale : { hôte: cette centrale }. tailles : hors projet, { centrale: { hôte: kW } }.
      centrales : celles de la boucle affichée, e.centrale.producteurs ou la centrale seule. Leurs tailles ne comptent pas, ni un projet archivé ou abandonné.
@@ -221,6 +224,6 @@ const Batterie = ((B, F) => {
     const batteries = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0)), achat = batteries + etude.raccordement * puissance(dedans) / etude.kw;
     return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * batteries }, tous, annee: moteur.annee };
   }
-  return { reglages, lire, lignes, TROP_PETITS, contrat, suppose, hotes, zone, choisis, classer, pris, aussi, alertes, cout, flux, bref, etudier, energie };
+  return { reglages, lire, lignes, TROP_PETITS, contrat, suppose, hotes, zone, choisis, classer, compter, pris, aussi, alertes, cout, flux, bref, etudier, energie };
 })(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));
 if (typeof module !== "undefined") module.exports = Batterie;

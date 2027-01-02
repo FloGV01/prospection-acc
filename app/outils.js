@@ -68,8 +68,15 @@ function enPlace(el, faire) {
   n.focus({ preventScroll: true }); if (saisie && n.value === saisie.v && n.setSelectionRange) try { n.setSelectionRange(saisie.d, saisie.f); } catch {}
   if (defile) defile.scrollTop += n.getBoundingClientRect().top - haut;
 }
+/* Une phrase sous un champ refusé ; vide, elle s'efface. */
+const dire = (zone, texte) => { zone.closest("form,.dans,.edit,.bp-reglages,.pan").querySelector(".err").textContent = texte; zone.setAttribute("aria-invalid", !!texte); };
+/* Les flèches passent d'un choix à l'autre dans un groupe de boutons écrit en HTML, comme dans segments(). */
+const fleches = el => el.addEventListener("keydown", x => {
+  const d = { ArrowRight: 1, ArrowLeft: -1 }[x.key], g = x.target.closest(".seg.fixe"); if (!d || !g) return; x.preventDefault();
+  const B = $$("button", g), b = B[(B.indexOf(x.target) + d + B.length) % B.length]; b.focus(); b.click();
+});
 /* Où en est l'enregistrement, dit partout de la même façon. */
 const ENREGISTRE = { visiteur: "Gardé dans ce navigateur : la base de l'app est réservée à son propriétaire.", navigateur: "Gardé dans ce navigateur. Ouvre l'app sur claude.ai pour le retrouver sur tous tes appareils.", panne: "Gardé ici, pas encore enregistré. Nouvel essai à ton retour sur la page.", envoi: "Enregistrement…", ok: "Enregistré sur tous tes appareils.", attente: "", copie: "Enregistrements injoignables : ces corrections peuvent être anciennes.", volatil: "Pas enregistré : tes changements seront perdus si tu fermes la page." };
-return { ENREGISTRE, $, $$, esc, ico, mobile, calme, borne, lire, garder, Ressort, elan, animer, vitesse, segments, remplacer, enPlace, patienter };
+return { ENREGISTRE, $, $$, esc, ico, mobile, calme, borne, lire, garder, Ressort, elan, animer, vitesse, segments, remplacer, enPlace, patienter, dire, fleches };
 })();
 if (typeof module !== "undefined") module.exports = Outils;

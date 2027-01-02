@@ -176,9 +176,10 @@ def test_le_nom_propose_ne_se_repete_pas():
 
 # ---------- La fiche passe toujours par le projet ouvert ----------
 def test_la_fiche_ne_lit_jamais_la_version_de_travail_en_direct():
-    t = (APP / "fiche.js").read_text()
-    for interdit in ("app.affinages", "app.bp", "ligne.prix(c.id"):
-        assert interdit not in t, interdit
+    for fichier in ("fiche.js", "batterie-fiche.js"):
+        t = (APP / fichier).read_text()
+        for interdit in ("app.affinages", "app.bp", "ligne.prix(c.id"):
+            assert interdit not in t, (fichier, interdit)
 
 
 def test_choisir_ecrit_au_bon_endroit():
@@ -335,6 +336,6 @@ def test_une_taille_changee_refait_la_fiche():
     """change() ne recalcule que si ce qu'il compare a changé : une taille oubliée n'y apparaîtrait qu'au rechargement."""
     corps = (APP / "app.js").read_text().split("app.corrections = Depot(", 1)[1].split("change() {", 1)[1].split("\n} });", 1)[0]
     r = js("let l = poser({}, v.l), n = 0; const Affinage = A, C = [1], D = [], V = [], zone = null, rien = () => {}, lireSaisies = () => A.depuisLignes(l), engager = () => ({}), lister = rien, situer = rien, implanter = rien, Seance = { marquer: rien };"
-           "const fiche = { retenir: rien, rafraichir: rien, direGarde: rien }, recalculer = () => { n++; }, app = { ...lireSaisies(), agenda: { changer: rien }, mesprojets: { dessiner: rien }, noms: { dessiner: rien } };"
+           "const fiche = { retenir: rien, rafraichir: rien, direGarde: rien }, recalculer = () => { n++; }, app = { ...lireSaisies(), agenda: { changer: rien }, batteries: { changer: rien }, ficheBatterie: { direGarde: rien }, mesprojets: { dessiner: rien }, noms: { dessiner: rien } };"
            f"const change = () => {{ {corps}\n }}; change(); const un = n; change(); const deux = n; l = {{ ...l, h_c1_a: {{ valeur: 0 }} }}; change(); return [un, deux, n, app.tailles];", l=LIGNES)
     assert r == [1, 1, 2, {"c1": {"a": 0, "c1": 0}}]

@@ -405,6 +405,12 @@ def test_les_sites_classes(brut):
     assert r[0]["tri"] == approx(5.2, abs=.05) and r[-1]["tri"] < 0
 
 
+def test_compter_les_sites_qui_gagnent():
+    """Juste à l'objectif compte, zéro tout rond non : un site à zéro ne finit pas au-dessus."""
+    l = [{"tri": 8, "solde": 900}, {"tri": 7.99, "solde": 800}, {"tri": 0, "solde": 0}, {"tri": -2, "solde": -5}, {"tri": None, "solde": -90}]
+    assert regles("return [B.compter(v.l, v.h), B.compter([], v.h)];", l=l, h=hypotheses()) == [{"atteignent": 1, "positifs": 2}, {"atteignent": 0, "positifs": 0}]
+
+
 def test_le_resultat_court_est_celui_de_l_etude(reference):
     court = regles("return [B.bref(v.g, v.h, v.cfg), B.bref([], v.h, v.cfg)];", g=REF, h=hypotheses(), cfg=CFG)
     s = reference["scenarios"][1]

@@ -453,19 +453,19 @@ def test_sur_la_carte_etroite_les_distances_ne_couvrent_ni_les_couches_ni_le_cre
 
 # o.ecrit : ce que fait l'enregistrement du champ quitté. Il refait les centrales, comme implanter() ; il peut aussi en découvrir une de moins, supprimée ailleurs.
 PAGE = """
-const vus = [], rien = () => {}, [rester, retrouver, legender, animer, carteAnim, lister, toutVoir, evaluer] = Array(8).fill(rien), zone = () => ({ setAttribute: rien, focus: rien }), $ = zone, CSS = { escape: x => x };
-const mobile = { matches: false }, feuille = { aller: rien }, cam = { foc: { vers: rien } }, placer = { fermer: rien }, app = { projet: "Pabcdefgh", france: { fermer: rien } }; let libre = false, supprimee = null;
+const vus = [], rien = () => {}, [rester, retrouver, legender, animer, carteAnim, lister, toutVoir, evaluer] = Array(8).fill(rien), Z = {}, $ = s => Z[s] ||= { hidden: false, scrollTop: 0, setAttribute(k, v) { this[k] = v; }, focus() { cibles.push(s); } }, cibles = [], CSS = { escape: x => x };
+const mobile = { matches: false }, feuille = { aller: rien }, cam = { foc: { vers: rien } }, placer = { fermer: rien }, app = { projet: "Pabcdefgh", france: { fermer: rien }, ficheBatterie: { de: null, ouvrir(epci) { this.de = epci || "centrale"; }, fermer() { this.de = null; }, ouverte() { return !!this.de; }, seule() { return !!this.de && this.de !== "centrale"; } } }; Z["#fiche-batterie"] = { hidden: true }; let libre = false, supprimee = null;
 let C = ["a", "b"].map(id => ({ id, kw: 2365, commune: "Blyes" })), choisie = C[0]; const vieilles = [...C], jour = c => [c?.id, c?.kw, C.includes(c)];
 const fiche = { ouvrir: c => vus.push(["ouvre", ...jour(c)]), fermer: () => vus.push(["ferme"]), vers: v => vus.push(["vers", v]) }, viserCentrale = c => vus.push(["cadre", ...jour(c)]), introuvable = id => vus.push(["introuvable", id]);
 const implanter = ids => { C = C.filter(c => ids.includes(c.id)).map(c => ({ ...c, kw: 250 })); const n = C.find(c => c.id === choisie?.id); if (choisie && !n) { supprimee ||= { nom: choisie.id }; fermer(); } else choisie = n || null; };
-const champ = ids => document.activeElement = { closest: s => s === "#fiche", blur() { document.activeElement = null; vus.push(["écrit", choisie?.id, app.projet]); implanter(ids); } }, document = { activeElement: null };
+const champ = ids => document.activeElement = { closest: s => s.split(",").includes("#fiche"), blur() { document.activeElement = null; vus.push(["écrit", choisie?.id, app.projet]); implanter(ids); } }, document = { activeElement: null };
 """
 
 
 def page(corps):
-    """ouvrir, fermer et viserBut tels qu'ils sont dans app.js."""
+    """ouvrir, fermer, viserBut et la batterie posée dessus, tels qu'ils sont dans app.js."""
     code = (APP / "app.js").read_text(encoding="utf-8")
-    vraies = [re.search(r"^const quitterChamp = .*$", code, re.M)[0], re.search(r"^function viserBut.*$", code, re.M)[0], *(f"function {n}(" + code.split(f"\nfunction {n}(", 1)[1].split("\n}\n", 1)[0] + "\n}" for n in ("ouvrir", "fermer"))]
+    vraies = [re.search(r"^const quitterChamp = .*$", code, re.M)[0], re.search(r"^function viserBut.*$", code, re.M)[0], *(f"function {n}(" + code.split(f"\nfunction {n}(", 1)[1].split("\n}\n", 1)[0] + "\n}" for n in ("ouvrir", "fermer", "ouvrirBatterie", "fermerBatterie"))]
     r = subprocess.run(["node", "-e", "\n".join([PAGE, *vraies, f"process.stdout.write(JSON.stringify((() => {{ {corps} }})()));"])], capture_output=True, text=True, timeout=20)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
@@ -500,3 +500,35 @@ def test_fermer_une_fiche_dont_la_centrale_disparait_pendant_la_saisie():
     """Quitter le champ la ferme déjà : rien ne reste à fermer, et aucune erreur n'arrête la page."""
     assert page("champ(['b']); fermer(); return [vus, choisie];") == [[["écrit", "a", "Pabcdefgh"], ["ferme"]], None]
     assert page("champ(['a', 'b']); fermer(); return [vus, choisie, app.projet];") == [[["écrit", "a", "Pabcdefgh"], ["ferme"]], None, None]
+
+
+
+ECRANS = "const voir = () => [['#accueil', '#fiche', '#fiche-batterie'].filter(s => !$(s).hidden), $('#panneau')['aria-label']];"
+
+
+def test_la_batterie_se_pose_sur_la_fiche_et_la_rend_comme_elle_etait():
+    """Revenir ramène à la même centrale, à la même hauteur, sur le même bouton."""
+    r = page(f"{ECRANS} $('#accueil').hidden = true; $('#fiche .defile').scrollTop = 640; ouvrirBatterie(); const dedans = voir(); $('#fiche .defile').scrollTop = 0; const rendu = fermerBatterie(); return [dedans, rendu, voir(), $('#fiche .defile').scrollTop, cibles, choisie.id, fermerBatterie(), vus];")
+    assert r == [[["#fiche-batterie"], "Batterie"], True, [["#fiche"], "Fiche de la centrale"], 640, ["#bat-titre h2", "#bat-carte button"], "a", False, []]
+    # sans centrale ouverte, la carte n'existe pas : rien ne s'ouvre
+    assert page(f"{ECRANS} choisie = null; $('#fiche').hidden = true; ouvrirBatterie(); return voir()[0];") == ["#accueil"]
+
+
+def test_le_groupe_de_la_zone_se_pose_sur_l_accueil():
+    r = page(f"{ECRANS} choisie = null; $('#fiche').hidden = true; ouvrirBatterie('240100883'); const dedans = [voir(), app.ficheBatterie.de]; fermerBatterie(); return [dedans, voir(), cibles.at(-1)];")
+    assert r == [[[["#fiche-batterie"], "Batterie"], "240100883"], [["#accueil"], "Choisir une centrale"], "#b-batteries"]
+
+
+@pytest.mark.parametrize("geste, ecran, centrale", [("ouvrir(C[1])", "#fiche", "b"), ("fermer()", "#accueil", None)])
+@pytest.mark.parametrize("epci", ["", "'240100883'"])
+def test_changer_d_ecran_ferme_d_abord_la_batterie(geste, ecran, centrale, epci):
+    """La carte reste là, à côté : toucher une autre centrale ne doit pas laisser la batterie de la première par-dessus."""
+    avant = "choisie = null; $('#fiche').hidden = true;" if epci else "$('#accueil').hidden = true;"
+    assert page(f"{ECRANS} {avant} ouvrirBatterie({epci}); {geste}; return [voir()[0], app.ficheBatterie.de, choisie?.id ?? null];") == [[ecran], None, centrale]
+
+
+def test_une_centrale_supprimee_ailleurs_ferme_aussi_sa_batterie():
+    """Le prix d'un devis quitté s'enregistre, et apprend que la centrale n'existe plus : les deux fiches se ferment, une seule fois."""
+    for geste in ("fermerBatterie()", "fermer()"):
+        r = page(f"{ECRANS} $('#accueil').hidden = true; ouvrirBatterie(); champ(['b']); document.activeElement.closest = s => s.split(',').includes('#fiche-batterie'); {geste}; return [voir(), vus, supprimee];")
+        assert r == [[["#accueil"], "Choisir une centrale"], [["écrit", "a", "Pabcdefgh"], ["ferme"]], {"nom": "a"}], geste

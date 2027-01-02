@@ -50,7 +50,7 @@ def test_un_texte_ne_cite_que_des_onglets_qui_existent():
     """Un onglet renommé laisse sinon des phrases et des liens vers rien."""
     noms = {t for _, t in json.loads(js("return JSON.stringify(O.NOMS);"))} | {re.sub("<[^>]+>", "", t) for _, t in json.loads(js("return JSON.stringify(O.vues({ appels: 0 }));"))}
     cles = {k for k, _ in json.loads(js("return JSON.stringify(O.NOMS);"))}
-    code = "".join((APP / f).read_text() for f in ("fiche.js", "plan.js", "plan-complet.js", "classeur.js", "afaire.js"))
+    code = "".join((APP / f).read_text() for f in ("fiche.js", "plan.js", "plan-complet.js", "classeur.js", "afaire.js", "batterie-fiche.js", "batterie-vue.js"))
     assert set(re.findall(r"l'onglet ([A-ZÀ-Ý]\w+)", code)) <= noms and not re.search("Prix et BP|onglet Centrale|onglet Recruter", code)
     assert set(re.findall(r'data-fiche="onglet" data-v="(\w+)"', code)) | set(re.findall(r'(?:versOnglet|allerOnglet)\("(\w+)"', code)) <= cles
     assert re.search(r'let onglet = "centrale"', code)
@@ -68,25 +68,24 @@ def test_la_page_charge_les_onglets_avant_la_fiche():
     assert page.index('src="onglets.js"') < page.index('src="fiche.js"') and 'id="onglets"' in page and 'id="bref"' in page
 
 
-def test_la_batterie_est_la_derniere_zone_de_chaque_onglet():
-    """Une zone par onglet, cachée tant qu'elle est vide : ce qui la précède ne bouge pas."""
-    fiche = (APP / "fiche.js").read_text()
+def test_la_batterie_a_sa_fiche_et_une_seule_carte_dans_celle_de_la_centrale():
+    """Une ligne après le verdict, avant « Mon choix ». Elle occupait le bas des quatre onglets, loin de tout (Florent, 02/01/2027)."""
+    fiche, page = (APP / "fiche.js").read_text(), (APP / "index.html").read_text()
     panneaux = fiche[fiche.index("Onglets.panneaux({"):fiche.index("}, onglet);")]
-    debuts = [panneaux.index(f"\n{cle}: `") for cle in ("prix", "parametres", "centrale", "recruter")] + [len(panneaux)]
-    assert debuts == sorted(debuts)
-    for (a, b), zone, avant in zip(zip(debuts, debuts[1:]), ("bp", "parametres", "analyse", "prospect"), ('id="bp"', 'id="r-${k}"', 'id="jour-type"', 'id="recruter"')):
-        h = f'<div class="bat" id="bat-{zone}" hidden></div>'
-        morceau = panneaux[a:b].rstrip("`,\n ")
-        assert morceau.endswith(h) and avant in morceau and fiche.count(f'id="bat-{zone}"') == 1, zone
-        ouverts = re.sub(r"\$\{[^{}]*\}", "", morceau[:-len(h)])
-        assert ouverts.count("<div") == ouverts.count("</div>"), zone      # enfant direct du panneau
+    analyse = panneaux[panneaux.index("\ncentrale: `"):panneaux.index("\nrecruter: `")]
+    carte = '<div class="bat" id="bat-carte" hidden></div>'
+    assert analyse.count(carte) == 1 and analyse.index('id="verdict"') < analyse.index(carte) < analyse.index('class="suivi"') and panneaux.count('class="bat"') == 1
+    bloc = page[page.index('<div id="fiche-batterie" hidden>'):page.index('<div id="placer" hidden>')]
+    for i in ("bat-titre", "bat-onglets", "bat-annulation", "bat-garde", "bat-corps"):
+        assert f'id="{i}"' in bloc, i
 
 
 def test_la_page_charge_la_batterie_apres_ce_qu_elle_lit():
     page = (APP / "index.html").read_text()
-    rang = {n: page.index(f'src="{n}.js"') for n in ("moteur", "finance", "batterie", "schemas", "plan", "batterie-vue", "fiche")}
+    rang = {n: page.index(f'src="{n}.js"') for n in ("moteur", "finance", "batterie", "schemas", "plan", "batterie-vue", "outils", "onglets", "batterie-liste", "batterie-fiche", "fiche", "app")}
     assert max(rang["moteur"], rang["finance"]) < rang["batterie"] < rang["fiche"]
-    assert max(rang["schemas"], rang["plan"], rang["batterie"]) < rang["batterie-vue"] < rang["fiche"]
+    assert max(rang["schemas"], rang["plan"], rang["batterie"]) < rang["batterie-vue"] < rang["batterie-liste"]
+    assert max(rang["outils"], rang["onglets"]) < min(rang["batterie-liste"], rang["batterie-fiche"]) and max(rang["batterie-liste"], rang["batterie-fiche"], rang["fiche"]) < rang["app"]
 
 
 def test_chaque_identifiant_est_unique_dans_la_page():
@@ -105,11 +104,11 @@ def test_les_onglets_ne_prennent_le_nom_de_rien_d_autre():
 
 # L'accueil
 
-def test_l_accueil_a_trois_onglets_qui_gardent_leur_nom_et_leur_place():
+def test_l_accueil_a_quatre_onglets_qui_gardent_leur_nom_et_leur_place():
     vues = json.loads(js("return JSON.stringify([O.vues({ appels: 0 }), O.vues({ appels: 2 })]);"))
-    assert [k for k, _ in vues[0]] == [k for k, _ in vues[1]] == ["centrales", "agenda", "zone"]
-    assert [t for _, t in vues[0]] == ["Centrales", "Appels", "Zone"]
-    assert [re.sub("<[^>]+>", "", t) for _, t in vues[1]] == ["Centrales", "Appels 2", "Zone"]
+    assert [k for k, _ in vues[0]] == [k for k, _ in vues[1]] == ["centrales", "batteries", "agenda", "zone"]
+    assert [t for _, t in vues[0]] == ["Centrales", "Batteries", "Appels", "Zone"]
+    assert [re.sub("<[^>]+>", "", t) for _, t in vues[1]] == ["Centrales", "Batteries", "Appels 2", "Zone"]
 
 
 def test_aucun_bouton_de_l_accueil_ne_change_de_nom():

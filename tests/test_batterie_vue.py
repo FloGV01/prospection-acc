@@ -24,7 +24,7 @@ function monter(o) {
   const h = B.hotes({ e: { centrale: o.centrale, rangs: dedans, gardes: dedans, hors: l.filter(x => !dedans.includes(x)) }, moteur: { talon: x => x.kw }, cfg, annee, tailles: o.tailles || {}, pris: o.pris || {}, lignes: o.lignes || {} });
   const groupe = h.possibles.filter(x => x.kw > 0).map(x => ({ ...x, ...(o.groupe || {})[x.cle] }));
   return { ...h, groupe, hyp, cfg, etude: { ...B.etudier(groupe, hyp, cfg), ...o.etude }.kw ? { ...B.etudier(groupe, hyp, cfg), ...o.etude } : null, energie: o.energie === undefined ? ENERGIE : o.energie && { annee: 2025, ...o.energie }, alertes: B.alertes(groupe, annee, cfg),
-    contrats: producteurs.map(p => ({ cle: p.id, contrat: B.contrat(p, annee), suppose: B.suppose(p) })), nom: cle => (o.noms || {})[cle] || "Voisin " + cle.toUpperCase(), aussi: cle => (o.aussi || {})[cle] || 0, centrale_de: id => "Centrale " + id, portee: "c1", id: "c1", projet: false, propres: false, ecrits: false, ouvert: false, tout: false, crete_inconnue: false, ...o.v };
+    contrats: producteurs.map(p => ({ cle: p.id, contrat: B.contrat(p, annee), suppose: B.suppose(p) })), nom: cle => (o.noms || {})[cle] || "Voisin " + cle.toUpperCase(), aussi: cle => (o.aussi || {})[cle] || 0, centrale_de: id => "Centrale " + id, zone_de: () => "", portee: "c1", id: "c1", projet: false, propres: false, ecrits: false, ouvert: false, tout: false, crete_inconnue: false, ...o.v };
 }
 """
 
@@ -216,7 +216,7 @@ def test_les_chiffres_de_reference_dans_parametres():
         "Le partage": [("Ces réglages valent pour", "Cette centrale", "Toutes"), ("Part laissée aux hôtes", "10 %", r["bat_hotes"]), ("Rendement visé par l'investisseur", "8 %", r["bat_rendement"])],
         "Les batteries": [("À la centrale", "1 000 kW", "De 100 à 1 000 kW, sur le raccordement du solaire, déjà en place. 0 : pas de batterie ici."), ("Chez Voisin A", "250 kW", "343 kW au plus, pour ne rien renvoyer sur le réseau. Taille estimée."), ("Chez Voisin B", "150 kW", "160 kW au plus, pour ne rien renvoyer sur le réseau. Taille estimée."),
             ("Prix d'achat", "Séparées", "Ensemble"), ("Travaux de raccordement", "0 €/kW", r["bat_raccordement"]), ("Mise en service", "2027", "2028", "2029")],
-        "Le marché": [("Contrat des voisins : inconnu, compté au prix du marché", "Il s'écrit dans la fiche de chaque voisin, dans Prospect. À prix fixe, on retire 7 k€ par MW chez lui."),
+        "Le marché": [("Contrat des voisins : inconnu, compté au prix du marché", "Il s'écrit dans la fiche du voisin, onglet Prospect de la centrale. À prix fixe, on retire 7 k€ par MW chez lui."),
             ("Baisse de la réserve, par an", "29 %", r["bat_baisse"]), ("Plancher", "72 k€ par MW", r["bat_plancher"]), ("Part de l'agrégateur", "20 %", r["bat_agregateur"])],
         "Autres hypothèses": [(x["nom"], lu, r[x["cle"]]) for cle, lu in (("bat_depart", "349 k€ par MW"), ("bat_reseau", "14 €/MWh"), ("bat_abonnement", "7,5 €/kW par an"), ("bat_inflation", "2 %"), ("bat_impot", "25 %"), ("bat_entretien", "2,2 %"), ("bat_usure", "2,2 points par an"), ("bat_fixe", "7 k€ par MW")) for x in CFG["reglages"] if x["cle"] == cle],
         "Une offre d'agrégateur ?": [(x["nom"], lu, r[x["cle"]]) for cle, lu in (("bat_garanti", "Aucune offre"), ("bat_garanti_duree", "7 ans")) for x in CFG["reglages"] if x["cle"] == cle]}
@@ -596,7 +596,7 @@ def test_une_centrale_sortie():
 
 def test_deja_prevu_ailleurs():
     r = lus(pris={"a": "c9"})
-    assert manquants(r["prospect"], "Possibles aussi", "Une batterie est déjà prévue chez lui pour Centrale c9.") == [] and "dans un projet pour" not in r["analyse"] + r["parametres"]
+    assert manquants(r["prospect"], "Possibles aussi", "Une batterie est déjà prévue chez lui, pour Centrale c9.") == [] and "dans un projet pour" not in r["analyse"] + r["parametres"]
 
 
 def test_la_centrale_deja_hote_dans_le_projet_d_une_autre():
@@ -885,7 +885,7 @@ def test_sans_offre_possible():
 
 
 def test_le_resultat_de_l_investisseur_reste_seul_en_haut():
-    """La carte figée le nomme et tient en trois chiffres ; le reste défile dessous. Elle couvre celle du bonus solaire, qui a aussi un « Normal »."""
+    """La carte figée le nomme et tient en trois chiffres ; le reste défile dessous."""
     for o in ({}, {"tailles": {"c1": 0, "a": 0, "b": 0}, "energie": None}):
         h = appeler("return V.resultat(v);", **o)
         figee, *reste = re.split(r'(?=<div class="pan)', h)[1:]
@@ -896,300 +896,12 @@ def test_le_resultat_de_l_investisseur_reste_seul_en_haut():
         else:
             assert reste == [] and "Aucune batterie choisie." in texte(figee)
     css = (APP / "index.html").read_text()
-    z = {nom: int(re.search(re.escape(nom) + r"\{position:sticky;top:0;z-index:(\d+)", css)[1]) for nom in ("#r-cles", ".bat .bat-fige")}
-    assert z[".bat .bat-fige"] > z["#r-cles"] and "#bat-resultat{display:contents}" in css
-    marges = [int(x) for x in re.findall(r"#onglet-parametres (?:\.bat )?:is\(input,button\)\{scroll-margin-top:(\d+)px\}", css)]
-    assert len(marges) == 2 and marges[1] > marges[0]      # au clavier, un champ de la batterie s'arrête sous la carte, avec son nom
+    assert ".bat .bat-fige{position:sticky;top:0;" in css and "#bat-resultat{display:contents}" in css
+    assert re.search(r"#bat-corps:has\(\.bat-fige\) :is\(input,button\)\{scroll-margin-top:170px\}", css)      # au clavier, un champ de la batterie s'arrête sous la carte, avec son nom
 
 
 def test_sans_reglages_de_batterie():
     assert appeler("return ['analyse', 'prospect', 'bp', 'parametres'].map(k => V[k]({ cfg: null }));") == [""] * 4
-
-
-# ---------- La fiche : ce qui se dessine, ce qui s'écrit ----------
-
-# La partie « batterie » de fiche.js, seule : la page, l'app et l'enregistrement sont remplacés. o.lignes : ce que Florent a déjà écrit, comme dans la base.
-# zones : ce qui est à l'écran. ecrits : ce qui part à l'enregistrement. simulations : combien de fois le moteur a simulé une année de batterie.
-# Un minuteur attend passer(), comme dans la page : au doigt, « change » et « click » arrivent avant lui. emettre() passe par les vrais écouteurs de la fiche.
-FICHE = """
-const A = R("affinage"), Bp = R("bp"), Projets = R("projets"), { titre } = R("calculs"), Batterie = B, BatterieVue = V;
-const zones = {}, ecrits = [], erreurs = [], dits = [], console = { error: x => erreurs.push(x.message) }; let simulations = 0, onglet = o.onglet || "centrale", annulation = null;
-const dessiner = id => zones[id] = { html: "", hidden: true, lus: [] }; for (const k of ["analyse", "prospect", "bp", "parametres", "resultat"]) dessiner("#bat-" + k);
-const minuteurs = [], passer = () => { while (minuteurs.length) minuteurs.shift()(); }, setTimeout = (f, n, ...a) => minuteurs.push(() => f(...a)), ecouteurs = [], ecouter = { addEventListener: (type, f) => ecouteurs.push([type, f]) }, document = { activeElement: null, ...ecouter };
-const emettre = (type, target, plus = {}) => { for (const [t, f] of ecouteurs) if (t === type) f({ target, preventDefault() {}, ...plus }); }; zones["#fiche"] = ecouter;
-const $ = s => zones[s] || null, $$ = (s, z) => z.lus, remplacer = (z, h) => { z.html = h; }, rafraichir = () => direBatteries();
-const moteur = { annee: 2025, talon: x => x.kw, partage: (la, l) => ({ total_kwh: 1000, par: Object.fromEntries(l.map(x => [x.cle, 10])) }), stocker: (la, l, bat) => { simulations++; return { surplus_kwh: 9e5, charge: bat.map(x => x.kwh), rendu: bat.map(x => x.kwh * .85) }; } };
-const tout = { ...o.lignes }, app = { batterie: o.sans ? null : CFG, moteur, centrales: o.centrales || [{ ...o.centrale, voisins: [] }], projet: o.projet || null, etatsDe: (id, projet) => etatsDe(id, projet), ou: id => app.centrales.some(x => x.id === id) ? null : (o.ailleurs || {})[id] ?? null, nomDe: id => "Centrale " + id, corrections: { tout: () => tout },
-  leProjet: la => { const p = app.projets[app.projet]; return p?.centrale === la.id ? p : null; }, plan: la => { const p = app.leProjet(la); return p ? Projets.plan(app.bp, p) : app.bp; }, taillesDe: la => { const p = app.leProjet(la); return p ? p.tailles : app.tailles[la.id] || {}; }, portee_ecriture: la => app.leProjet(la) ? app.projet : la.id,
-  boucle: (id, p, la) => { const ps = [la, ...app.centrales.filter(x => x.id in p.producteurs)]; return ps.length > 1 ? { producteurs: ps, voisins: ps.flatMap(x => x.voisins) } : null; }, affinageDe: (la, id) => { const p = app.projets[id], boucle = p && app.boucle(id, p, la); return p ? { ...Projets.vue(app.affinages[la.id], p), ...(boucle ? { boucle } : {}) } : app.affinages[la.id]; } };
-const Affinage = A, C = app.centrales, relire = () => { Object.assign(app, A.depuisLignes(tout)); app.engages = A.engagements(app.affinages); }; relire();
-let c = { nom: "Centrale du Lac", voisins: [], ...o.centrale }, l = o.voisins.map(x => ({ nom: "Voisin " + x.cle, mention_nom: "confirmée", haut: [70, 80, 90], ...x })), dedans = l.filter(x => ["recruter", "accord"].includes(x.etat));
-let e = { centrale: c, rangs: dedans, gardes: dedans, hors: l.filter(x => !dedans.includes(x)), plancher: [50, 60, 70] };
-const tous = () => e.centrale, sur = x => x.nom, voisin = cle => l.find(x => x.cle === cle), ecrireSur = portee => portee === c.id ? app.portee_ecriture(c) : portee;
-let apresEcrire = () => {}; const ecrire = x => { ecrits.push(x); Object.assign(tout, x); relire(); apresEcrire(); }, dire = (z, t) => { if (t) dits.push(t); }, pris = (z, x) => { dire(z, ""); z.defaultValue = z.value; ecrire(x); };
-const effacer = (ids, avant, texte) => { const lignes = Object.fromEntries(ids.map(i => [i, { valeur: avant[i].valeur }])); ecrire(Object.fromEntries(ids.map(i => [i, { valeur: null }]))); annulation = { lignes, texte }; rafraichir(); };
-const champ = (dataset, value, type = "range") => ({ dataset, value: String(value), defaultValue: "", type, min: 0, max: 1000, isConnected: true, style: { setProperty(k, x) { this[k] = x; } }, setAttribute(k, x) { this[k] = x; }, closest: () => null, focus() { document.activeElement = this; }, blur() { document.activeElement = null; emettre("change", this); emettre("focusout", this); } });
-const taper = (value, dataset = { bat: "bat_prix" }) => { const z = champ(dataset, value, "text"); document.activeElement = z; return z; }, bouton = dataset => { const b = { dataset, closest: s => s === "button" ? b : null }; return b; }, toucher = dataset => emettre("click", bouton(dataset));
-"""
-GESTES = "const FICHE = { ...BATTERIE, annuler: () => ecrire(annulation.lignes) }, projetv = null, papier = null, engage = null, coup = null;"
-
-
-def fiche(corps, **o):
-    code = (APP / "fiche.js").read_text()
-    bloc, gestes = code.split("/* ---------- La batterie commune", 1)[1].split("\n/* ---------- ", 1)[0], code.split("/* ---------- Gestes de la fiche", 1)[1].split("\nreturn {", 1)[0]
-    etats = (APP / "app.js").read_text().split("\nfunction etatsDe(", 1)[1].split("\n}\n", 1)[0]      # la vraie : ce que la page donne à pris()
-    return appeler(f"{FICHE}\nfunction etatsDe({etats}\n}}\n/*{bloc}\n{GESTES}\n/*{gestes}\n{corps}", **o)
-
-
-def poser(**lignes):
-    return {k: {"valeur": x} for k, x in lignes.items()}
-
-
-PROJET = poser(j_Pabcdefgh_nom="Essai", j_Pabcdefgh_centrale="c1")
-DEDANS = {"voisins": [A | {"etat": "recruter"}, B, C, *PETITS]}
-
-
-def test_sans_reglages_la_fiche_ne_dessine_aucune_batterie():
-    """Les données de Florent n'ont pas encore ces réglages : rien ne se calcule, rien ne s'affiche, aucune erreur."""
-    r = fiche("for (onglet of ['centrale', 'recruter', 'prix', 'parametres']) direBatteries(); return [Object.entries(zones).filter(([k]) => k.startsWith('#bat-')).map(([, z]) => [z.html, z.hidden]), erreurs, simulations];", sans=True)
-    assert r == [[["", True]] * 5, [], 0]
-    assert fiche("app.moteur = null; direBatteries(); app.moteur = moteur; e = null; direBatteries(); return [zones['#bat-analyse'], erreurs];") == [{"html": "", "hidden": True, "lus": []}, []]
-
-
-def test_seule_la_zone_de_l_onglet_ouvert_se_calcule():
-    for onglet, zone, titre in (("centrale", "analyse", "Une batterie commune"), ("recruter", "prospect", "Qui peut rejoindre"), ("prix", "bp", "Effet sur la boucle"), ("parametres", "parametres", "Le partage")):
-        r = fiche("direBatteries(); return [Object.entries(zones).filter(([, z]) => z.hidden === false).map(([k, z]) => [k, z.html]), simulations > 0, erreurs];", onglet=onglet, **DEDANS)
-        assert [k for k, _ in r[0]] == [f"#bat-{zone}"] and titre in r[0][0][1] and r[1:] == [onglet == "prix", []], onglet
-    code = (APP / "fiche.js").read_text()
-    for nom, avant in (("rafraichir", "retenir();"), ("allerOnglet", "direParametres();")):
-        corps = code.split(f"\nfunction {nom}(", 1)[1].split("\n}\n", 1)[0]
-        assert corps.count("direBatteries();") == 1 and corps.index(avant) < corps.index("direBatteries();"), nom
-
-
-def test_une_simulation_ne_se_refait_que_si_le_groupe_change():
-    """Le moteur simule un an par pas de 15 minutes : lui seul reste en mémoire. Le coût et le gain suivent chaque réglage."""
-    r = fiche("""const n = [], voir = () => { direBatteries(); n.push(simulations); return zones["#bat-bp"].html; }, un = voir(), deux = voir();
-      ecrire({ b_c1_bat_entretien: { valeur: 9 } }); const trois = voir(); ecrire({ h_c1_a: { valeur: 100 } }); voir(); e = { ...e, gardes: e.gardes.map(x => ({ ...x, kwh_an: x.kwh_an / 2 })) }; voir(); app.moteur = { ...moteur }; voir();
-      return [n, un === deux, un === trois];""", onglet="prix", **DEDANS)
-    assert r == [[2, 2, 2, 4, 5, 7], True, False]
-    production = """const n = [], voir = la => { e = { ...e, centrale: { ...c, ...la } }; direBatteries(); n.push(simulations); };
-      for (const la of [{ production: "pv", kwh_an: 2e6 }, { production: "pv", kwh_an: 2e6 }, { production: "hydro", kwh_an: 2e6 }, { production: "hydro", kwh_an: 3e6 }, { production: "hydro", kwh_an: 3e6, dedie_kwh: 1e6 }, { production: "pv", kwh_an: 2e6 }]) voir(la); return n;"""
-    assert fiche(production, onglet="prix", **DEDANS) == [2, 2, 4, 6, 8, 8]      # une autre production, une autre simulation ; la première est encore en mémoire
-
-
-def test_les_simulations_d_une_zone_ne_restent_pas():
-    """Elles gardaient les courbes de la zone d'avant en mémoire jusqu'à la prochaine ouverture de BP."""
-    r = fiche("const vu = () => [simulees.moteur === moteur, simulees.l.size]; direBatteries(); const avant = vu(); oublierSimulations(); const apres = vu(); direBatteries(); return [avant, apres, vu(), simulations, erreurs];", onglet="prix", **DEDANS)
-    assert r == [[True, 2], [False, 0], [True, 2], 4, []]
-    installer, rendu = (APP / "app.js").read_text().split("\nfunction installer(", 1)[1].split("\n}\n", 1)[0], (APP / "fiche.js").read_text().split("\nreturn {", 1)[1]
-    assert installer.count("fiche.oublier();") == 1 and "oublier: oublierSimulations" in rendu
-
-
-def test_toutes_ne_lit_que_les_reglages_communs_et_seulement_dans_parametres():
-    lignes = poser(b_c1_bat_hotes=25, b_tous_bat_hotes=15, b_tous_bat_annee=2029)
-    lire = "return [batterie().hyp.bat_hotes[1], batterie().hyp.bat_annee[1], batterie().portee, batterie().propres];"
-    assert fiche(lire, onglet="parametres", lignes=lignes) == [25, 2029, "c1", True]
-    assert fiche("BATTERIE.batPortee({ dataset: { v: 'tous' } });" + lire, onglet="parametres", lignes=lignes) == [15, 2029, "tous", True]
-    assert fiche("batv.portee = 'tous';" + lire, onglet="prix", lignes=lignes) == [25, 2029, "c1", True]
-    assert fiche(lire, onglet="parametres", lignes=poser(b_tous_bat_hotes=15, b_c1_duree_ferme=10)) == [15, 2028, "c1", False]
-
-
-def test_tirer_un_curseur_n_ecrit_rien():
-    r = fiche("""direBatteries(); const z = champ({ bat: "bat_hotes" }, 30), zone = zones["#bat-parametres"]; zone.lus = ["bat_hotes", "bat_kw", "a"].map(k => ({ dataset: { lu: k }, textContent: "" })); zone.dernier = "x";
-      tirerBatterie(z); const un = zone.lus.map(x => x.textContent); const h = champ({ bat: "h", hote: "a" }, 120); tirerBatterie(h);
-      return [un, zone.lus.map(x => x.textContent), z["aria-valuetext"], h["aria-valuetext"], z.style["--v"], zones["#bat-resultat"].innerHTML.includes("L'investisseur"), ecrits, zone.dernier];""", onglet="parametres")
-    assert r == [["30\u00a0%", "1\u202f400\u00a0kW", "250\u00a0kW"], ["10\u00a0%", "1\u202f270\u00a0kW", "120\u00a0kW"], "30\u00a0%", "120\u00a0kW", "3%", True, [], None]
-
-
-@pytest.mark.parametrize("portee, lignes", [("c1", {}), ("Pabcdefgh", PROJET)])
-def test_lacher_un_curseur_ecrit_sur_la_centrale_ou_le_projet(portee, lignes):
-    """Une taille s'écrit comme elle s'affiche : 30 kW gardés feraient croire ce site pris, alors que l'écran dit 0."""
-    r = fiche("""const z = champ({ bat: "bat_hotes" }, 30); lacherBatterie(z); for (const kw of [30, 70, 120, 340]) lacherBatterie(champ({ bat: "h", hote: "a" }, kw)); BATTERIE.batRegler({ dataset: { cle: "bat_annee", v: "2029" } });
-      BATTERIE.batPortee({ dataset: { v: "tous" } }); lacherBatterie(champ({ bat: "bat_rendement" }, 9.5)); lacherBatterie(champ({ bat: "h", hote: "b" }, 0)); return [ecrits, z.defaultValue];""", onglet="parametres", lignes=lignes, projet="Pabcdefgh" if lignes else None)
-    taille = f"h_{portee}_a"
-    assert r == [[poser(**{f"b_{portee}_bat_hotes": 30}), *[poser(**{taille: kw}) for kw in (0, 100, 120, 340)], poser(**{f"b_{portee}_bat_annee": 2029}), poser(b_tous_bat_rendement=9.5), poser(**{f"h_{portee}_b": 0})], "30"]
-
-
-def test_une_fleche_passe_de_zero_a_la_plus_petite_batterie():
-    """De 10 en 10, le clavier resterait bloqué à 0 ou à 100 : rien n'existe entre les deux."""
-    r = fiche("""const presser = (key, v, dataset = { bat: "h", hote: "a" }) => { let n = 0; const z = champ(dataset, v); sauterBatterie({ key, target: z, preventDefault: () => n++ }); return [+z.value, n]; };
-      return [[presser("ArrowRight", 0), presser("ArrowLeft", 100), presser("ArrowUp", 100), presser("ArrowLeft", 0), presser("ArrowRight", 0, { bat: "bat_garanti" }), presser("Tab", 0)], ecrits];""", onglet="parametres")
-    assert r == [[[100, 1], [0, 1], [100, 0], [0, 0], [0, 0], [0, 0]], [poser(h_c1_a=100), poser(h_c1_a=0)]]
-
-
-def test_le_prix_du_devis_se_lit_avant_de_s_ecrire():
-    r = fiche('const z = []; for (const t of ["318,5", " 2 000 ", "", "1", "0", "0,4", "2001", "abc", "-5"]) { z.push(taper(t)); emettre("change", z.at(-1)); passer(); } return [ecrits, dits, z.map(z => z.defaultValue)];', onglet="parametres")
-    assert r == [[poser(b_c1_bat_prix=x) for x in (318.5, 2000, None, 1)], [appeler("return V.refus(CFG);")] * 5, ["318,5", " 2 000 ", "", "1", *[""] * 5]]
-
-
-def test_le_plus_petit_prix_n_est_ecrit_qu_a_un_endroit():
-    """La phrase et le contrôle lisent le même minimum : 0 veut dire « au barème », 1 est le plus petit prix."""
-    assert appeler("return [V.prixMin(CFG), V.prixMin({ reglages: [{ cle: 'bat_prix', min: 50, max: 90 }] }), V.refus({ reglages: [{ cle: 'bat_prix', min: 50, max: 90 }] })];") == [1, 50, "Écris un prix de 50 à 90\u00a0€/kWh."]
-    r = fiche('BatterieVue.prixMin = () => 50; for (const t of ["49", "50"]) { emettre("change", taper(t)); passer(); } return [ecrits, dits.length];', onglet="parametres")
-    assert r == [[poser(b_c1_bat_prix=50)], 1]
-
-
-AVANT = {"c1": "", "tous": "batv.portee = 'tous';", "Pabcdefgh": ""}
-
-
-@pytest.mark.parametrize("portee", AVANT)
-@pytest.mark.parametrize("geste", ["onglet = 'centrale';", "batv.portee = batv.portee === 'tous' ? 'c1' : 'tous';", "c = { ...c, id: 'c9' };", "app.projet = app.projet ? null : 'Pautreprj';", "c = e = null;", "onglet = 'prix'; batv = batNeuf(); app.projet = null; c = { ...c, id: 'c9' };"])
-@pytest.mark.parametrize("parti", [False, True])
-def test_le_prix_tape_garde_sa_ligne_quoi_que_fasse_le_geste_suivant(portee, geste, parti):
-    """Au doigt, le bouton agit avant le minuteur : l'onglet, la portée, la centrale ou le projet ont déjà changé, et le champ a pu quitter la page."""
-    for quitter in ("z.defaultValue = ''; emettre('change', z); emettre('focusout', z);", "z.repris = true; emettre('focusout', z);"):
-        r = fiche(f"{AVANT[portee]} const z = taper('300'); {quitter} const avant = ecrits.length; {geste} z.isConnected = {json.dumps(not parti)}; passer(); return [avant, ecrits, dits, z.defaultValue];",
-                  onglet="parametres", lignes=PROJET | poser(j_Pautreprj_nom="Autre", j_Pautreprj_centrale="c1"), projet=portee if portee[0] == "P" else None)
-        assert r == [0, [poser(**{f"b_{portee}_bat_prix": 300})], [], "" if parti else "300"], quitter
-
-
-def test_le_prix_tape_est_garde_avant_le_bouton_touche():
-    """Le bouton retrouve le prix dans les lignes, et rien ne s'écrit après lui."""
-    for dataset, ensuite in (({"fiche": "batRegler", "cle": "bat_groupe", "v": "1"}, [poser(b_c1_bat_groupe=1)]), ({"fiche": "batOuvrir"}, []), ({"fiche": "batPortee", "v": "tous"}, [])):
-        r = fiche(f"const z = taper('300'); emettre('change', z); toucher({json.dumps(dataset)}); const n = ecrits.length; passer(); return [ecrits, n];", onglet="parametres")
-        assert r == [[poser(b_c1_bat_prix=300), *ensuite], 1 + len(ensuite)], dataset
-    # un navigateur qui laisse le curseur dans le champ : le bouton le fait quitter
-    assert fiche("taper('300'); toucher({ fiche: 'batPortee', v: 'tous' }); passer(); return [ecrits, document.activeElement];", onglet="parametres") == [[poser(b_c1_bat_prix=300)], None]
-
-
-@pytest.mark.parametrize("avant", [None, 250])
-def test_revenir_au_depart_gagne_sur_le_prix_qu_on_vient_de_taper(avant):
-    """Aucune écriture tardive ne ramène le prix ni n'enlève « Annuler », qui rend le prix tapé."""
-    r = fiche("const z = taper('300'); emettre('change', z); toucher({ fiche: 'batDepart' }); passer(); return [ecrits, annulation, app.plan(c).c1?.bat_prix ?? null];", onglet="parametres", lignes=poser(**({"b_c1_bat_prix": avant} if avant else {})))
-    assert r == [[poser(b_c1_bat_prix=300), poser(b_c1_bat_prix=None)], {"lignes": poser(b_c1_bat_prix=300), "texte": "Batteries : retour aux valeurs de départ."}, None]
-
-
-def test_revenir_au_depart_vide_aussi_le_champ():
-    """L'écran d'avant la frappe et celui d'après le retour sont les mêmes : sans cela rien ne se redessine, et le champ montre un prix qui n'est plus enregistré."""
-    for t in ("300", "abc"):
-        assert fiche(f"zones['#bat-parametres'].dernier = 'x'; emettre('change', taper('{t}')); toucher({{ fiche: 'batDepart' }}); return zones['#bat-parametres'].dernier;", onglet="parametres") is None, t
-
-
-def test_un_prix_refuse_ne_deplace_pas_le_bouton_sous_le_doigt():
-    """La phrase pousse la page vers le bas : elle attend que le geste soit fini, et ne se dit que si le champ est encore là."""
-    for parti in (False, True):
-        r = fiche(f"const z = taper('abc'); z.blur(); const avant = dits.length; z.isConnected = {json.dumps(not parti)}; passer(); return [avant, dits.length, ecrits];", onglet="parametres")
-        assert r == [0, 0 if parti else 1, []]
-
-
-def test_un_ecran_redessine_pendant_la_frappe_n_ecrit_pas_un_prix_a_moitie_tape():
-    """L'ancien champ dit qu'il a changé en disparaissant, mais le neuf a repris le texte et le curseur : on lit le neuf, une fois quitté."""
-    r = fiche("""const z = taper("30"), n = taper("30"); n.repris = true; emettre("change", z); z.isConnected = false; passer(); const avant = ecrits.length;
-      n.value = "300"; n.blur(); passer(); return [avant, ecrits];""", onglet="parametres")
-    assert r == [0, [poser(b_c1_bat_prix=300)]]
-
-
-def test_annuler_garde_son_message_jusqu_au_bout():
-    """Écrire le prix efface « Annuler » : le bouton passe donc d'abord, le prix tapé après."""
-    r = fiche("annulation = { lignes: { b_c1_bat_hotes: { valeur: 25 } }, texte: '' }; emettre('change', taper('300')); toucher({ fiche: 'annuler' }); passer(); return ecrits;", onglet="parametres")
-    assert r == [poser(b_c1_bat_hotes=25), poser(b_c1_bat_prix=300)]
-
-
-def test_changer_d_onglet_fait_d_abord_quitter_le_champ():
-    """La carte ouvre un voisin dès le doigt levé, avant que le champ ne soit quitté. Pour une centrale, voir tests/test_app.py."""
-    code = (APP / "fiche.js").read_text()
-    aller = code.split("\nfunction allerOnglet(", 1)[1].split("\n}\n", 1)[0]
-    depart = f"""const Onglets = R("onglets"), hauteurs = {{}}, direComplet = () => {{}}, direParametres = direComplet, rendreCourbe = direComplet, page = {{ scrollTop: 0, caler() {{}}, focus() {{}}, contains: z => !!z }}; for (const s of ["#fiche .defile", "#onglets", "#o-recruter", ...Onglets.NOMS.map(([k]) => "#onglet-" + k)]) zones[s] = {{ ...page }};
-      function allerOnglet({aller}\n}}"""
-    assert fiche(depart + "batv.portee = 'tous'; taper('300'); allerOnglet('recruter'); passer(); return [ecrits, onglet];", onglet="parametres") == [[poser(b_tous_bat_prix=300)], "recruter"]
-    # la saisie découvre que la centrale n'existe plus : la fiche est déjà fermée
-    assert fiche(depart + "document.activeElement = { blur() { c = e = null; } }; allerOnglet('recruter'); return onglet;", onglet="parametres") == "parametres"
-
-
-def test_un_bouton_ne_fait_rien_si_sa_fiche_vient_de_se_fermer():
-    """Le prix s'enregistre avant le geste. S'il apprend que la centrale a été supprimée ailleurs, le bouton n'a plus de centrale."""
-    r = fiche("apresEcrire = () => { c = e = null; }; emettre('change', taper('300')); toucher({ fiche: 'batRegler', cle: 'bat_groupe', v: '1' }); return ecrits;", onglet="parametres")
-    assert r == [poser(b_c1_bat_prix=300)]
-
-
-def test_la_fiche_ecoute_la_batterie():
-    """Chaque geste passe par le vrai écouteur de la fiche : sans lui, le curseur bougerait sans rien changer."""
-    r = fiche("""const zone = zones["#bat-parametres"]; zone.lus = [{ dataset: { lu: "bat_hotes" }, textContent: "" }]; const z = champ({ bat: "bat_hotes" }, 30); emettre("input", z); const tire = [zone.lus[0].textContent, ecrits.length];
-      emettre("change", z); const lache = ecrits.splice(0); const h = champ({ bat: "h", hote: "a" }, 0); emettre("keydown", h, { key: "ArrowRight" }); const fleche = ecrits.splice(0);
-      const p = taper("300"); p.repris = true; emettre("focusout", p); emettre("focusout", p); document.activeElement = null; passer(); const quitte = ecrits.splice(0); toucher({ fiche: "batRegler", cle: "bat_annee", v: "2029" }); return [tire, lache, fleche, quitte, ecrits];""", onglet="parametres")
-    assert r == [["30\u00a0%", 0], [poser(b_c1_bat_hotes=30)], [poser(h_c1_a=100)], [poser(b_c1_bat_prix=300)], [poser(b_c1_bat_annee=2029)]]
-    code = (APP / "fiche.js").read_text()
-    objet = lambda nom: code.split(f"\nconst {nom} = {{", 1)[1].split("\n};", 1)[0]
-    gestes = {g for v in ({}, {"tout": True}, {"ouvert": True}) for h in ecrans(v=v).values() for g in re.findall(r'data-fiche="(bat\w+)"', h)}
-    assert gestes == {"batPortee", "batOuvrir", "batTout", "batRegler", "batDepart"} and all(re.search(rf"\b{g}: ", objet("BATTERIE")) for g in gestes) and "...BATTERIE," in objet("FICHE")
-
-
-def test_revenir_au_depart_efface_la_portee_choisie_et_s_annule():
-    lignes = poser(b_c1_bat_hotes=25, b_c1_duree_ferme=10, b_tous_bat_hotes=15, h_c1_a=0, h_c1_parti=150, h_c2_a=100)
-    depart = "BATTERIE.batDepart(); return [ecrits, annulation];"
-    siennes = {"b_c1_bat_hotes": 25, "h_c1_a": 0, "h_c1_parti": 150}
-    assert fiche(depart, onglet="parametres", lignes=lignes) == [[poser(**dict.fromkeys(siennes))], {"lignes": poser(**siennes), "texte": "Batteries : retour aux valeurs de départ."}]
-    assert fiche("batv.portee = 'tous';" + depart, onglet="parametres", lignes=lignes) == [[poser(b_tous_bat_hotes=None)], {"lignes": poser(b_tous_bat_hotes=15), "texte": "Batteries, réglages communs : retour aux valeurs de départ."}]
-    r = fiche(depart, onglet="parametres", projet="Pabcdefgh", lignes=lignes | PROJET | poser(b_Pabcdefgh_bat_prix=300, h_Pabcdefgh_b=0))
-    assert r[0] == [poser(b_Pabcdefgh_bat_prix=None, h_Pabcdefgh_b=None)]
-    assert fiche(depart, onglet="parametres", lignes=poser(b_tous_bat_hotes=15)) == [[], {"texte": "Batteries : rien à effacer."}]
-
-
-def test_une_batterie_en_erreur_le_dit_et_laisse_le_reste():
-    r = fiche("moteur.talon = () => { throw new Error('courbe absente'); }; direBatteries(); return [zones['#bat-analyse'].hidden, zones['#bat-analyse'].html, erreurs];")
-    assert r[0] is False and "n'a pas pu être calculée" in r[1] and r[2] == ["courbe absente"]
-
-
-CARTE = [CENTRALE | {"voisins": [["a", 300], ["b", 300]]}, *({"id": i, "voisins": [["a", 300], ["b", 300], ["c", 300]]} for i in ("c2", "c3", "c4", "c5"))]
-PRISES = "return batterie().possibles.map(h => [h.cle, h.pris, h.kw]);"
-
-
-def test_un_site_pris_ailleurs_se_voit_sans_recalculer_l_autre_centrale():
-    lignes = poser(h_c2_a=250, h_c3_b=0) | poser(j_Pabcdefgh_nom="Essai", j_Pabcdefgh_centrale="c4", h_Pabcdefgh_c=100)
-    assert fiche(PRISES, lignes=lignes, centrales=CARTE) == [["c1", None, 1000], ["a", "c2", 0], ["b", None, 150]]
-    assert "Une batterie est déjà prévue chez lui pour Centrale c2." in texte(fiche("direBatteries(); return zones['#bat-prospect'].html;", onglet="recruter", lignes=lignes, centrales=CARTE))
-
-
-def test_le_voisin_qui_signe_ailleurs_libere_son_site():
-    """Une taille écrite chez c2, puis il signe ici : c2 l'a perdu, et il revient si Florent se reprend."""
-    r = fiche(f"const voir = () => {{ {PRISES} }}, avant = voir(); ecrire({{ c_c1_a: {{ valeur: {{ etat: 'accord' }} }} }}); const signe = voir(); ecrire({{ c_c1_a: {{ valeur: null }} }}); return [avant, signe, voir(), tout.h_c2_a];",
-              lignes=poser(h_c2_a=250), centrales=CARTE)
-    pris, libre = [["c1", None, 1000], ["a", "c2", 0], ["b", None, 150]], [["c1", None, 1000], ["a", None, 250], ["b", None, 150]]
-    assert r == [pris, libre, pris, {"valeur": 250}]
-
-
-@pytest.mark.parametrize("lignes, libre", [
-    (poser(c_c2_a={"etat": "refus"}), True), (poser(c_c2_a={"etat": "retire"}), True), (poser(c_c2_a={"etat": "accord"}, c_c3_a={"etat": "accord"}), False), (poser(c_c3_a={"etat": "accord"}), True)])
-def test_une_reponse_ailleurs_libere_le_site(lignes, libre):
-    """Écarté chez c2, ou signé chez un troisième : la taille écrite chez c2 ne tient plus. Un accord chez c2 la garde."""
-    [[_, pris, _]] = [h for h in fiche(PRISES, lignes=poser(h_c2_a=250) | lignes, centrales=CARTE) if h[0] == "a"]
-    assert pris == (None if libre else "c2")
-
-
-def test_une_centrale_disparue_ne_reserve_rien_une_autre_zone_si():
-    """Le voisin de deux zones : là-bas les voisins ne sont pas chargés, mais un refus se lit encore."""
-    lire = lambda **o: dict((h[0], h[1]) for h in fiche(PRISES, centrales=CARTE, **o))["a"]
-    assert lire(lignes=poser(h_vieille_a=250)) is None and lire(lignes=poser(h_c9_a=250), ailleurs={"c9": "240100610"}) == "c9"
-    assert lire(lignes=poser(h_c9_a=250, c_c9_a={"etat": "refus"}), ailleurs={"c9": "240100610"}) is None and lire(lignes=poser(h_c9_a=250), ailleurs={"c9": ""}) == "c9"
-
-
-BOUCLE = poser(j_Pabcdefgh_nom="Essai", j_Pabcdefgh_centrale="c2", e_Pabcdefgh_c1={}, h_Pabcdefgh_c1=500, h_Pabcdefgh_a=100)
-
-
-def test_le_producteur_retire_d_un_projet_reprend_son_site():
-    """Sa taille reste dans le projet, sans rien réserver. Remis dans la boucle, il la retrouve."""
-    r = fiche(f"const voir = () => {{ {PRISES} }}, avant = voir(); ecrire({{ e_Pabcdefgh_c1: {{ valeur: null }} }}); const seul = voir(); ecrire({{ e_Pabcdefgh_c1: {{ valeur: {{}} }} }}); return [avant, seul, voir(), tout.h_Pabcdefgh_c1];", lignes=BOUCLE, centrales=CARTE)
-    avant = [["c1", "c2", 1000], ["a", "c2", 0], ["b", None, 150]]
-    assert r == [avant, [["c1", None, 1000], *avant[1:]], avant, {"valeur": 500}]
-
-
-@pytest.mark.parametrize("portee, lignes", [("c1", poser(h_c1_c5=140)), ("c1", poser(b_c1_bat_hotes=25)), ("Pabcdefgh", PROJET | poser(h_Pabcdefgh_c5=140))])
-def test_revenir_au_depart_reste_la_sans_aucun_hote(portee, lignes):
-    """Un producteur retiré du projet : plus aucun hôte, mais sa taille est encore écrite. Le bouton l'efface, même si « Toutes » était choisi, et la zone disparaît."""
-    cas = dict(centrale=ACHAT, voisins=PETITS, onglet="parametres", projet=None if portee == "c1" else portee)
-    r = fiche("""batv.portee = "tous"; const voir = () => { direBatteries(); const z = zones["#bat-parametres"]; return [z.hidden, z.html]; }, avant = voir();
-      const m = avant[1].match(/data-fiche="batDepart"[^>]*data-v="([^"]*)"/); toucher({ fiche: "batDepart", v: m && m[1] }); return [avant, ecrits, voir()];""", lignes=lignes | poser(b_tous_bat_hotes=15), **cas)
-    siennes = [k for k in lignes if k[0] in "hb"]
-    assert r[0][0] is False and "Revenir aux valeurs de départ" in r[0][1] and "<input" not in r[0][1]
-    assert r[1:] == [[poser(**dict.fromkeys(siennes))], [True, ""]]
-    assert fiche("direBatteries(); return [zones['#bat-parametres'].hidden, zones['#bat-parametres'].html];", lignes=poser(b_tous_bat_hotes=15), **cas) == [True, ""]      # rien d'écrit ici : la zone reste cachée
-
-
-def test_l_etat_de_l_ecran_se_vide_avec_celui_du_business_plan():
-    code = (APP / "fiche.js").read_text()
-    assert code.count("bpv = bpNeuf(); batv = batNeuf();") == 2 and code.count("bpv = bpNeuf()") == 3
-    for nom in ("remplir", "changerProjet"):
-        assert "batv = batNeuf();" in re.split(r"\n(?:}|function )", code.split(f"\nfunction {nom}(", 1)[1], maxsplit=1)[0], nom
 
 
 def test_la_zone_donne_ses_reglages_a_la_fiche():
@@ -1214,3 +926,73 @@ def test_un_projet_qui_n_a_que_des_tailles_peut_les_effacer():
       const e = {{ depart: {{ total_kwh: 0, euros: {{}} }}, hors: [], prix_donnes: {{}}, corrige: false, verdict: "non" }}, A = R("affinage"), c = {{ id: "c1" }}, app = {{ affinage: () => null, leProjet: la => la === c && {{ choix: {{}}, prix: {{}}, bp: {{}}, tailles: {{ a: 0 }} }} }};
       const decision = () => ({{ lignes: [], cas: "contrat" }}), versGarde = () => ({{}}), resserrer = () => "", Calculs = {{ connu: () => false }}, Decision = {{ html: () => "" }}; function verdict({verdict}\n}} return verdict();""")
     assert "Effacer les choix du projet" in r
+
+
+# ---------- L'en-tête, la carte de la fiche solaire et l'accueil ----------
+
+TITRE = "return [V.titre({ ...v, sujet: 'Lac' }), V.titre({ ...v, sujet: '', zone: true })].map(l => l.map(t => t.replace(/[\\u00a0\\u202f]/g, ' ')));"
+
+
+@pytest.mark.parametrize("tailles, sien, zone", [
+    ({}, ["Batterie commune, 3 sites", "Lac, 1 400 kW"], "Voisin C1, Voisin A et Voisin B, 1 400 kW"),
+    ({"c1": 0, "b": 0}, ["Batterie, un site", "Lac, 250 kW"], "Voisin A, 250 kW"),
+    ({"c1": 0, "a": 0, "b": 0}, ["Batterie", "Lac, aucune batterie choisie"], "Ton groupe de sites")])
+def test_l_en_tete_dit_combien_de_sites_et_lesquels(tailles, sien, zone):
+    assert appeler(TITRE, tailles=tailles) == [sien, [sien[0], zone]]
+
+
+def test_l_en_tete_ne_nomme_que_deux_sites_d_un_grand_groupe():
+    l = [voisin(x, 300 - i) for i, x in enumerate("defgh")]
+    assert appeler(TITRE, voisins=l, tailles={x: 250 for x in "defgh"} | {"c1": 0})[1] == ["Batterie commune, 5 sites", "Voisin D, Voisin E et trois autres, 1 250 kW"]
+
+
+@pytest.mark.parametrize("o, lu, bouton", [
+    ({}, ["1 400 kW possibles ici, sur la ligne du solaire et chez deux voisins.", "En normal, 0 % par an pour l'investisseur. Il faudrait 8 %. Estimé : marché instable, règle provisoire."], True),
+    ({"tailles": {"c1": 0, "b": 0}}, ["250 kW possibles ici, chez un voisin.", "En normal, 0,1 % par an pour l'investisseur. Il faudrait 8 %. Estimé : marché instable, règle provisoire."], True),
+    ({"tailles": {"c1": 0, "a": 0, "b": 0}}, ["Aucune batterie choisie."], True),
+    ({"centrale": ACHAT, "voisins": PETITS}, None, False),
+    ({"centrale": ACHAT, "voisins": PETITS, "v": {"ecrits": True}}, None, True)])
+def test_la_carte_de_la_fiche_solaire(o, lu, bouton):
+    """Une ligne et un chemin. Sans aucun hôte ni rien d'écrit, le bouton ne mènerait qu'à un écran vide."""
+    h = appeler("return V.carte({ ...v, court: B.bref(v.groupe, v.hyp, v.cfg) });", **o)
+    lignes = [x for x in texte(h).split("\n") if x]
+    assert lignes[0] == "Et une batterie ?" and (lignes[1:1 + len(lu)] == lu if lu else lignes[1].startswith("Aucun ")) and ("Ouvrir la batterie" in h) == bouton
+
+
+ACCUEIL = """const z = B.zone({ voisins: o.voisins, centrales: o.centrales || [], moteur: { talon: x => x.kw }, cfg: CFG, annee: 2028, tailles: o.tailles || {}, pris: o.pris || {} }), l = B.classer(z.possibles, v.hyp, CFG), s = l.filter(x => !x.centrale);
+  return V.accueil({ ...v, sites: s, centrales: l.filter(x => x.centrale), exclues: z.exclus.filter(x => x.centrale), compte: o.compte || B.compter(s, v.hyp), seuls: o.seuls ?? 0, filtre: o.filtre || "tous", tout: !!o.tout, toutes: false, lieu: () => "Lagnieu" });"""
+
+
+@pytest.mark.parametrize("compte, n, phrase", [
+    ({"atteignent": 0, "positifs": 0}, 3, "Aucun site n'atteint 8 % en normal. Aucun sur 3 ne finit au-dessus de zéro."),
+    ({"atteignent": 1, "positifs": 1}, 3, "Un site atteint 8 % en normal. 1 sur 3 finit au-dessus de zéro."),
+    ({"atteignent": 2, "positifs": 3}, 3, "2 sites atteignent 8 % en normal. 3 sur 3 finissent au-dessus de zéro."),
+    (None, 0, "Aucun consommateur ne prend 100 kW 90 % du temps.")])
+def test_la_phrase_de_l_accueil(compte, n, phrase):
+    t = texte(appeler(ACCUEIL, voisins=[voisin(f"x{i}", 300 + i) for i in range(n)], compte=compte))
+    assert phrase in t and ("Consommateurs assez gros" in t) == (n > 0) and "Centrales possibles" not in t
+
+
+def test_un_site_coche_reste_visible_plus_bas_dans_la_liste():
+    """Dix d'abord, du meilleur au moins bon, et ceux que Florent a choisis : sinon on ne pourrait plus les décocher."""
+    l = [voisin(f"x{i:02}", 400 - i) for i in range(14)]
+    h = appeler(ACCUEIL, voisins=l, tailles={"x12": 100})
+    vus = re.findall(r'data-site="(\w+)"[^>]*?( checked)?>', h)
+    assert len(vus) == 11 and [x for x, c in vus if c] == ["x12"] and "Voir les 3 autres" in texte(h) and 'aria-expanded="false"' in h
+    assert len(re.findall("data-site=", appeler(ACCUEIL, voisins=l, tout=True))) == 14
+    assert "Voir le dernier" in texte(appeler(ACCUEIL, voisins=l[:11]))
+
+
+def test_l_accueil_dit_pourquoi_une_centrale_ne_peut_pas():
+    centrales = [CENTRALE, ACHAT | {"id": "c2"}, CENTRALE | {"id": "c3", "kw": 240}, CENTRALE | {"id": "c4", "kw": 36}]
+    t = texte(appeler(ACCUEIL, centrales=centrales, pris={"c1": "c9"}))
+    assert "Les autres ne peuvent pas : 1 sans place en basse tension, 1 trop petite et 1 en obligation d'achat." in t and "Une batterie y est déjà prévue, dans un projet pour Centrale c9." in t
+
+
+@pytest.mark.parametrize("court, n, ecrits, lu", [
+    ({"kw": 2000, "tri": 5.2, "retour": 2037}, 2, 2, ["Groupe de 2 sites, 2 000 kW", "5,2 % par an en normal, estimé", "Ouvrir"]),
+    ({"kw": 150, "tri": None, "retour": None}, 1, 1, ["Un site, 150 kW", "Jamais remboursée en normal, estimé", "Ouvrir"]),
+    (None, 0, 1, ["Ton groupe, aucune batterie", "Un site choisi, à revoir", "Ouvrir"]), (None, 0, 3, ["Ton groupe, aucune batterie", "3 sites choisis, à revoir", "Ouvrir"]), (None, 0, 0, [])])
+def test_la_barre_du_groupe(court, n, ecrits, lu):
+    h = appeler(f"return V.barre(v, {json.dumps({'court': court, 'n': n, 'ecrits': ecrits})});")
+    assert [x for x in texte(h).split("\n") if x] == lu

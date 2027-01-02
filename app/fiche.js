@@ -1,7 +1,7 @@
 /* La fiche d'une centrale : verdict, qui recruter, corrections, prix. Les calculs sont dans affinage.js et moteur.js.
    app donne l'état partagé : moteur, par, prix, faits, affinages, corrections, garde, tri, portee, dossiers, sample. */
 const Fiche = app => {
-const { ENREGISTRE, $, $$, esc, ico, calme, borne, Ressort, animer, segments, remplacer, enPlace } = Outils;
+const { ENREGISTRE, $, $$, esc, ico, calme, borne, Ressort, animer, segments, remplacer, enPlace, dire, fleches } = Outils;
 const K_FIN = Calculs.finContrat, { nb, euro, couleur, prochaineAction, placee, production, titre, minus, casse, MOTS } = Calculs, A = Affinage;
 let onglet = "centrale", hauteurs = {}, c = null, e = null, fragiles = [], ouvert = null, tout = false, petits = false, chers = false, laissesVus = false, parRue = false, ajout = false, annexe = false, neuf = {}, papier = null, engage = null, coup = null, annulation = null, projetv = null, saison = 2, jour = 0;
 
@@ -481,72 +481,6 @@ function prixConnus() {
   return `<h3>Les prix que tu connais</h3>${champs(PRIX)}${app.seuils ? `<h4>Gains minimums</h4>${champs(MINIMUMS)}` : ""}<p class="err" role="alert"></p>${taxe()}`;
 }
 
-/* ---------- La batterie commune : batterie.js calcule, batterie-vue.js dessine, une zone au bas de chaque onglet ---------- */
-const BAT_VUES = { centrale: "analyse", recruter: "prospect", prix: "bp", parametres: "parametres" };
-const batNeuf = () => ({ portee: "", ouvert: false, tout: false }); let batv = batNeuf(), simulees;
-/* Simuler une année de batterie est long : ce calcul seul reste en mémoire, tant que la production, les voisins et les tailles ne changent pas. Il s'oublie avec sa zone. */
-const oublierSimulations = (moteur = null) => { simulees = { moteur, l: new Map() }; }; oublierSimulations();
-function simuler(la, voisins, batteries, rendement) {
-  if (simulees.moteur !== app.moteur || simulees.l.size > 20) oublierSimulations(app.moteur);
-  const cle = JSON.stringify([la.production, la.dedie_kwh ?? la.kwh_an, voisins.map(v => [v.cle, v.forme, v.kwh_an]), batteries, rendement]), { l } = simulees;
-  if (!l.has(cle)) l.set(cle, app.moteur.stocker(la, voisins, batteries, rendement)); return l.get(cle);
-}
-/* « Toutes » se choisit et se lit dans Paramètres. Ailleurs, l'écran donne toujours le résultat de cette centrale. */
-const porteeBat = () => onglet === "parametres" && batv.portee === "tous" ? "tous" : c.id;
-/* tenu : le curseur qu'on tire, pas encore écrit. { cle, valeur } pour un réglage, { hote, valeur } pour une taille. */
-function batterie(tenu = {}) {
-  const cfg = app.batterie, plan = app.plan(c), portee = porteeBat(), lus = portee === "tous" ? { tous: plan.tous } : plan, hyp = Batterie.lire(cfg, tenu.cle ? { ...lus, [portee]: { ...lus[portee], [tenu.cle]: tenu.valeur } } : lus, c.id), annee = hyp.bat_annee[1];
-  const siennes = tous().producteurs || [tous()], tailles = tenu.hote ? { ...app.taillesDe(c), [tenu.hote]: tenu.valeur } : app.taillesDe(c), h = Batterie.hotes({ e, moteur: app.moteur, cfg, annee, tailles, lignes: app.raccordements, pris: Batterie.pris({ tailles: app.tailles, projets: app.projets, centrales: siennes, etats: app.etatsDe }) });
-  const groupe = h.possibles.filter(x => x.kw > 0), propres = Object.keys(plan[c.id] || {}).some(k => k.startsWith("bat_")), etude = Batterie.etudier(groupe, hyp, cfg), energie = onglet === "prix" && etude ? Batterie.energie({ moteur: { ...app.moteur, stocker: simuler }, e, groupe, etude, cfg, entretien: hyp.bat_entretien[1] }) : null;
-  return { ...h, groupe, hyp, cfg, etude, energie, alertes: Batterie.alertes(groupe, annee, cfg), contrats: siennes.map(p => ({ cle: p.id, contrat: Batterie.contrat(p, annee), suppose: Batterie.suppose(p) })), crete_inconnue: siennes.some(p => p.crete_inconnue), aussi: cle => Batterie.aussi(cle, app.centrales, siennes), centrale_de: app.nomDe,
-    nom: cle => { const p = siennes.find(p => p.id === cle); return p ? p.titre || titre(p) : sur(voisin(cle)); }, portee, id: c.id, projet: !!app.leProjet(c), propres, ecrits: propres || Object.keys(app.taillesDe(c)).length > 0, ouvert: batv.ouvert, tout: batv.tout };
-}
-/* Seulement l'onglet ouvert. Dessinée en dernier : si elle échoue, le reste de la fiche est déjà juste, et sa zone le dit. */
-function direBatteries() {
-  const vue = BAT_VUES[onglet], z = $("#bat-" + vue); if (!z) return; let h = "";
-  if (app.batterie && app.moteur && e) try { h = BatterieVue[vue](batterie()); } catch (x) { console.error(x); h = `<div class="pan"><h3>Une batterie commune</h3><p>Elle n'a pas pu être calculée. Le reste de la fiche est à jour.</p></div>`; }
-  remplacer(z, h); z.hidden = !h;
-}
-const reglerBatterie = (cle, valeur) => ecrire({ [A.ligne.bp(ecrireSur(porteeBat()), cle)]: { valeur } }), tenir = z => ({ [z.dataset.hote ? "hote" : "cle"]: z.dataset.hote || z.dataset.bat, valeur: +z.value });
-/* Pendant qu'on tire un curseur, seuls les chiffres changent, comme pour le prix d'essai. */
-function tirerBatterie(z) {
-  if (z.type !== "range") return; const zone = $("#bat-parametres"), tenu = tenir(z), v = batterie(tenu);
-  z.style.setProperty("--v", (z.value - z.min) / (z.max - z.min) * 100 + "%"); z.setAttribute("aria-valuetext", BatterieVue.lu(v, tenu.hote || tenu.cle));
-  for (const x of $$("[data-lu]", zone)) x.textContent = BatterieVue.lu(v, x.dataset.lu); $("#bat-resultat").innerHTML = BatterieVue.resultat(v); zone.dernier = null;      // l'écran a bougé sans passer par remplacer()
-}
-/* Une taille s'écrit comme elle s'affiche, jamais entre zéro et la plus petite batterie : ce site passerait pour déjà pris dans une autre fiche. */
-function lacherBatterie(z) {
-  if (z.type !== "range") return lireDevis(z); const tenu = tenir(z); z.defaultValue = z.value; if (!tenu.hote) return reglerBatterie(tenu.cle, tenu.valeur);
-  const h = batterie(tenu).possibles.find(h => h.cle === tenu.hote); if (h) ecrire({ [A.ligne.taille(app.portee_ecriture(c), h.cle)]: { valeur: h.kw } });
-}
-/* Au clavier, une flèche passe de zéro à la plus petite batterie, et retour : de 10 en 10, le curseur resterait bloqué. */
-function sauterBatterie(x) {
-  const z = x.target, sens = { ArrowRight: 1, ArrowUp: 1, PageUp: 1, ArrowLeft: -1, ArrowDown: -1, PageDown: -1 }[x.key]; if (!z.dataset.hote || !sens) return;
-  const mini = app.batterie.kw_min; if (+z.value !== (sens > 0 ? 0 : mini)) return; x.preventDefault(); z.value = sens > 0 ? mini : 0; tirerBatterie(z); lacherBatterie(z);
-}
-/* Le prix d'un devis, ou le raccordement d'un voisin. Sa ligne se choisit en quittant le champ : au doigt, le même geste peut déjà changer d'onglet, de portée, de projet ou de centrale.
-   Vide : retour au barème, ou raccordement inconnu. Un raccordement est un fait : il s'écrit sur le site, quels que soient le projet et la portée. */
-const ECRITS = ["bat_prix", "bat_ligne"]; let devis = null; const enSaisie = () => { const z = document.activeElement; return ECRITS.includes(z?.dataset.bat) ? z : null; };
-function lireDevis(z) {
-  if (!c) return; const k = z.dataset.bat, { site } = z.dataset, t = z.value.trim().replace(/\s*kW$/i, ""), r = app.batterie.reglages.find(r => r.cle === k), n = t ? A.lireNombre(t, r ? r.max : app.batterie.ligne_max) : null; z.repris = false;
-  devis = { z, lignes: t && (n === null || n < (r ? BatterieVue.prixMin(app.batterie) : 1) || r && !Bp.valable(n, r)) ? null : { [A.ligne.bp(site || ecrireSur(porteeBat()), k)]: { valeur: n } } }; setTimeout(garderDevis);
-}
-/* Il s'écrit une fois le champ suivant atteint : redessiner avant ferait perdre le curseur. Ou juste avant le bouton touché, qui a le dernier mot.
-   Redessiné en pleine frappe, le champ neuf a repris le texte : lui seul sera écrit, une fois quitté. */
-function garderDevis() {
-  if (!devis) return; const { z, lignes } = devis; devis = null; if (z.isConnected) return lignes ? pris(z, lignes) : dire(z, BatterieVue.refus(app.batterie, z.dataset.bat)); if (lignes && !enSaisie()?.repris) ecrire(lignes);
-}
-const finirDevis = () => { enSaisie()?.blur(); garderDevis(); };
-const BATTERIE = {
-  batPortee: b => { batv.portee = b.dataset.v; direBatteries(); }, batOuvrir: () => { batv.ouvert = !batv.ouvert; direBatteries(); }, batTout: () => { batv.tout = !batv.tout; direBatteries(); }, batRegler: b => reglerBatterie(b.dataset.cle, +b.dataset.v),
-  /* Le seul geste qui efface les tailles hors d'un projet. Celles de « toutes » n'existent pas. b.dataset.v : sans aucun hôte possible, le bouton ne vaut que pour cette centrale ou ce projet. */
-  batDepart: b => {
-    $("#bat-parametres").dernier = null;      // le texte tapé n'est pas dans le dernier dessin : sans cela il resterait dans le champ
-    const portee = b?.dataset.v || porteeBat(), commun = portee === "tous", avant = app.corrections.tout(), ids = [...Object.keys(app.plan(c)[portee] || {}).filter(k => k.startsWith("bat_")).map(k => A.ligne.bp(ecrireSur(portee), k)), ...(commun ? [] : Object.keys(app.taillesDe(c)).map(k => A.ligne.taille(app.portee_ecriture(c), k)))].filter(id => avant[id]);
-    if (ids.length) return effacer(ids, avant, `Batteries${commun ? ", réglages communs" : ""} : retour aux valeurs de départ.`); annulation = { texte: "Batteries : rien à effacer." }; rafraichir();
-  },
-};
-
 /* ---------- Enregistrer ---------- */
 function ecrire(lignes) {
   annulation = null; const p = c && app.leProjet(c), suivre = p && e && !Projets.ecart(p.repere, e); app.corrections.ecrire(lignes);
@@ -560,7 +494,6 @@ const sansVide = o => Object.fromEntries(Object.entries(o).filter(([, x]) => x !
 const ajoute = (v, champs) => ({ [A.ligne.ajout(c.id, v.cle)]: { valeur: sansVide({ nom: v.nom, kwh_an: v.kwh_an, naf2: v.naf2, etat: app.leProjet(c) ? "recruter" : v.reponse || v.etat, ...app.commun(c)?.ajoutes[v.cle], ...champs }) } });
 /* « qui » : de quoi le nommer si une mise à jour des données le fait disparaître. */
 const fait = (v, champ, valeur) => v.ajoute ? ajoute(v, { [champ]: valeur }) : { [A.ligne.fait(v.cle, champ)]: { valeur, qui: sur(v) } };
-const dire = (zone, texte) => { zone.closest("form,.dans,.edit,.bp-reglages,.pan").querySelector(".err").textContent = texte; zone.setAttribute("aria-invalid", !!texte); };
 const NOMBRE = "Écris un nombre de MWh par an, par exemple 1 250,5. Maximum : 50 000.";
 const TARIF = `Écris un prix en €/MWh, de ${A.PRIX_MIN} à ${A.PRIX.vente}. 0,115 € le kWh s'écrit 115.`;
 /* Une fois enregistré, le texte tapé n'est plus « en cours » : le prochain dessin peut le remplacer. */
@@ -679,7 +612,7 @@ const FICHE = {
   bpDuree: b => ecrire({ [A.ligne.bp(ecrireSur(c.id), "duree_ferme")]: { valeur: +b.dataset.v } }),
   prixFixer: b => { const v = voisin(b.dataset.cle); ecrire(A.accorder(c.id, v, "accord", convenuDe(v), prixDe(v))); },
   prixPropose: b => { const cle = b.dataset.cle; effacer([A.ligne.convenu(c.id, cle)], app.corrections.tout(), "Retour au prix proposé."); ouvert = cle; rafraichir(); },
-  ...PROJET, ...BOUCLE, ...BATTERIE, bpEtude: () => { bpv.essai = { prix: 0, marche: 0 }; rafraichir(); $('#essai [data-f="essai-prix"]')?.focus({ preventScroll: true }); },
+  ...PROJET, ...BOUCLE, batterie: () => app.ouvrirBatterie(), bpEtude: () => { bpv.essai = { prix: 0, marche: 0 }; rafraichir(); $('#essai [data-f="essai-prix"]')?.focus({ preventScroll: true }); },
   web: b => { const v = voisin(b.dataset.cle); return app.dialogue.demander(trouves, v.cle, signal => app.sample(Assistant.consigneNom(v), { webSearch: true, signal }), r => Assistant.nettoyerNom(r.text, r.sources), rafraichir); },
   prepa: b => { const f = faitsAppel(voisin(b.dataset.cle)); return app.dialogue.demander(prepas, f, signal => app.sample.json(Preparation.consigne(f), { signal, cache: false }), r => Preparation.nettoyer(r, f), rafraichir); },
   prepaStop: b => prepas.get(faitsAppel(voisin(b.dataset.cle)))?.arret?.abort(), prepaFin: b => { prepas.delete(faitsAppel(voisin(b.dataset.cle))); rafraichir(); },
@@ -740,7 +673,7 @@ function allerOnglet(v) {
   if (perdu) document.activeElement.blur(); if (!c) return;      // un prix de devis se lit dans son onglet. La saisie peut aussi apprendre que la centrale n'existe plus
   hauteurs[onglet] = d.scrollTop; onglet = v; $("#onglets").caler(v);
   for (const [k] of Onglets.NOMS) $("#onglet-" + k).hidden = k !== v;
-  direComplet(); direParametres(); direBatteries(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
+  direComplet(); direParametres(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
   if (perdu) $("#o-" + v).focus({ preventScroll: true });
 }
 /* « Chercher un meilleur cercle » : la proposition ne vaut que tant que rien n'a bougé. */
@@ -838,7 +771,7 @@ function rafraichir() {
   direProjet(); direProducteurs(); remplacer($("#bref"), Onglets.bref(e)); remplacer($("#verdict"), verdict()); direOptimum(); remplacer($("#recruter"), recruter()); remplacer($("#producteur"), producteur()); remplacer($("#bp"), Plan.html(planifier())); direComplet(); direParametres(); const m = $("#mesure"), q = m && cibleCentrale(); if (m) remplacer(m, releve.html(q) || `<p class="gestes">${releve.bouton(q.cle, "J'ai sa courbe de production")}</p>`);
   $("#recruter").hidden = $("#bp").hidden = $("#jour-type").hidden = $("#producteur").hidden = false;
   direGarde(); direAnalyse(); direContacts(); tracer();
-  retenir(); direBatteries();
+  const bat = app.ficheBatterie.carte(c, e); remplacer($("#bat-carte"), bat); $("#bat-carte").hidden = !bat; retenir(); app.ficheBatterie.rafraichir();
 }
 /* Les premiers chiffres d'un projet, une fois tout le reste à jour : le calcul est refait ici, celui de l'écran peut dater d'avant la base. */
 let retenue = 0;
@@ -857,7 +790,7 @@ function ouvrir(centrale, garder) {
 }
 function remplir(centrale, garder) {
   if (centrale.id !== c?.id) { optim = opt = null; ajoutable = { ouvert: false, tout: false }; }
-  c = centrale; e = null; profil = null; if (!garder) { deplies.clear(); annulation = null; ouvert = null; tout = petits = chers = laissesVus = ajout = annexe = false; neuf = {}; if (papier) quitterPapier(); engage = coup = projetv = null; bpv = bpNeuf(); batv = batNeuf(); releve.oublier(); onglet = "centrale"; hauteurs = {}; }
+  c = centrale; e = null; profil = null; if (!garder) { deplies.clear(); annulation = null; ouvert = null; tout = petits = chers = laissesVus = ajout = annexe = false; neuf = {}; if (papier) quitterPapier(); engage = coup = projetv = null; bpv = bpNeuf(); releve.oublier(); onglet = "centrale"; hauteurs = {}; }
   $("#titre").innerHTML = `<button class="rond" data-act="fermer" aria-label="Revenir au choix de la centrale">${ico("retour", "width:16px")}</button><div><h2 tabindex="-1"${titre(c).length > 28 ? ' class="long"' : ""}>${esc(titre(c))}</h2><p class="cap">${esc(c.commune)}, ${nb(c.kw)} kW${placee(c) ? Calculs.probablePlace(c) ? ", position probable" : "" : ", à localiser"}</p></div>`;
   const avis = c.alertes.map(a => a[0].toUpperCase() + a.slice(1) + "."), reste = app.placer.reste();
   const quoi = app.placer.recent(c.id), remise = quoi === "depart" ? `<div class="pan place" role="status"><h3>Position de départ remise</h3><div class="gestes"><button class="pilule" data-act="placer-retour">Annuler</button></div></div>` : "";
@@ -866,9 +799,10 @@ function remplir(centrale, garder) {
     : quoi === "place" ? `<div class="pan place" role="status"><h3>Position confirmée par toi</h3><p class="cap">Les voisins et le verdict sont recalculés d'ici.</p><div class="gestes">${reste ? `<button class="pilule pleine" data-act="placer-suivante">Centrale suivante</button>` : ""}<button class="pilule" data-act="placer-retour">Annuler</button></div>${reste ? `<p class="cap">Encore ${nb(reste)} à placer, les plus puissantes d'abord.</p>` : ""}</div>` : "");
   const der = Object.entries(c.derogations).filter(([, d]) => d).map(([k, d]) => `${nb(d.partage_kwh / 1000)} MWh à ${k} km`).join(", "), T = (t, v) => `<div><dt>${t}</dt><dd>${v}</dd></div>`;
   $("#contenu").innerHTML = `<div id="projet-p"></div>` + place + Onglets.panneaux({
-prix: `<div class="pan" id="bpc" hidden></div><div class="pan" id="bp" hidden></div><div class="bat" id="bat-bp" hidden></div>`,
-parametres: `${["cles", "operation", "prix", "centrale", "reglages"].map(k => `<div class="pan" id="r-${k}" hidden></div>`).join("")}<div class="bat" id="bat-parametres" hidden></div>`,
+prix: `<div class="pan" id="bpc" hidden></div><div class="pan" id="bp" hidden></div>`,
+parametres: `${["cles", "operation", "prix", "centrale", "reglages"].map(k => `<div class="pan" id="r-${k}" hidden></div>`).join("")}`,
 centrale: `<div class="pan" id="verdict"></div>${avis.length ? `<div class="avis">${ico("triangle")}<div>${avis.map(esc).join("<br>")}</div></div>` : ""}
+<div class="bat" id="bat-carte" hidden></div>
 <div class="suivi"><span class="cap" id="t-etat">Mon choix</span><div class="seg" id="etat" role="radiogroup" aria-labelledby="t-etat"></div></div>
 <div class="pan" id="boucle" hidden></div>
 <div class="pan" id="optimum" hidden></div>
@@ -877,8 +811,8 @@ centrale: `<div class="pan" id="verdict"></div>${avis.length ? `<div class="avis
 <details class="pan" id="contacts" hidden><summary>Contacts du producteur</summary><div></div></details>
 <div class="pan"><h3>La centrale</h3><dl class="faits">${T("Production", `${nb(c.kwh_an / 1000)} MWh par an, ${production(c)}`)}${c.kwc ? T("Puissance crête", `${nb(c.kwc)} kWc${c.origines?.kwc ? ", confirmée par toi" : ", d'après son appel d'offres"}`) : ""}${c.dedie_kw && !c.crete_inconnue ? T("Part dédiée", `${nb(c.dedie_kw)} kWc, ${nb(c.dedie_kwh / 1000)} MWh par an. ${c.fin_loi ? "Le reste se vend au marché" : "Le reste garde son contrat"}`) : ""}${c.exploitant && !c.nom && !c.proprietaire ? T("Exploitant probable", `${esc(c.exploitant.nom)}${c.exploitant.mere ? `, société de ${esc(c.exploitant.mere)}` : ""}. ${esc(c.exploitant.preuve)}. À vérifier`) : ""}${T("Position", c.deplacee ? "Confirmée par toi" : Calculs.probablePlace(c) ? `Probable : ${esc(c.preuve)}. À confirmer` : c.localisation[0].toUpperCase() + c.localisation.slice(1))}${T("Confiance du départ", c.partage_kwh === null ? "Calcul en cours" : `${c.confiance}, ${MOTS[c.confiance]}`)}${T(c.origines?.contrat || c.fin_loi ? "Contrat, confirmé par toi" : "Contrat supposé", esc(c.contrat))}${T("ACC avec ce contrat", esc(c.acc[0].toUpperCase() + c.acc.slice(1)))}${T("Mise en service", c.date_service ? datee(c.date_service) + (c.origines?.date_service ? ", confirmée par toi" : "") : "Inconnue")}${Calculs.finContrat(c) ? c.fin_loi ? T("Fin du contrat", `${datee(c.fin_loi)}, loi de finances 2027`) : T("Fin du contrat, estimée", `Vers ${Calculs.finContrat(c)}`) : ""}${der ? T("Avec dérogation", `${der}, contre ${nb(c.partage_kwh / 1000)} à 2 km. Sans tenir compte des prix`) : c.perimetre ? T("Périmètre", `${c.perimetre} km, ${c.sdis ? `sans dérogation si ${esc((tous().sdis || c.sdis).nom)} participe` : "sur dérogation du ministère"}`) : c.a_recalculer ? T("Avec dérogation, 10 ou 20 km", "À essayer sur la carte") : ""}</dl>${placee(c) ? `<p class="liens"><button class="lien" data-act="placer" data-centrale="${c.id}">${Calculs.probablePlace(c) ? "Vérifier sa position" : "Corriger sa position"}</button>${c.ajoutee ? `<button class="lien" data-act="supprimer" data-centrale="${c.id}">Supprimer cette centrale</button>` : ""}${c.deplacee ? `<button class="lien" data-act="placer-depart" data-centrale="${c.id}">Revenir à la position de départ</button>` : ""}<a class="lien" target="_blank" rel="noopener" href="https://cartes.gouv.fr/explorer-les-cartes/?c=${c.lon},${c.lat}&l=ORTHOIMAGERY.ORTHOPHOTOS$GEOPORTAIL:OGC:WMTS(1;1;1;0)&permalink=yes&z=18">Voir la photo aérienne IGN</a><a class="lien" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lon}">Ouvrir dans Google Maps</a></p>` : ""}</div>
 <details class="pan" id="corriger">${corriger()}</details>
-<div class="pan" id="jour-type" hidden><h3>Une journée type</h3><div class="choix"><div class="seg" id="saison" role="radiogroup" aria-label="Saison"></div><div class="seg" id="jour" role="radiogroup" aria-label="Jour"></div></div><svg id="graphe" role="img" aria-label="Production de la centrale et consommation des voisins gardés sur une journée"></svg><div class="leg" id="leg"></div><p class="cap" style="margin-top:8px">Calcul sur <span id="courbes">des courbes types</span>.</p></div><div class="bat" id="bat-analyse" hidden></div>`,
-recruter: `<div class="pan" id="recruter" hidden></div><div class="bat" id="bat-prospect" hidden></div>` }, onglet);
+<div class="pan" id="jour-type" hidden><h3>Une journée type</h3><div class="choix"><div class="seg" id="saison" role="radiogroup" aria-label="Saison"></div><div class="seg" id="jour" role="radiogroup" aria-label="Jour"></div></div><svg id="graphe" role="img" aria-label="Production de la centrale et consommation des voisins gardés sur une journée"></svg><div class="leg" id="leg"></div><p class="cap" style="margin-top:8px">Calcul sur <span id="courbes">des courbes types</span>.</p></div>`,
+recruter: `<div class="pan" id="recruter" hidden></div>` }, onglet);
   segments($("#onglets"), Onglets.NOMS, onglet, allerOnglet, { role: "tab", etat: "aria-selected", plus: k => ` id="o-${k}" aria-controls="onglet-${k}"` });
   segments($("#etat"), [["etude", "À étudier"], ["retenue", "Retenue"], ["ecartee", "Écartée"]], app.tri[c.id] || "etude", v => app.garde.choisir(c.id, v));
   segments($("#saison"), [[0, "Hiver"], [1, "Print."], [2, "Été"], [3, "Aut."]], saison, v => { saison = +v; tracer(); });
@@ -891,7 +825,7 @@ function direProjet() {
   if (projetv && !projetv.neuf && !p) projetv = null;      // le projet n'existe plus, ou un autre appareil l'a changé de centrale
   remplacer($("#projet"), Classeur.ligne(l, p && app.projet)); remplacer($("#projet-p"), (projetv ? Classeur.saisie(projetv) : "") + (ecart ? Classeur.ecart(p.repere, ecart, Projets.memesPrix(p.repere, app.reglages)) : ""));
 }
-function changerProjet(id) { if (projetv && !projetv.neuf && !garderProjet()) return; app.projet = id || null; projetv = annulation = ouvert = coup = engage = null; if (papier) quitterPapier(); releve.oublier(); bpv = bpNeuf(); batv = batNeuf(); rafraichir(); app.redessiner(); }
+function changerProjet(id) { if (projetv && !projetv.neuf && !garderProjet()) return; app.projet = id || null; projetv = annulation = ouvert = coup = engage = null; if (papier) quitterPapier(); releve.oublier(); bpv = bpNeuf(); rafraichir(); app.redessiner(); }
 function saisirProjet(v) { projetv = v; rafraichir(); $("#fiche .defile").scrollTop = 0; const z = $('#projet-f [name="nom"]'); z.focus({ preventScroll: true }); if (v.neuf) z.select(); }
 /* Rend faux si le nom ne va pas : la saisie reste alors ouverte. */
 function garderProjet() {
@@ -985,23 +919,20 @@ new ResizeObserver(() => rendreCourbe()).observe($("#fiche"));
 /* ---------- Gestes de la fiche ---------- */
 const ouvrable = (i, f) => { if (!i) return; i.disabled = !accordPret(f); if (i.disabled) i.parentElement.setAttribute("aria-disabled", true); else i.parentElement.removeAttribute("aria-disabled"); };
 $("#fiche").addEventListener("click", x => {
-  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset; if (d.fiche !== "annuler") finirDevis(); if (!c) return;      // écrire enlève « Annuler » : ce bouton-là passe d'abord. Et la fiche a pu se fermer
+  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset; 
   if (d.voisin) basculerVoisin(d.voisin); else if (d.etat) changerEtat(d.cle, d.etat); else if (d.complement !== undefined) ecrire({ [A.ligne.prix(app.portee_ecriture(c), "complement")]: { valeur: d.complement === "" ? null : +d.complement } }); else if (d.taxe) app.reglerTaxe(d.taxe === "due"); else if (d.nom) ecrire(fait(voisin(d.cle), "nom", d.nom)); else if (d.releve) releve.geste(b); else if (d.fiche) FICHE[d.fiche](b);
 });
-$("#fiche").addEventListener("change", x => { const z = x.target; if (z.dataset.saison) garderPrix(z); else if (z.dataset.projets) changerProjet(z.value); else if (z.dataset.boucle) saisirBoucle(z); else if (z.closest("#lecture")) { if (z.type === "file") lireFacture(z.files[0]); else if (z.type === "checkbox") { papier.f.accord = z.checked; rafraichir(); } } else if (z.closest("#c68")) { if (z.type === "file") lireContrat(z.files[0]); else if (z.type === "checkbox") { engage.f.accord = z.checked; rafraichir(); } } else if (z.closest("#releve")) { if (z.type !== "date") releve.changer(z); } else if (z.dataset.champV || z.dataset.prix) saisir(z); else if (z.dataset.bp) { if (z.type !== "date") setTimeout(saisirPlan, 0, z); } else if (z.dataset.bat) lacherBatterie(z); else if (z.dataset.centrale && z.tagName !== "BUTTON" && z.type !== "date") saisirCentrale(z); });
+$("#fiche").addEventListener("change", x => { const z = x.target; if (z.dataset.saison) garderPrix(z); else if (z.dataset.projets) changerProjet(z.value); else if (z.dataset.boucle) saisirBoucle(z); else if (z.closest("#lecture")) { if (z.type === "file") lireFacture(z.files[0]); else if (z.type === "checkbox") { papier.f.accord = z.checked; rafraichir(); } } else if (z.closest("#c68")) { if (z.type === "file") lireContrat(z.files[0]); else if (z.type === "checkbox") { engage.f.accord = z.checked; rafraichir(); } } else if (z.closest("#releve")) { if (z.type !== "date") releve.changer(z); } else if (z.dataset.champV || z.dataset.prix) saisir(z); else if (z.dataset.bp) { if (z.type !== "date") setTimeout(saisirPlan, 0, z); } else if (z.dataset.centrale && z.tagName !== "BUTTON" && z.type !== "date") saisirCentrale(z); });
 /* Une date change à chaque chiffre tapé : elle n'est lue qu'en quittant le champ, ou avec Entrée. */
-$("#fiche").addEventListener("keydown", x => { if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.centrale) saisirCentrale(x.target); if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.bp) saisirPlan(x.target); sauterBatterie(x); });
-$("#fiche").addEventListener("focusout", x => { const z = x.target; if (c && z.dataset.centrale && (z.type === "date" || z.repris && z.tagName === "INPUT")) { z.repris = false; return saisirCentrale(z); } if (c && e && z.dataset.bp && (z.type === "date" ? z.value !== z.defaultValue || z.validity.badInput : z.repris)) { z.repris = false; return setTimeout(saisirPlan, 0, z); } if (z.repris && c && e && (z.dataset.champV || z.dataset.prix)) { z.repris = false; saisir(z); } if (z.repris && c && e && z.dataset.boucle === "vente") saisirBoucle(z); if (z.repris && ECRITS.includes(z.dataset.bat)) lireDevis(z); });
+$("#fiche").addEventListener("keydown", x => { if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.centrale) saisirCentrale(x.target); if (x.key === "Enter" && x.target.type === "date" && x.target.dataset.bp) saisirPlan(x.target); });
+$("#fiche").addEventListener("focusout", x => { const z = x.target; if (c && z.dataset.centrale && (z.type === "date" || z.repris && z.tagName === "INPUT")) { z.repris = false; return saisirCentrale(z); } if (c && e && z.dataset.bp && (z.type === "date" ? z.value !== z.defaultValue || z.validity.badInput : z.repris)) { z.repris = false; return setTimeout(saisirPlan, 0, z); } if (z.repris && c && e && (z.dataset.champV || z.dataset.prix)) { z.repris = false; saisir(z); } if (z.repris && c && e && z.dataset.boucle === "vente") saisirBoucle(z); });
 /* Pendant qu'on tire un curseur, seuls les chiffres changent : redessiner le curseur le ferait lâcher. */
 function tirer(z) {
   bpv.essai[z.dataset.essai] = +z.value; z.style.setProperty("--v", (z.value - z.min) / (z.max - z.min) * 100 + "%");
   const v = planifier(); $(`#essai [data-lu="${z.dataset.essai}"]`).textContent = Plan.lu(v, z.dataset.essai); $("#essai-r").innerHTML = Plan.resultat(v); $("#bp").dernier = null;      // l'écran a bougé sans passer par remplacer()
 }
-$("#fiche").addEventListener("input", x => { if (x.target.dataset.saison) return tirerPrix(x.target); if (x.target.dataset.essai) return tirer(x.target); if (x.target.dataset.bat) return tirerBatterie(x.target); if (projetv && x.target.closest("#projet-f")) { projetv[x.target.name] = x.target.value; return; } if (x.target.closest("#ajout")) neuf[x.target.name] = x.target.value; if (papier && x.target.closest("#lecture")) { if (x.target.type === "date") { papier.f.date = x.target.value; ouvrable($("#lecture input[type=file]"), papier.f); } } else if (papier && x.target.closest("#papier")) { const { name, value } = x.target; if (name in papier) papier[name] = value; else papier.prix[name] = value; } if (engage && x.target.closest("#c68")) { if (x.target.type === "date") { engage.f.date = x.target.value; ouvrable($("#c68 input[type=file]"), engage.f); } } else if (engage && x.target.closest("#contrat")) engage[x.target.name] = x.target.value; if (coup && x.target.closest("#coup")) coup[x.target.name] = x.target.value; if (x.target.type === "date" && x.target.closest("#releve")) releve.changer(x.target); const { champ, contact } = x.target.dataset; if (champ) Object.assign(messages.get(cleMessage(+contact)), { [champ]: x.target.value, modifie: true }); });
-$("#fiche").addEventListener("keydown", x => {
-  const d = { ArrowRight: 1, ArrowLeft: -1 }[x.key], g = x.target.closest(".seg.fixe"); if (!d || !g) return; x.preventDefault();
-  const B = $$("button", g), b = B[(B.indexOf(x.target) + d + B.length) % B.length]; b.focus(); b.click();
-});
+$("#fiche").addEventListener("input", x => { if (x.target.dataset.saison) return tirerPrix(x.target); if (x.target.dataset.essai) return tirer(x.target); if (projetv && x.target.closest("#projet-f")) { projetv[x.target.name] = x.target.value; return; } if (x.target.closest("#ajout")) neuf[x.target.name] = x.target.value; if (papier && x.target.closest("#lecture")) { if (x.target.type === "date") { papier.f.date = x.target.value; ouvrable($("#lecture input[type=file]"), papier.f); } } else if (papier && x.target.closest("#papier")) { const { name, value } = x.target; if (name in papier) papier[name] = value; else papier.prix[name] = value; } if (engage && x.target.closest("#c68")) { if (x.target.type === "date") { engage.f.date = x.target.value; ouvrable($("#c68 input[type=file]"), engage.f); } } else if (engage && x.target.closest("#contrat")) engage[x.target.name] = x.target.value; if (coup && x.target.closest("#coup")) coup[x.target.name] = x.target.value; if (x.target.type === "date" && x.target.closest("#releve")) releve.changer(x.target); const { champ, contact } = x.target.dataset; if (champ) Object.assign(messages.get(cleMessage(+contact)), { [champ]: x.target.value, modifie: true }); });
+fleches($("#fiche"));
 $("#fiche").addEventListener("submit", x => {
   if (x.target.id === "projet-f") { x.preventDefault(); if (garderProjet()) $("#projet select")?.focus({ preventScroll: true }); return; }
   if (x.target.id === "papier") { x.preventDefault(); return garderFacture(x.target); }
@@ -1021,7 +952,7 @@ return {
     if (id.startsWith("c_")) { allerOnglet("centrale"); return $("#producteur").scrollIntoView({ block: "start" }); }
     const cle = id.slice(2); if (!e) return; if (voisin(cle)) return basculerVoisin(cle, true);
     absent = { c: c.id, cle, nom: app.par[cle] ? sur(app.par[cle]) : "Ce voisin" }; rafraichir(); $("#absent")?.scrollIntoView({ block: "nearest" });
-  }, fermer: () => { c = e = null; }, oublier: oublierSimulations, ouvert: () => ouvert,
+  }, calcul: () => ({ c, e }), fermer: () => { c = e = null; }, ouvert: () => ouvert,
   voisins: () => e ? [...e.hors, ...[...e.rangs].reverse()] : [], numero: cle => numeros.get(cle), nomDe: sur, caler: v => $("#etat")?.caler(v),
   actions: { analyser, arreter: () => analyses.get(faitsLus())?.arret?.abort(), rediger, copier, arreterMessage: b => messages.get(cleMessage(+b.dataset.contact))?.arret?.abort() },
 };
