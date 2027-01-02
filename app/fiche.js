@@ -735,7 +735,7 @@ const direRetour = () => remplacer($("#annulation"), annulation ? `<p class="dep
 function allerOnglet(v) {
   const d = $("#fiche .defile"); v = Onglets.lire(v); if (v === onglet) return;
   const perdu = $("#onglet-" + onglet).contains(document.activeElement);   // le bouton touché va se cacher : le clavier repart de l'onglet
-  if (perdu) document.activeElement.blur();      // la valeur tapée est lue dans l'onglet où elle se trouve
+  if (perdu) document.activeElement.blur(); if (!c) return;      // un prix de devis se lit dans son onglet. La saisie peut aussi apprendre que la centrale n'existe plus
   hauteurs[onglet] = d.scrollTop; onglet = v; $("#onglets").caler(v);
   for (const [k] of Onglets.NOMS) $("#onglet-" + k).hidden = k !== v;
   direComplet(); direParametres(); direBatteries(); d.scrollTop = hauteurs[v] || 0; rendreCourbe();
@@ -983,7 +983,7 @@ new ResizeObserver(() => rendreCourbe()).observe($("#fiche"));
 /* ---------- Gestes de la fiche ---------- */
 const ouvrable = (i, f) => { if (!i) return; i.disabled = !accordPret(f); if (i.disabled) i.parentElement.setAttribute("aria-disabled", true); else i.parentElement.removeAttribute("aria-disabled"); };
 $("#fiche").addEventListener("click", x => {
-  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset; if (d.fiche !== "annuler") finirDevis();      // écrire enlève « Annuler » : ce bouton-là passe d'abord
+  const b = x.target.closest("button"); if (!b || !c) return; const d = b.dataset; if (d.fiche !== "annuler") finirDevis(); if (!c) return;      // écrire enlève « Annuler » : ce bouton-là passe d'abord. Et la fiche a pu se fermer
   if (d.voisin) basculerVoisin(d.voisin); else if (d.etat) changerEtat(d.cle, d.etat); else if (d.complement !== undefined) ecrire({ [A.ligne.prix(app.portee_ecriture(c), "complement")]: { valeur: d.complement === "" ? null : +d.complement } }); else if (d.taxe) app.reglerTaxe(d.taxe === "due"); else if (d.nom) ecrire(fait(voisin(d.cle), "nom", d.nom)); else if (d.releve) releve.geste(b); else if (d.fiche) FICHE[d.fiche](b);
 });
 $("#fiche").addEventListener("change", x => { const z = x.target; if (z.dataset.saison) garderPrix(z); else if (z.dataset.projets) changerProjet(z.value); else if (z.dataset.boucle) saisirBoucle(z); else if (z.closest("#lecture")) { if (z.type === "file") lireFacture(z.files[0]); else if (z.type === "checkbox") { papier.f.accord = z.checked; rafraichir(); } } else if (z.closest("#c68")) { if (z.type === "file") lireContrat(z.files[0]); else if (z.type === "checkbox") { engage.f.accord = z.checked; rafraichir(); } } else if (z.closest("#releve")) { if (z.type !== "date") releve.changer(z); } else if (z.dataset.champV || z.dataset.prix) saisir(z); else if (z.dataset.bp) { if (z.type !== "date") setTimeout(saisirPlan, 0, z); } else if (z.dataset.bat) lacherBatterie(z); else if (z.dataset.centrale && z.tagName !== "BUTTON" && z.type !== "date") saisirCentrale(z); });

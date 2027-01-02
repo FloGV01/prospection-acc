@@ -431,3 +431,56 @@ def test_sur_la_carte_etroite_les_distances_ne_couvrent_ni_les_couches_ni_le_cre
     bas = lambda quoi: int(re.search("\n" + quoi + r"{position:absolute;[^}]*bottom:(\d+)px", css).group(1))
     haut = int(re.search(r"\n#b-couches{[^}]*height:(\d+)px", css).group(1))
     assert bas("#perimetre") >= max(bas("#b-couches") + haut, bas("#credit") + 3 * 16 + 6)
+
+
+# Ouvrir et fermer une fiche
+
+# o.ecrit : ce que fait l'enregistrement du champ quitté. Il refait les centrales, comme implanter() ; il peut aussi en découvrir une de moins, supprimée ailleurs.
+PAGE = """
+const vus = [], rien = () => {}, [rester, retrouver, legender, animer, carteAnim, lister, toutVoir, evaluer] = Array(8).fill(rien), zone = () => ({ setAttribute: rien, focus: rien }), $ = zone, CSS = { escape: x => x };
+const mobile = { matches: false }, feuille = { aller: rien }, cam = { foc: { vers: rien } }, placer = { fermer: rien }, app = { projet: "Pabcdefgh", france: { fermer: rien } }; let libre = false, supprimee = null;
+let C = ["a", "b"].map(id => ({ id, kw: 2365, commune: "Blyes" })), choisie = C[0]; const vieilles = [...C], jour = c => [c?.id, c?.kw, C.includes(c)];
+const fiche = { ouvrir: c => vus.push(["ouvre", ...jour(c)]), fermer: () => vus.push(["ferme"]), vers: v => vus.push(["vers", v]) }, viserCentrale = c => vus.push(["cadre", ...jour(c)]), introuvable = id => vus.push(["introuvable", id]);
+const implanter = ids => { C = C.filter(c => ids.includes(c.id)).map(c => ({ ...c, kw: 250 })); const n = C.find(c => c.id === choisie?.id); if (choisie && !n) { supprimee ||= { nom: choisie.id }; fermer(); } else choisie = n || null; };
+const champ = ids => document.activeElement = { closest: s => s === "#fiche", blur() { document.activeElement = null; vus.push(["écrit", choisie?.id, app.projet]); implanter(ids); } }, document = { activeElement: null };
+"""
+
+
+def page(corps):
+    """ouvrir, fermer et viserBut tels qu'ils sont dans app.js."""
+    code = (APP / "app.js").read_text(encoding="utf-8")
+    vraies = [re.search(r"^const quitterChamp = .*$", code, re.M)[0], re.search(r"^function viserBut.*$", code, re.M)[0], *(f"function {n}(" + code.split(f"\nfunction {n}(", 1)[1].split("\n}\n", 1)[0] + "\n}" for n in ("ouvrir", "fermer"))]
+    r = subprocess.run(["node", "-e", "\n".join([PAGE, *vraies, f"process.stdout.write(JSON.stringify((() => {{ {corps} }})()));"])], capture_output=True, text=True, timeout=20)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@pytest.mark.parametrize("geste", ["ouvrir(vieilles[I])", "ouvrir(vieilles[I], 'Pautreprj')", "viserBut({ id: vieilles[I].id })"])
+@pytest.mark.parametrize("touchee", [0, 1])
+def test_une_centrale_refaite_par_la_saisie_s_ouvre_a_jour(touchee, geste):
+    """Le champ quitté s'enregistre d'abord, sur sa centrale et son projet, et refait les centrales : celle que la carte a touchée est déjà vieille. La fiche montrait 2 365 kW, la liste 250."""
+    vus, choisie, projet = page(f"champ(['a', 'b']); {geste.replace('I', str(touchee))}; return [vus, jour(choisie), app.projet];")
+    c = ["ab"[touchee], 250, True]
+    assert vus == [["écrit", "a", "Pabcdefgh"], ["ouvre", *c], ["cadre", *c]] and choisie == c
+    assert projet == ("Pautreprj" if "Pautreprj" in geste else "Pabcdefgh" if touchee == 0 else None)
+
+
+def test_sans_saisie_la_centrale_touchee_s_ouvre_telle_quelle():
+    assert page("ouvrir(C[1]); return [vus, choisie === vieilles[1], app.projet];") == [[["ouvre", "b", 2365, True], ["cadre", "b", 2365, True]], True, None]
+    assert page("ouvrir(undefined); return [vus, choisie.id];") == [[], "a"]
+
+
+def test_une_centrale_disparue_pendant_la_saisie_ne_s_ouvre_pas():
+    """Supprimée sur un autre appareil : l'enregistrement du champ le découvre."""
+    etat = "return [vus, choisie?.id ?? null, supprimee, app.projet];"
+    ecrit = ["écrit", "a", "Pabcdefgh"]
+    assert page(f"champ(['a']); ouvrir(vieilles[1]); {etat}") == [[ecrit], "a", None, "Pabcdefgh"]      # la fiche ouverte reste
+    assert page(f"champ(['a']); viserBut({{ id: 'b', vers: 'v_1' }}); {etat}") == [[ecrit, ["introuvable", "b"]], "a", None, "Pabcdefgh"]      # et ne cherche pas chez elle le voisin d'une autre
+    assert page(f"champ(['b']); ouvrir(vieilles[0]); {etat}") == [[ecrit, ["ferme"]], None, {"nom": "a"}, None]      # l'accueil dit qu'elle n'existe plus
+    assert page(f"champ(['b']); ouvrir(vieilles[1]); {etat}") == [[ecrit, ["ferme"], ["ouvre", "b", 250, True], ["cadre", "b", 250, True]], "b", None, None]
+
+
+def test_fermer_une_fiche_dont_la_centrale_disparait_pendant_la_saisie():
+    """Quitter le champ la ferme déjà : rien ne reste à fermer, et aucune erreur n'arrête la page."""
+    assert page("champ(['b']); fermer(); return [vus, choisie];") == [[["écrit", "a", "Pabcdefgh"], ["ferme"]], None]
+    assert page("champ(['a', 'b']); fermer(); return [vus, choisie, app.projet];") == [[["écrit", "a", "Pabcdefgh"], ["ferme"]], None, None]

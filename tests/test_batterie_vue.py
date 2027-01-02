@@ -720,7 +720,7 @@ const relire = () => Object.assign(app, A.depuisLignes(tout)); relire();
 let c = { nom: "Centrale du Lac", voisins: [], ...o.centrale }, l = o.voisins.map(x => ({ nom: "Voisin " + x.cle, mention_nom: "confirmée", haut: [70, 80, 90], ...x })), dedans = l.filter(x => ["recruter", "accord"].includes(x.etat));
 let e = { centrale: c, rangs: dedans, gardes: dedans, hors: l.filter(x => !dedans.includes(x)), plancher: [50, 60, 70] };
 const tous = () => e.centrale, sur = x => x.nom, voisin = cle => l.find(x => x.cle === cle), ecrireSur = portee => portee === c.id ? app.portee_ecriture(c) : portee;
-const ecrire = x => { ecrits.push(x); Object.assign(tout, x); relire(); }, dire = (z, t) => { if (t) dits.push(t); }, pris = (z, x) => { dire(z, ""); z.defaultValue = z.value; ecrire(x); };
+let apresEcrire = () => {}; const ecrire = x => { ecrits.push(x); Object.assign(tout, x); relire(); apresEcrire(); }, dire = (z, t) => { if (t) dits.push(t); }, pris = (z, x) => { dire(z, ""); z.defaultValue = z.value; ecrire(x); };
 const effacer = (ids, avant, texte) => { const lignes = Object.fromEntries(ids.map(i => [i, { valeur: avant[i].valeur }])); ecrire(Object.fromEntries(ids.map(i => [i, { valeur: null }]))); annulation = { lignes, texte }; rafraichir(); };
 const champ = (dataset, value, type = "range") => ({ dataset, value: String(value), defaultValue: "", type, min: 0, max: 1000, isConnected: true, style: { setProperty(k, x) { this[k] = x; } }, setAttribute(k, x) { this[k] = x; }, closest: () => null, focus() { document.activeElement = this; }, blur() { document.activeElement = null; emettre("change", this); emettre("focusout", this); } });
 const taper = (value, dataset = { bat: "bat_prix" }) => { const z = champ(dataset, value, "text"); document.activeElement = z; return z; }, bouton = dataset => { const b = { dataset, closest: s => s === "button" ? b : null }; return b; }, toucher = dataset => emettre("click", bouton(dataset));
@@ -870,17 +870,21 @@ def test_annuler_garde_son_message_jusqu_au_bout():
     assert r == [poser(b_c1_bat_hotes=25), poser(b_c1_bat_prix=300)]
 
 
-def test_changer_d_onglet_ou_de_centrale_fait_d_abord_quitter_le_champ():
-    """La carte ouvre un voisin ou une centrale dès le doigt levé, avant que le champ ne soit quitté."""
+def test_changer_d_onglet_fait_d_abord_quitter_le_champ():
+    """La carte ouvre un voisin dès le doigt levé, avant que le champ ne soit quitté. Pour une centrale, voir tests/test_app.py."""
     code = (APP / "fiche.js").read_text()
     aller = code.split("\nfunction allerOnglet(", 1)[1].split("\n}\n", 1)[0]
-    r = fiche(f"""const Onglets = R("onglets"), hauteurs = {{}}, direComplet = () => {{}}, direParametres = direComplet, rendreCourbe = direComplet, page = {{ scrollTop: 0, caler() {{}}, focus() {{}}, contains: z => !!z }}; for (const s of ["#fiche .defile", "#onglets", "#o-recruter", ...Onglets.NOMS.map(([k]) => "#onglet-" + k)]) zones[s] = {{ ...page }};
-      function allerOnglet({aller}\n}} batv.portee = "tous"; taper("300"); allerOnglet("recruter"); passer(); return [ecrits, onglet];""", onglet="parametres")
-    assert r == [[poser(b_tous_bat_prix=300)], "recruter"]
-    app = (APP / "app.js").read_text()
-    for nom in ("ouvrir", "fermer"):
-        corps = app.split(f"\nfunction {nom}(", 1)[1].split("\n}\n", 1)[0]
-        assert corps.count("quitterChamp();") == 1 and corps.index("quitterChamp();") < min(corps.index("app.projet = "), corps.index("choisie = ")), nom
+    depart = f"""const Onglets = R("onglets"), hauteurs = {{}}, direComplet = () => {{}}, direParametres = direComplet, rendreCourbe = direComplet, page = {{ scrollTop: 0, caler() {{}}, focus() {{}}, contains: z => !!z }}; for (const s of ["#fiche .defile", "#onglets", "#o-recruter", ...Onglets.NOMS.map(([k]) => "#onglet-" + k)]) zones[s] = {{ ...page }};
+      function allerOnglet({aller}\n}}"""
+    assert fiche(depart + "batv.portee = 'tous'; taper('300'); allerOnglet('recruter'); passer(); return [ecrits, onglet];", onglet="parametres") == [[poser(b_tous_bat_prix=300)], "recruter"]
+    # la saisie découvre que la centrale n'existe plus : la fiche est déjà fermée
+    assert fiche(depart + "document.activeElement = { blur() { c = e = null; } }; allerOnglet('recruter'); return onglet;", onglet="parametres") == "parametres"
+
+
+def test_un_bouton_ne_fait_rien_si_sa_fiche_vient_de_se_fermer():
+    """Le prix s'enregistre avant le geste. S'il apprend que la centrale a été supprimée ailleurs, le bouton n'a plus de centrale."""
+    r = fiche("apresEcrire = () => { c = e = null; }; emettre('change', taper('300')); toucher({ fiche: 'batRegler', cle: 'bat_groupe', v: '1' }); return ecrits;", onglet="parametres")
+    assert r == [poser(b_c1_bat_prix=300)]
 
 
 def test_la_fiche_ecoute_la_batterie():
