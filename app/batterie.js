@@ -1,6 +1,8 @@
 /* Une batterie commune, payée par un tiers investisseur : qui peut l'héberger, de quelle taille, ce que chacun y gagne et quel prix demander. Aucun écran ici.
    Testé par tests/test_batterie.py. Règles : docs/specs/2027-01-01-batteries.md. cfg : [batterie] de config.toml. */
 const Batterie = ((B, F) => {
+  /* Des données préparées avant les marchés détaillés n'ont ni frais de réseau, ni inflation, ni impôt : rien ne s'affiche tant qu'elles n'ont pas été refaites, plutôt que de faux zéros. */
+  const reglages = b => b?.marches ? b : null;
   /* [prudent, normal, optimiste] pour chaque réglage. Une valeur de Florent, pour cette centrale d'abord, sinon pour toutes, remplace les trois.
      normal_seul : elle ne change que « normal », sinon les trois scénarios deviendraient identiques. */
   const lire = (cfg, corrections, id) => Object.fromEntries(cfg.reglages.map(r => {
@@ -81,7 +83,7 @@ const Batterie = ((B, F) => {
   }
 
   /* ---------- L'argent ---------- */
-  /* groupe : les hôtes retenus, kw au-dessus de zéro. h : une valeur par réglage, celles d'un seul scénario. En euros par an, avant impôt, hors raccordement et hors frais de réseau. */
+  /* groupe : les hôtes retenus, kw au-dessus de zéro. h : une valeur par réglage, celles d'un seul scénario. En euros courants par an, hors TVA et hors raccordement. */
   const somme = l => l.reduce((s, x) => s + x, 0), puissance = groupe => somme(groupe.map(x => x.kw));
   /* Le barème, en €/kWh : en ligne droite entre les points de cfg.cout, constant avant le premier et après le dernier. */
   function cout(kw, cfg) {
@@ -90,21 +92,32 @@ const Batterie = ((B, F) => {
   }
   /* Le prix au kWh de chaque batterie : celui du devis, sinon le barème, à la taille du groupe entier si l'achat est groupé. */
   const prixDe = (groupe, h, cfg) => groupe.map(x => h.bat_prix || cout(h.bat_groupe ? puissance(groupe) : x.kw, cfg));
-  /* Ce que le marché paie cette année-là, en k€ par MW, donc en € par kW. */
-  const marche = (h, an, cfg) => h.bat_plancher + (h.bat_depart - h.bat_plancher) * (1 - h.bat_baisse / 100) ** (an - cfg.annee_prix);
+  const indice = (h, n) => (1 + h.bat_inflation / 100) ** n;
+  /* Ce que le marché paie cette année-là, en k€ par MW, donc en € par kW. En euros de l'année : la baisse et le plancher sont en euros du départ, l'inflation s'ajoute. */
+  const marche = (h, an, cfg) => (h.bat_plancher + (h.bat_depart - h.bat_plancher) * (1 - h.bat_baisse / 100) ** (an - cfg.annee_prix)) * indice(h, an - cfg.annee_prix);
+  /* Ce qu'une batterie tire du réseau en plus, par an, en MWh par kW : toute sa charge à la centrale, seulement ses pertes chez un voisin, dont elle baisse la consommation quand elle rend. */
+  const tire = (x, cfg) => { const rendu = cfg.heures * cfg.cycles * 365 / 1000, charge = rendu / (cfg.rendement / 100); return x.centrale ? charge : charge - rendu; };
 
-  /* Les recettes d'une année, rang de 1 à cfg.duree : avant puis après la part de l'agrégateur. Une offre garantie vaut pour tout le groupe, sa part déjà déduite et sans usure.
-     Le retrait à prix fixe ne touche que son hôte, et jamais sous zéro : personne ne fait tourner une batterie à perte. Contrat inconnu : prix du marché.
-     constant remplace le prix du marché et l'offre, avec le même retrait. */
+  /* Les recettes d'une année, rang de 1 à cfg.duree : ce que paie le marché, la part de l'agrégateur, les frais de réseau, et ce qui reste à partager. Une offre garantie vaut pour tout le groupe,
+     sa part déjà déduite, sans usure ni inflation ; les frais de réseau restent dus. Le retrait à prix fixe ne touche que son hôte. Contrat inconnu : prix du marché.
+     Jamais sous zéro, hôte par hôte : personne ne fait tourner une batterie à perte. constant remplace le prix du marché et l'offre, avec les mêmes retraits. */
   function recettesDe(groupe, h, cfg, rang, constant) {
-    const kw = puissance(groupe); if (constant === undefined && h.bat_garanti && rang <= h.bat_garanti_duree) return { brut: h.bat_garanti * kw, agregateur: 0, nettes: h.bat_garanti * kw };
-    const prix = constant ?? marche(h, h.bat_annee + rang - 1, cfg), brut = somme(groupe.map(x => Math.max(0, prix - (x.fixe ? h.bat_fixe : 0)) * x.kw)), vendu = brut * (1 - h.bat_usure / 100 * (rang - 1)), agregateur = vendu * h.bat_agregateur / 100;
-    return { brut, agregateur, nettes: vendu - agregateur };
+    const an = h.bat_annee + rang - 1, hausse = indice(h, an - cfg.annee_prix), use = 1 - h.bat_usure / 100 * (rang - 1), offre = constant === undefined && h.bat_garanti && rang <= h.bat_garanti_duree, prix = offre ? h.bat_garanti : constant ?? marche(h, an, cfg);
+    const r = { brut: 0, agregateur: 0, reseau: 0, nettes: 0 };
+    for (const x of groupe) {
+      const brut = offre ? prix : Math.max(0, prix - (x.fixe ? h.bat_fixe * hausse : 0)) * use, agregateur = offre ? 0 : brut * h.bat_agregateur / 100, reseau = h.bat_reseau * tire(x, cfg) * hausse * use, nettes = brut - agregateur - reseau;
+      if (nettes > 0) for (const [k, v] of Object.entries({ brut, agregateur, reseau, nettes })) r[k] += v * x.kw;
+    }
+    return r;
   }
-  /* L'année 0 est l'achat. constant : un prix du marché en k€/MW, le même chaque année, facultatif. */
+  /* L'année 0 est l'achat. constant : un prix du marché en k€/MW, le même chaque année, facultatif. L'impôt : sur ce qui reste une fois l'achat étalé sur la durée étudiée ; une perte se déduit des années suivantes. */
   function flux(groupe, h, cfg, constant) {
-    const prix = prixDe(groupe, h, cfg), achat = somme(groupe.map((x, i) => x.kw * cfg.heures * prix[i])), recettes = [0]; for (let rang = 1; rang <= cfg.duree; rang++) recettes.push(recettesDe(groupe, h, cfg, rang, constant).nettes);
-    return { achat, investisseur: recettes.map((r, rang) => rang ? r * (1 - h.bat_hotes / 100) - h.bat_entretien / 100 * achat : -achat), recettes };
+    const prix = prixDe(groupe, h, cfg), achat = somme(groupe.map((x, i) => x.kw * cfg.heures * prix[i])), recettes = [0], investisseur = [-achat], impots = [0]; let report = 0;
+    for (let rang = 1; rang <= cfg.duree; rang++) {
+      const { nettes } = recettesDe(groupe, h, cfg, rang, constant), avant = nettes * (1 - h.bat_hotes / 100) - h.bat_entretien / 100 * achat * indice(h, rang - 1), benefice = avant - achat / cfg.duree, impot = Math.max(0, benefice - report) * h.bat_impot / 100;
+      report = Math.max(0, report - benefice); recettes.push(nettes); impots.push(impot); investisseur.push(avant - impot);
+    }
+    return { achat, investisseur, recettes, impots };
   }
 
   /* ---------- Les calculs à l'envers ---------- */
@@ -135,13 +148,13 @@ const Batterie = ((B, F) => {
 
   /* hyp : rendu de lire(). null sans aucun hôte. Les trois listes de trois suivent prudent, normal, optimiste.
      Une offre et un devis déjà écrits comptent dans scenarios, fixe, un et part ; le devis seul, dans necessaire et offre ; ni l'un ni l'autre, dans offre_groupe, prix_max, leviers et part_deux.
-     offre et offre_groupe gardent la durée écrite, et comptent sur prudent ensuite ; necessaire, prix_max et leviers, sur normal. marche_bas : le moins que le marché paie en prudent.
+     offre et offre_groupe gardent la durée écrite, et comptent sur prudent ensuite ; necessaire, prix_max et leviers, sur normal. marche_bas : le moins que le marché paie en prudent, en euros de 2026.
      prix_ensemble : le barème à la taille du groupe entier, en €/kWh, celui du levier « ensemble ».
      declin : en normal, cet hôte touche plus que sa moyenne la première année et moins la dernière, à la centaine près. */
   function etudier(groupe, hyp, cfg) {
     if (!groupe.length) return null;
     const cas = [0, 1, 2].map(i => Object.fromEntries(Object.entries(hyp).map(([cle, l]) => [cle, l[i]]))), [prudent, normal] = cas, annee = normal.bat_annee, kw = puissance(groupe), kwh = kw * cfg.heures, parts = groupe.map(x => x.kw / kw * 100);
-    const solde = f => somme(f.investisseur) / cfg.duree, { achat, recettes } = flux(groupe, normal, cfg), { brut, agregateur, nettes } = recettesDe(groupe, normal, cfg, 1);
+    const solde = f => somme(f.investisseur) / cfg.duree, { achat, recettes, impots } = flux(groupe, normal, cfg), { brut, agregateur, reseau, nettes } = recettesDe(groupe, normal, cfg, 1);
     const scenarios = cas.map((h, i) => {
       const f = flux(groupe, h, cfg), commune = somme(f.recettes) / cfg.duree * h.bat_hotes / 100;
       return { nom: ["prudent", "normal", "optimiste"][i], solde: solde(f), tri: F.tri(f.investisseur), retour: retour(f.investisseur, annee), hotes: parts.map(p => commune * p / 100) };
@@ -149,10 +162,10 @@ const Batterie = ((B, F) => {
     const centaines = (recette, p) => Math.round(recette * normal.bat_hotes / 100 * p / 100 / 100), moyenne = somme(recettes) / cfg.duree, declin = parts.map(p => centaines(recettes[1], p) > centaines(moyenne, p) && centaines(moyenne, p) > centaines(recettes.at(-1), p));
     /* Un contrat de voisin inconnu : le résultat s'il paie un prix fixe. */
     const fixe = groupe.some(x => x.fixe === null) ? cas.map(h => solde(flux(groupe.map(x => ({ ...x, fixe: x.fixe ?? true })), h, cfg))) : null;
-    const un = { brut, agregateur, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * achat, achat: achat / cfg.duree }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
+    const un = { brut, agregateur, reseau, hotes: nettes * normal.bat_hotes / 100, entretien: normal.bat_entretien / 100 * achat, achat: achat / cfg.duree, impot: impots[1] }, sans = { ...normal, bat_garanti: 0 }, [bas, milieu, haut] = scenarios.map(s => s.solde);
     return {
       kw, kwh, achat, prix: prixDe(groupe, normal, cfg), prix_moyen: achat / kwh, prix_ensemble: cout(kw, cfg), parts, annee, scenarios, fixe, declin, marche_bas: Math.min(prudent.bat_depart, prudent.bat_plancher),
-      un: { ...un, reste: brut - un.agregateur - un.hotes - un.entretien - un.achat },
+      un: { ...un, reste: brut - agregateur - reseau - un.hotes - un.entretien - un.achat - un.impot },
       courbe: [cfg.annee_prix, ...[0, 1, 2, 4, 7, 14].map(n => annee + n)].map(an => [an, marche(normal, an, cfg)]),
       part: cas.map(h => partMax(groupe, h, cfg)), part_deux: cas.map(h => partMax(groupe, { ...h, ...ENSEMBLE, ...repere(cfg) }, cfg)),
       necessaire: { rembourser: revenu(groupe, normal, cfg, 0), viser: revenu(groupe, normal, cfg, normal.bat_rendement) },
@@ -181,6 +194,6 @@ const Batterie = ((B, F) => {
     const achat = somme(groupe.map((x, i) => x.boucle ? x.kw * cfg.heures * etude.prix[i] : 0));
     return { gardes: { nombre: e.gardes.length, batteries: dedans.length, ...s.mwh, prix, vente, gain: prix === null || vente === null ? null : s.rendu * prix - s.charge * vente, cout_an: achat / cfg.duree + entretien / 100 * achat }, tous, annee: moteur.annee };
   }
-  return { lire, contrat, suppose, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
+  return { reglages, lire, contrat, suppose, hotes, pris, aussi, alertes, cout, flux, etudier, energie };
 })(...(typeof module !== "undefined" ? [require("./bp.js"), require("./finance.js")] : [Bp, Finance]));
 if (typeof module !== "undefined") module.exports = Batterie;

@@ -367,12 +367,12 @@ def test_aussi_voisin_d_autres_centrales():
 
 def test_lire():
     r = regles("return B.lire(v.cfg, v.c, 'c1');", cfg=CFG, c={"tous": {"bat_baisse": 40, "bat_hotes": 12}, "c1": {"bat_baisse": 30}, "c2": {"bat_hotes": 20}})
-    assert r["bat_baisse"] == [65, 30, 15] and r["bat_hotes"] == [12, 12, 12] and r["bat_plancher"] == [56, 72, 95]
+    assert r["bat_baisse"] == [65, 30, 9] and r["bat_hotes"] == [12, 12, 12] and r["bat_plancher"] == [56, 72, 95]
     assert list(r) == [x["cle"] for x in CFG["reglages"]]
     lire = lambda c: regles("return B.lire(v.cfg, v.c, 'c1');", cfg=CFG, c=c)
-    assert lire({"tous": {"bat_baisse": 40}, "c1": {"bat_baisse": 90}})["bat_baisse"] == [65, 40, 15]
-    assert lire({"c1": {"bat_baisse": 90}})["bat_baisse"] == [65, 28, 15]
-    assert lire({"c1": {"bat_baisse": 0}})["bat_baisse"] == [65, 0, 15]
+    assert lire({"tous": {"bat_baisse": 40}, "c1": {"bat_baisse": 90}})["bat_baisse"] == [65, 40, 9]
+    assert lire({"c1": {"bat_baisse": 90}})["bat_baisse"] == [65, 29, 9]
+    assert lire({"c1": {"bat_baisse": 0}})["bat_baisse"] == [65, 0, 9]
 
 
 @pytest.mark.parametrize("x, attendu", [
@@ -433,6 +433,9 @@ REF = [{"cle": "c1", "centrale": True, "kw": 1000, "fixe": False, "boucle": True
        {"cle": "a", "centrale": False, "kw": 250, "fixe": False, "boucle": True},
        {"cle": "b", "centrale": False, "kw": 150, "fixe": False, "boucle": True}]
 # Tout nombre sans valeur, et tout champ vide : JSON les cacherait en null ou les enlèverait.
+# Le calcul d'avant le 02/01/2027, qui se refait à la main : ni frais de réseau, ni inflation, ni impôt, et les prix de départ de ce jour-là.
+SANS = dict(reseau=0, inflation=0, impot=0)
+AVANT = SANS | dict(depart=283, baisse=[65, 28, 15])
 MALADES = "const malades = (x, ou = 'r') => x === undefined || typeof x === 'number' && !Number.isFinite(x) ? [ou] : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, y]) => malades(y, ou + '.' + k)) : [];"
 
 
@@ -461,8 +464,90 @@ def reference():
     return etudier()
 
 
+@pytest.fixture(scope="module")
+def avant():
+    return etudier(**AVANT)
+
+
 def test_le_cas_de_reference(reference):
     r = reference
+    assert r["achat"] == approx(918_000) and r["prix"] == approx([300, 380, 426.67], abs=.01)
+    assert [s["solde"] for s in r["scenarios"]] == approx([-30_662, 9_112, 94_397], abs=1)
+    assert [s["tri"] for s in r["scenarios"]] == approx([-8.7, 2.4, 18.5], abs=.05)
+    assert [s["retour"] for s in r["scenarios"]] == [None, 2039, 2032]
+    assert r["part"] == [None, None, 42.5] and (r["offre"], r["offre_groupe"], r["prix_max"]) == (177, 159, 254)
+    assert list(r["necessaire"].values()) == approx([109, 172], abs=.5) and [l["tri"] for l in r["leviers"]] == approx([2.4, 4.3, 3.9, 5.8], abs=.05)
+    assert [round(k) for _, k in r["courbe"]] == [349, 220, 182, 154, 121, 101, 100]
+    assert r["fixe"] is None and r["croise"] is False
+
+
+def test_le_depart_est_la_somme_des_marches():
+    """Ce que l'écran liste, marché par marché, fait bien le prix de départ des trois scénarios."""
+    [depart] = [r for r in CFG["reglages"] if r["cle"] == "bat_depart"]
+    assert sum(x for _, x, _ in CFG["marches"]) == depart["prudent"] == depart["normal"] == depart["optimiste"]
+    calcules = sum(x for _, x, origine in CFG["marches"] if origine == "calculé")      # les périodes ne comptent que ceux-là, pondérées par leurs jours
+    assert sum(x * j for (_, x), j in zip(CFG["marche"], (90, 91, 92, 92), strict=True)) / 365 == approx(calcules, abs=1)
+    solmeria, rte = (sum(x for _, x, origine in CFG["marches"] if origine == o) for o in ("Solmeria", "enchère de RTE"))
+    assert f"{calcules} calculés par nous" in depart["source"] and f"{solmeria + rte} repris : {solmeria} chez Solmeria, {rte} à l'enchère" in depart["source"]
+
+
+def test_des_donnees_preparees_avant_les_marches():
+    """Sans frais de réseau, inflation ni impôt, tout serait « NaN » ou zéro : rien ne s'affiche tant que les données n'ont pas été refaites."""
+    nouvelles = {"cycles", "marches"}
+    vieille = {k: x for k, x in CFG.items() if k not in nouvelles} | {"reglages": [r for r in CFG["reglages"] if r["cle"] not in ("bat_reseau", "bat_inflation", "bat_impot")]}
+    assert regles("return [B.reglages(v.vieille), B.reglages(null), B.reglages(undefined), B.reglages(v.cfg) === v.cfg];", vieille=vieille, cfg=CFG) == [None, None, None, True]
+
+
+def test_les_cycles_le_rendement_et_l_annee_des_prix_viennent_des_reglages():
+    cfg, h = CFG | {"cycles": 1.5, "rendement": 90, "annee_prix": 2025}, scenario(1, depart=100, plancher=100, annee=2027, reseau=20, inflation=10, hotes=0, agregateur=0, entretien=0, impot=0)
+    centrale, voisin = regles("return v.g.map(x => B.flux([x], v.h, v.cfg).recettes[1]);", g=REF[:2], h=h, cfg=cfg)
+    rendu = 2 * 1.5 * .365      # deux années de hausse, de 2025 à 2027
+    assert centrale == approx(1000 * (100 - 20 * rendu / .9) * 1.21) and voisin == approx(250 * (100 - 20 * (rendu / .9 - rendu)) * 1.21)
+
+
+def test_la_premiere_annee_a_la_main(reference):
+    """1 000 kW à la centrale et 400 chez deux voisins, en 2028 : chaque poste refait à la main."""
+    prix = (72 + 277 * .71 ** 2) * 1.02 ** 2
+    rendu = 2 * 1.15 * 365 / 1000                      # MWh par kW : 1,15 charge de 2 h par jour
+    charge = rendu / .85
+    reseau = 7 * 1.02 ** 2 * (1000 * charge + 400 * (charge - rendu))      # toute la charge à la centrale, seulement les pertes chez un voisin
+    brut, agregateur = prix * 1400, prix * 1400 * .2
+    nettes = brut - agregateur - reseau
+    avant_impot = nettes * .9 - 20_196 - 61_200
+    assert reference["un"] == approx({"brut": brut, "agregateur": agregateur, "reseau": reseau, "hotes": nettes * .1, "entretien": 20_196, "achat": 61_200, "impot": avant_impot / 4, "reste": avant_impot * .75}, abs=.01)
+    assert reseau == approx(7_624, abs=1)
+
+
+def test_les_frais_de_reseau_suivent_ce_qui_est_tire():
+    """Chez un voisin, ce que rend la batterie baisse sa consommation : il ne paie que les pertes, 15 % de la charge."""
+    cout = lambda hote: regles("return B.flux(v.g, v.a, v.cfg).recettes[1] - B.flux(v.g, v.b, v.cfg).recettes[1];", g=[hote | {"kw": 100}], a=scenario(1, **SANS), b=scenario(1, **SANS | {"reseau": 10}), cfg=CFG)
+    assert cout(REF[1]) == approx(.15 * cout(REF[0])) and cout(REF[0]) == approx(100 * 10 * 2 * 1.15 * .365 / .85)
+
+
+def test_l_inflation():
+    """Le marché, le réseau et l'entretien montent ; une offre garantie ne bouge pas."""
+    plat = dict(baisse=0, usure=0, impot=0, inflation=3, entretien=2, hotes=0, annee=2027)
+    f = flux(scenario(1, **plat))
+    sans_entretien = np.array(f["investisseur"][1:]) + .02 * 918_000 * 1.03 ** np.arange(15)
+    assert sans_entretien == approx(f["recettes"][1:]) and f["recettes"][2:] == approx([x * 1.03 for x in f["recettes"][1:-1]])
+    offre = flux(scenario(1, **plat | {"garanti": 150, "garanti_duree": 15, "reseau": 0}))["recettes"]
+    assert offre[1:] == approx([150 * 1400] * 15)
+    assert etudier(**plat)["courbe"][0][1] == 349 and etudier(**plat)["courbe"][1][1] == approx(349 * 1.03)
+
+
+def test_l_impot_reporte_les_pertes():
+    """L'impôt ne se paie qu'une fois les pertes passées rattrapées."""
+    h = scenario(1, **SANS | {"impot": 25, "hotes": 0, "entretien": 0, "agregateur": 10, "usure": 0, "garanti": 40, "garanti_duree": 3})
+    f = flux(h | {"bat_depart": 100, "bat_plancher": 100, "bat_baisse": 0})
+    pertes, gain = 3 * (61_200 - 40 * 1400), 100 * 1400 * .9 - 61_200      # trois ans sous l'amortissement, puis un marché à 100
+    assert f["impots"][:4] == [0, 0, 0, 0] and f["impots"][4] == approx((gain - pertes) / 4) and f["impots"][5:] == approx([gain / 4] * 11)
+    assert f["investisseur"][4] == approx(100 * 1400 * .9 - f["impots"][4])
+    assert sum(flux(scenario(0))["impots"]) < sum(flux(scenario(1))["impots"])
+
+
+def test_sans_les_couts_ajoutes_rien_ne_change(avant):
+    """Frais de réseau, inflation et impôt à zéro, anciens prix : le calcul validé le 01/01/2027, à l'euro près."""
+    r = avant
     assert (r["kw"], r["kwh"], r["annee"]) == (1400, 2800, 2028) and r["parts"] == approx([71.4286, 17.8571, 10.7143], abs=1e-4)
     assert r["achat"] == approx(918_000) and r["prix_moyen"] == approx(327.86, abs=.01) and r["prix"] == approx([300, 380, 426.67], abs=.01)
     assert [s["nom"] for s in r["scenarios"]] == list(NOMS)
@@ -476,33 +561,33 @@ def test_le_cas_de_reference(reference):
     assert [l["cle"] for l in r["leviers"]] == ["seules", "ensemble", "garanti", "deux"]
     assert [l["tri"] for l in r["leviers"]] == approx([1.301, 3.443, 6.488, 8.835], abs=.001)
     assert [round(k) for _, k in r["courbe"]] == [283, 181, 151, 129, 101, 83, 73] and [a for a, _ in r["courbe"]] == [2026, 2028, 2029, 2030, 2032, 2035, 2042]
-    assert r["un"] == approx({"brut": 253_935.4, "agregateur": 50_787.1, "hotes": 20_314.8, "entretien": 20_196, "achat": 61_200, "reste": 101_437.5}, abs=.1)
+    assert r["un"] == approx({"brut": 253_935.4, "agregateur": 50_787.1, "reseau": 0, "hotes": 20_314.8, "entretien": 20_196, "achat": 61_200, "impot": 0, "reste": 101_437.5}, abs=.1)
     assert r["fixe"] is None and r["croise"] is False
 
 
-def test_a_prix_fixe(reference):
+def test_a_prix_fixe(avant):
     def groupe(*fixes):
         return [x | {"fixe": f} for x, f in zip(REF, (False, *fixes))]
-    inconnus = etudier(groupe(None, None))
+    inconnus = etudier(groupe(None, None), **AVANT)
     assert inconnus["fixe"] == approx([-32_505.7, 2_947.8, 48_278.3], abs=.1)
-    assert {**inconnus, "fixe": None} == reference      # inconnu : le prix du marché, et l'autre résultat dessous
-    connus = etudier(groupe(True, True))
+    assert {**inconnus, "fixe": None} == avant      # inconnu : le prix du marché, et l'autre résultat dessous
+    connus = etudier(groupe(True, True), **AVANT)
     assert connus["fixe"] is None and [s["solde"] for s in connus["scenarios"]] == approx(inconnus["fixe"])
-    un = etudier(groupe(True, None))
-    assert un["fixe"] == approx(inconnus["fixe"]) and reference["scenarios"][1]["solde"] > un["scenarios"][1]["solde"] > un["fixe"][1]
-    assert connus["un"]["brut"] == approx(reference["un"]["brut"] - 7 * 400)
-    assert connus["courbe"] == reference["courbe"]
+    un = etudier(groupe(True, None), **AVANT)
+    assert un["fixe"] == approx(inconnus["fixe"]) and avant["scenarios"][1]["solde"] > un["scenarios"][1]["solde"] > un["fixe"][1]
+    assert connus["un"]["brut"] == approx(avant["un"]["brut"] - 7 * 400)
+    assert connus["courbe"] == avant["courbe"]
 
 
-def test_le_marche_necessaire_a_prix_fixe(reference):
+def test_le_marche_necessaire_a_prix_fixe(avant):
     """Un prix du marché, à comparer à sa courbe : a et b touchent 7 k€/MW de moins, il faut donc qu'il paie un peu plus. Un contrat inconnu compte au prix du marché."""
-    r = etudier([x | {"fixe": not x["centrale"]} for x in REF])["necessaire"]
+    r = etudier([x | {"fixe": not x["centrale"]} for x in REF], **AVANT)["necessaire"]
     for cle, taux in (("viser", .08), ("rembourser", 0)):
         v = (1 + taux) ** -np.arange(1., 16)
         brut = 918_000 * (1 + .022 * v.sum()) / .9 / .8 / ((1 - .022 * np.arange(15)) @ v)      # ce que tout le groupe doit toucher la première année, en euros
         assert r[cle] == approx((brut + 7 * 400) / 1400, abs=1e-6)
     assert r["viser"] == approx(146.2, abs=.05)
-    assert etudier([x | {"fixe": None} for x in REF])["necessaire"] == reference["necessaire"]
+    assert etudier([x | {"fixe": None} for x in REF], **AVANT)["necessaire"] == avant["necessaire"]
 
 
 def test_un_hote_ne_perd_jamais():
@@ -513,19 +598,26 @@ def test_un_hote_ne_perd_jamais():
     for groupe in ([a_prix_fixe], [REF[0], a_prix_fixe], [REF[1] | {"fixe": None}]):
         r = etudier(groupe, **bornes)
         assert all(x >= 0 for s in r["scenarios"] for x in s["hotes"]) and r["un"]["brut"] >= 0 and r["un"]["hotes"] >= 0
-    assert flux(scenario(1, fixe=50), [REF[0], a_prix_fixe], constant=30)["recettes"][1] == approx(30 * 1000 * .8)      # le même plancher pour un revenu constant
+    assert flux(scenario(1, fixe=50, **SANS), [REF[0], a_prix_fixe], constant=30)["recettes"][1] == approx(30 * 1000 * .8)      # le même plancher pour un revenu constant
 
 
-def test_une_offre_remplace_le_marche(reference):
-    r, recettes = etudier(garanti=126), flux(scenario(1, garanti=126))["recettes"]
+def test_des_frais_de_reseau_plus_hauts_que_le_marche():
+    """Chaque batterie décide pour elle : celle de la centrale s'arrête, celles des voisins, qui ne paient que leurs pertes, continuent."""
+    mis = dict(depart=30, plancher=30, baisse=0, reseau=40)      # 24 nets de l'agrégateur, pour 39,5 de réseau à la centrale et 5,9 chez un voisin
+    assert flux(scenario(1, **mis), [REF[0]])["recettes"] == [0] * 16
+    assert flux(scenario(1, **mis))["recettes"] == approx(flux(scenario(1, **mis), REF[1:])["recettes"]) and flux(scenario(1, **mis), REF[1:])["recettes"][1] > 0
+
+
+def test_une_offre_remplace_le_marche(avant):
+    r, recettes = etudier(garanti=126, **AVANT), flux(scenario(1, garanti=126, **AVANT))["recettes"]
     assert recettes[0] == 0 and recettes[1:8] == approx([176_400] * 7) and recettes[8] == approx(78_617.4, abs=.1)
     assert r["un"]["brut"] == approx(176_400) and r["un"]["agregateur"] == 0
     assert r["un"]["reste"] == approx(176_400 * .9 - 20_196 - 61_200)
     assert r["part"] == [None, 4.5, 14.5]
     for k in ("necessaire", "offre", "offre_groupe", "prix_max", "leviers", "part_deux", "courbe"):
-        assert r[k] == reference[k], k
+        assert r[k] == avant[k], k
     a_prix_fixe = [x | {"fixe": not x["centrale"]} for x in REF]      # l'offre vaut pour tout le groupe
-    assert flux(scenario(1, garanti=126), a_prix_fixe)["recettes"][1:8] == approx([176_400] * 7)
+    assert flux(scenario(1, garanti=126, **AVANT), a_prix_fixe)["recettes"][1:8] == approx([176_400] * 7)
 
 
 def test_la_duree_de_l_offre(reference):
@@ -539,27 +631,27 @@ def test_la_duree_de_l_offre(reference):
 def test_un_prix_demande_ne_fait_jamais_perdre():
     """Gagner beaucoup au début puis perdre : la valeur actuelle peut suivre, et le total rester en perte. Le prix annoncé doit tenir les deux."""
     def tient(i, vise, **mis):
-        s = etudier(**mis)["scenarios"][i]
+        s = etudier(**AVANT | mis)["scenarios"][i]
         return s["solde"] >= 0 and s["tri"] is not None and s["tri"] >= vise and s["retour"] is not None
 
     mis = dict(garanti_duree=1, entretien=6.4)      # une offre d'un an, puis un marché sous l'entretien
-    offre = etudier(**mis)["offre"]
+    offre = etudier(**AVANT | mis)["offre"]
     assert offre > 890 and tient(0, 8, garanti=offre, **mis) and not tient(0, 8, garanti=offre - 1, **mis)
     mis = dict(annee=2027, depart=600, baisse=50, plancher=40, usure=5, hotes=40, entretien=10, rendement=4)      # un marché très haut qui s'effondre
-    prix = etudier(**mis)["prix_max"]
+    prix = etudier(**AVANT | mis)["prix_max"]
     assert prix < 90 and tient(1, 4, prix=prix, **mis) and not tient(1, 4, prix=prix + 1, **mis)
     mis = dict(entretien=60, rendement=15, usure=5)      # un marché constant, mais une batterie qui s'use. Entretien hors des bornes du curseur : dedans, le cas n'existe pas
-    n = etudier(**mis)["necessaire"]
-    assert sum(flux(scenario(1, **mis), constant=n["viser"])["investisseur"]) >= 0 and n["viser"] == approx(n["rembourser"])
+    n = etudier(**AVANT | mis)["necessaire"]
+    assert sum(flux(scenario(1, **AVANT | mis), constant=n["viser"])["investisseur"]) >= 0 and n["viser"] == approx(n["rembourser"])
 
 
-def test_le_devis_passe_avant_le_bareme(reference):
-    r = etudier(prix=300)
-    assert r["achat"] == approx(840_000) and r["prix"] == [300] * 3 and etudier(prix=300, groupe=1) == r
+def test_le_devis_passe_avant_le_bareme(avant):
+    r = etudier(prix=300, **AVANT)
+    assert r["achat"] == approx(840_000) and r["prix"] == [300] * 3 and etudier(prix=300, groupe=1, **AVANT) == r
     assert r["part"] == [None, None, 28] and r["offre"] == 130 and r["necessaire"]["viser"] == approx(131.93, abs=.01)
-    assert r["prix_max"] == reference["prix_max"] and r["leviers"] == reference["leviers"] and r["part_deux"] == reference["part_deux"]
-    cher = etudier(prix=500)      # l'achat groupé à demander ne suit pas le devis
-    assert cher["offre_groupe"] == reference["offre_groupe"] and cher["offre"] > reference["offre"]
+    assert r["prix_max"] == avant["prix_max"] and r["leviers"] == avant["leviers"] and r["part_deux"] == avant["part_deux"]
+    cher = etudier(prix=500, **AVANT)      # l'achat groupé à demander ne suit pas le devis
+    assert cher["offre_groupe"] == avant["offre_groupe"] and cher["offre"] > avant["offre"]
 
 
 def test_le_prix_du_groupe_entier(reference):
@@ -574,7 +666,7 @@ def test_un_achat_groupe():
 
 
 def test_reperdre_a_la_fin_n_est_pas_rembourse():
-    mis = dict(garanti=190, garanti_duree=7, plancher=10, baisse=90, entretien=6)
+    mis = AVANT | dict(garanti=190, garanti_duree=7, plancher=10, baisse=90, entretien=6)
     cumul = np.cumsum(flux(scenario(0, **mis))["investisseur"])
     assert cumul[4] < 0 < cumul[5] and cumul[15] == approx(-6_388, abs=1)
     s = etudier(**mis)["scenarios"][0]
@@ -582,8 +674,8 @@ def test_reperdre_a_la_fin_n_est_pas_rembourse():
 
 
 def test_un_marche_hors_fourchette():
-    assert etudier(baisse=[65, 0, 15], plancher=[56, 120, 95])["croise"] is True
-    assert etudier(baisse=[65, 65, 15], plancher=[56, 40, 95])["croise"] is True      # sous le prudent aussi
+    assert etudier(baisse=[65, 0, 9], plancher=[56, 120, 95])["croise"] is True
+    assert etudier(baisse=[65, 65, 9], plancher=[56, 40, 95])["croise"] is True      # sous le prudent aussi
 
 
 def test_tout_aux_hotes(reference):
@@ -599,20 +691,20 @@ def test_cout():
 
 def test_une_offre_compte_sur_le_marche_prudent_ensuite():
     """144 pendant 7 ans donnent 8 % seulement si le marché paie encore 56 : à 24, comme avant 2021, il en manque."""
-    tri = lambda **mis: etudier(garanti=144, **mis)["scenarios"][0]["tri"]
+    tri = lambda **mis: etudier(garanti=144, **AVANT | mis)["scenarios"][0]["tri"]
     assert tri() >= 8 and tri(plancher=[24, 72, 95]) == approx(5.3, abs=.05)
-    groupees = {x: [s["tri"] for s in etudier(garanti=x, groupe=1)["scenarios"]] for x in (126, 130)}      # en normal, 126 et un achat groupé suffisent ; en prudent, il faut 130
-    assert groupees[126][0] < 8 <= groupees[126][1] and groupees[130][0] >= 8 and etudier(prix=251)["scenarios"][0]["tri"] == approx(-3.9, abs=.05)
+    groupees = {x: [s["tri"] for s in etudier(garanti=x, groupe=1, **AVANT)["scenarios"]] for x in (126, 130)}      # en normal, 126 et un achat groupé suffisent ; en prudent, il faut 130
+    assert groupees[126][0] < 8 <= groupees[126][1] and groupees[130][0] >= 8 and etudier(prix=251, **AVANT)["scenarios"][0]["tri"] == approx(-3.9, abs=.05)
     assert [etudier(**mis)["marche_bas"] for mis in ({}, {"depart": 40}, {"depart": 40, "plancher": 20}, {"plancher": [56, 20, 95]})] == [56, 40, 20, 56]
 
 
 def test_ce_que_touche_un_hote_baisse_ou_non():
     """Le montant affiché est une moyenne sur 15 ans : on dit « plus au début, moins à la fin » seulement quand c'est vrai, à la centaine près."""
-    r = regles("return B.flux(v.g, v.h, v.cfg).recettes;", g=REF, h={k: x[1] for k, x in hypotheses().items()}, cfg=CFG)
+    r = regles("return B.flux(v.g, v.h, v.cfg).recettes;", g=REF, h={k: x[1] for k, x in hypotheses(**AVANT).items()}, cfg=CFG)
     voisin = [x * .1 * 250 / 1400 for x in r[1:]]
-    assert [round(x, -2) for x in (voisin[0], sum(voisin) / 15, voisin[-1])] == [3600, 1700, 1000] and etudier()["declin"] == [True] * 3
+    assert [round(x, -2) for x in (voisin[0], sum(voisin) / 15, voisin[-1])] == [3600, 1700, 1000] and etudier(**AVANT)["declin"] == [True] * 3
     for mis, dit in (({"garanti": 150}, True), ({"garanti": 150, "garanti_duree": 15}, False), ({"garanti": 1, "garanti_duree": 3}, False), ({"depart": 72, "usure": 0}, False), ({"depart": 20, "usure": 0}, False), ({"hotes": 0}, False)):
-        assert etudier(**mis)["declin"] == [dit] * 3, mis
+        assert etudier(**AVANT | mis)["declin"] == [dit] * 3, mis
 
 
 def test_groupe_vide():
@@ -632,7 +724,7 @@ def test_aux_bornes_tout_reste_lisible(mis):
 
 def test_les_reponses_s_arretent_a_leurs_bornes():
     """Un marché très haut : le prix d'achat s'arrête à 2 000, et 1 k€ garanti suffirait."""
-    r = etudier(depart=600, plancher=120, baisse=0, usure=0, entretien=0, hotes=0, agregateur=10)
+    r = etudier(depart=600, plancher=120, baisse=0, usure=0, entretien=0, hotes=0, agregateur=10, **SANS)
     assert (r["prix_max"], r["offre"]) == (2000, 1)
 
 
@@ -644,21 +736,32 @@ def prix_python(groupe, h, groupe_entier=False, bareme=False):
     return np.interp(np.full(len(kw), kw.sum()) if groupe_entier or h["bat_groupe"] else kw, [100, 250, 1000], [450, 380, 300])
 
 
-def recettes_python(groupe, h, offre=None):
-    """Recettes nettes des années 1 à 15, en euros : une matrice hôtes × années, puis l'offre par-dessus."""
-    kw, fixe = np.array([x["kw"] for x in groupe], dtype=float), np.array([x["fixe"] is True for x in groupe])
+def flux_python(groupe, h, constant=None, **prix):
+    """Les flux de l'investisseur et les recettes à partager, années 0 à 15, refaits sans regarder batterie.js : une matrice hôtes × années."""
+    kw, fixe, centrale = (np.array([x[k] is True if k != "kw" else float(x[k]) for x in groupe]) for k in ("kw", "fixe", "centrale"))
     rang = np.arange(1, 16)
-    reste = (1 - h["bat_baisse"] / 100) ** (h["bat_annee"] + rang - 1 - 2026)
-    retrait = (fixe * h["bat_fixe"])[:, None]
-    depart, plancher = h["bat_depart"] - retrait, h["bat_plancher"] - retrait
-    brut = ((plancher + (depart - plancher) * reste).clip(0) * kw[:, None]).sum(axis=0)      # un hôte ne touche jamais moins que zéro
-    net = brut * (1 - h["bat_agregateur"] / 100) * (1 - h["bat_usure"] / 100 * (rang - 1))
-    offre = h["bat_garanti"] if offre is None else offre
-    return np.where((offre > 0) & (rang <= h["bat_garanti_duree"]), offre * kw.sum(), net)
+    depuis = h["bat_annee"] + rang - 1 - 2026
+    hausse, use = (1 + h["bat_inflation"] / 100) ** depuis, 1 - h["bat_usure"] / 100 * (rang - 1)
+    marche = (h["bat_plancher"] + (h["bat_depart"] - h["bat_plancher"]) * (1 - h["bat_baisse"] / 100) ** depuis) * hausse if constant is None else np.full(15, float(constant))
+    touche = (marche - np.outer(fixe * h["bat_fixe"], hausse)).clip(0) * use * (1 - h["bat_agregateur"] / 100)
+    if constant is None and h["bat_garanti"]:
+        touche = np.where(rang <= h["bat_garanti_duree"], float(h["bat_garanti"]), touche)
+    rendu = 2 * 1.15 * 365 / 1000
+    tire = np.where(centrale, rendu / .85, rendu * (1 / .85 - 1))
+    recettes = kw @ (touche - np.outer(tire * h["bat_reseau"], hausse * use)).clip(0)      # un hôte ne touche jamais moins que zéro
+    achat = float(2 * kw @ prix_python(groupe, h, **prix))
+    avant = recettes * (1 - h["bat_hotes"] / 100) - h["bat_entretien"] / 100 * achat * (1 + h["bat_inflation"] / 100) ** (rang - 1)
+    cumul, impots = 0, []      # le bénéfice imposable s'additionne depuis le départ ou depuis le dernier impôt payé
+    for b in avant - achat / 15:
+        cumul += b
+        impots.append(max(0, cumul) * h["bat_impot"] / 100)
+        cumul = min(0, cumul)
+    return np.array([-achat, *(avant - impots)]), np.array([0, *recettes])
 
 
-def entier(x, bas, haut):
-    return None if x < bas else min(haut, int(np.floor(x)))
+def gagne(flux_, taux):
+    """Le rendement visé, sans finir en perte."""
+    return flux_.sum() >= -1e-6 and flux_ @ (1 + taux / 100) ** -np.arange(16.) >= -1e-6
 
 
 def test_contre_python():
@@ -680,51 +783,32 @@ def test_contre_python():
         tirages.append((groupe, tires))
     r = regles("return v.t.map(([g, h]) => ({ flux: [0, 1, 2].map(j => B.flux(g, Object.fromEntries(Object.entries(h).map(([k, x]) => [k, x[j]])), v.cfg)), etude: B.etudier(g, h, v.cfg) }));", t=tirages, cfg=CFG)
     trouves = {k: 0 for k in ("part", "offre", "offre_groupe", "prix_max", "viser", "total")}
+
+    def juste(x, bas, haut, pas, convient):
+        """x est la dernière valeur qui convient : elle convient, et un pas plus loin ne convient plus. Rien : même la plus facile ne convient pas."""
+        if x is None:
+            assert not convient(bas)
+            return False
+        assert convient(x) and (x == haut or not convient(x + pas))
+        return True
+
     for (groupe, tires), x in zip(tirages, r):
         cas = [{k: v[j] for k, v in tires.items()} for j in range(3)]
-        kwh = 2 * np.array([g["kw"] for g in groupe], dtype=float)
         for h, f in zip(cas, x["flux"]):
-            achat, recettes = float(kwh @ prix_python(groupe, h)), recettes_python(groupe, h)
-            assert f["achat"] == approx(achat, abs=1e-6)
-            assert f["recettes"] == approx([0, *recettes], abs=1e-6)
-            assert f["investisseur"] == approx([-achat, *(recettes * (1 - h["bat_hotes"] / 100) - h["bat_entretien"] / 100 * achat)], abs=1e-6)
-        # Les calculs à l'envers, ici par la formule directe : tout est proportionnel à la part, à l'offre, au prix ou au revenu.
-        # Chaque réponse se calcule deux fois, au rendement visé puis sans actualiser : l'investisseur doit gagner son taux sans finir en perte. La plus exigeante vaut.
-        e, h, rang = x["etude"], cas[1], np.arange(1, 16)
-        vise, total = (1 + h["bat_rendement"] / 100) ** -rang.astype(float), np.ones(15)
-        charges = lambda escompte: 1 + h["bat_entretien"] / 100 * escompte.sum()      # un euro d'achat, entretien compris
-        garde, pendant, kw = 1 - h["bat_hotes"] / 100, rang <= h["bat_garanti_duree"], kwh.sum() / 2
-        achat, usure = float(kwh @ prix_python(groupe, h)), 1 - h["bat_usure"] / 100 * (rang - 1)
-
-        def part(c, escompte):
-            return 100 * (1 - achat * charges(escompte) / (recettes_python(groupe, c) @ escompte))
-
-        def offre(a, escompte):
-            return (a * charges(escompte) / garde - recettes_python(groupe, cas[0], 0) @ (escompte * ~pendant)) / kw / (escompte @ pendant)
-
-        def prix_max(escompte):
-            return garde * (recettes_python(groupe, h, 0) @ escompte) / charges(escompte) / kwh.sum()
-
-        def revenu(escompte):
-            brut, fixes = achat * charges(escompte) / garde / ((1 - h["bat_agregateur"] / 100) * (usure @ escompte)), sum(g["kw"] for g in groupe if g["fixe"])
-            juste = (brut + h["bat_fixe"] * fixes) / kw      # un prix du marché : les hôtes à prix fixe touchent moins
-            return brut / (kw - fixes) if fixes and juste < h["bat_fixe"] else juste      # sous leur retrait, ils ne touchent rien, les autres portent tout
-
-        for p, c in zip(e["part"], cas):
-            plus_grande = min(part(c, vise), part(c, total))
-            assert p == (None if plus_grande < 0 else np.floor(2 * plus_grande) / 2)
-        ensemble = float(kwh @ prix_python(groupe, h, True, True))
-        for cle, a in (("offre", achat), ("offre_groupe", ensemble)):
-            juste = max(1, int(np.ceil(max(offre(a, vise), offre(a, total)))))
-            assert e[cle] == (juste if juste <= 1000 else None)
-        assert e["prix_max"] == entier(min(prix_max(vise), prix_max(total)), 1, 2000)
-        for cle, juste in (("viser", max(revenu(vise), revenu(total))), ("rembourser", revenu(total))):
-            assert e["necessaire"][cle] == (approx(juste, abs=1e-6) if juste <= 2000 else None)
-        trouves["part"] += any(p is not None for p in e["part"])
-        trouves["viser"] += e["necessaire"]["viser"] is not None
-        trouves["total"] += e["offre"] is not None and np.ceil(offre(achat, total)) > max(1, np.ceil(offre(achat, vise)))      # là où la valeur actuelle seule se tromperait
-        for k in ("offre", "offre_groupe", "prix_max"):
-            trouves[k] += e[k] is not None
+            investisseur, recettes = flux_python(groupe, h)
+            assert f["achat"] == approx(-investisseur[0], abs=1e-6) and f["recettes"] == approx(list(recettes), abs=1e-6) and f["investisseur"] == approx(list(investisseur), abs=1e-6)
+        # Les calculs à l'envers : chaque réponse est essayée dans les flux refaits ici, puis la valeur d'à côté.
+        e, prudent, h = x["etude"], cas[0], cas[1]
+        vise, sans = h["bat_rendement"], {**h, "bat_garanti": 0}
+        trouves["part"] += any([juste(p, 0, 100, .5, lambda y, c=c: gagne(flux_python(groupe, {**c, "bat_hotes": y})[0], vise)) for p, c in zip(e["part"], cas)])
+        for cle, prix in (("offre", {}), ("offre_groupe", {"groupe_entier": True, "bareme": True})):
+            trouves[cle] += juste(e[cle], 1000, 1, -1, lambda y, prix=prix: gagne(flux_python(groupe, {**prudent, "bat_garanti": y}, **prix)[0], vise))
+        trouves["prix_max"] += juste(e["prix_max"], 1, 2000, 1, lambda y: gagne(flux_python(groupe, {**sans, "bat_prix": y})[0], vise))
+        for cle, taux in (("viser", vise), ("rembourser", 0)):
+            trouves["viser"] += juste(e["necessaire"][cle], 2000, 0, -1e-3, lambda y, taux=taux: gagne(flux_python(groupe, h, constant=y)[0], taux))
+        if e["offre"] is not None:      # là où la valeur actuelle seule se tromperait
+            f = flux_python(groupe, {**prudent, "bat_garanti": e["offre"] - 1})[0]
+            trouves["total"] += e["offre"] > 1 and f @ (1 + vise / 100) ** -np.arange(16.) >= 0 > f.sum()
     assert min(trouves.values()) >= 3, trouves      # des tirages qui ne trouvent rien ne prouveraient rien
 
 
