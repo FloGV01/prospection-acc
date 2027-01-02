@@ -175,6 +175,15 @@ Prix d'achat : 450 €/kWh jusqu'à 100 kW, 380 à 250 kW, 300 à 1 MW et plus, 
 6. Une adresse à plusieurs compteurs : limite divisée par leur nombre.
 7. L'impôt n'est pas compté : il dépend de la société de l'investisseur.
 
+## Petits défauts connus, 02/01/2027
+Trouvés par les relectures, laissés en l'état. Aucun ne fausse un montant.
+- Marché de départ écrit sous 56, ou offre de 1 à 3 ans : « au moins X k€ par MW » est un peu optimiste (de 7,4 à 7,96 % au lieu de 8 pour une offre courte ; 6,8 % pour un départ à 40).
+- Offre écrite plus basse que le marché qui suit : « plus au début, moins à la fin » peut cacher un pic au milieu.
+- « Taille estimée. » se répète sous chaque curseur de Paramètres, long avec beaucoup de voisins.
+- Centrale disparue qui n'a que des tailles de batterie écrites : aucun avis. Centrale supprimée sur un autre appareil et touchée pendant une saisie : aucun message.
+- À 320 px, au clavier en arrière, la date de fin de contrat passe un peu sous la carte du bonus.
+- Test de ce que rend `calculer` : pas de cas à deux producteurs ni de vraie courbe. Le cas à deux producteurs a été contrôlé à part, sur de vraies données.
+
 ## Hors de ce lot
 - **Les frais de réseau ne sont pas comptés.** Le revenu du marché est « hors frais de réseau » : se charger sur le réseau coûte 7 à 20 €/MWh en HTA, 15 à 43 en basse tension au-dessus de 36 kVA ([note CRE, 05/03/2026](https://www.cre.fr/fileadmin/Documents/Rapports_et_etudes/2026/260305_Note_PV_Stockage.pdf), p. 15). L'écran le dit. **Florent choisira** s'il faut les retirer du revenu, et avec quelle valeur *(en codant)*.
 - Excel, PDF du producteur, carte de France, tri de l'accueil par batterie, analyse et questions à Claude.
